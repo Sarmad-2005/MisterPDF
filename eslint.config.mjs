@@ -125,6 +125,101 @@ const DATA_ACCESS_MODULES = [
 const DATA_ACCESS_MESSAGE =
   'Only the job service touches the queue or the database (INV-3). Routes call services; services call engines.';
 
+/**
+ * INV-1: a tool is `(buffers, options) => buffers` and nothing else.
+ *
+ * The type half of this lives in `packages/core/src/tool`: `PlainOptions` rejects any
+ * options carrying a DOM object or a callback, so a tool cannot be *handed* one. This is
+ * the other half — a tool that never names a DOM type in its signature can still reach for
+ * a global in its body, and no type can see that.
+ *
+ * Three groups, each closing a different requirement.
+ *
+ *   - The DOM and the document: a tool does not render (INV-1, MNT-01). Today the project
+ *     compiles with `lib: ES2022`, so most of these are not declared names anyway; the rule
+ *     is what keeps that true on the day `apps/web` needs the DOM library, because `lib` is
+ *     set once for the whole tree and tools would inherit it.
+ *   - The network: a client tool transmits no file content, which is FR-100 and the
+ *     product's privacy claim, not a preference. `fetch` in a tool module is the single
+ *     most direct way to break INV-6.
+ *   - Storage and messaging: no file content reaches disk (INV-6, CON-08), and progress is
+ *     reported through `ctx.onProgress` alone. A tool that posts its own messages is a tool
+ *     that has acquired a second channel to the main thread, which is exactly what the
+ *     contract exists to prevent.
+ *
+ * `self` and `postMessage` are banned even though tool modules run inside a worker: the
+ * worker's own plumbing is `serveToolModule` in `packages/core`, which receives the port as
+ * an argument. A tool reaching for the global scope is a tool talking past its bridge.
+ */
+const TOOL_FORBIDDEN_GLOBALS = [
+  // The DOM, and anything that renders.
+  'window',
+  'document',
+  'parent',
+  'top',
+  'frames',
+  'location',
+  'history',
+  'navigator',
+  'screen',
+  'alert',
+  'confirm',
+  'prompt',
+  'Image',
+  'DOMParser',
+  'requestAnimationFrame',
+  // The network (FR-100, INV-6).
+  'fetch',
+  'XMLHttpRequest',
+  'WebSocket',
+  'EventSource',
+  'RTCPeerConnection',
+  'sendBeacon',
+  // Storage and caches (CON-08, INV-6).
+  'localStorage',
+  'sessionStorage',
+  'indexedDB',
+  'caches',
+  'cookieStore',
+  // Channels out of the tool other than its return value and ctx.onProgress.
+  'self',
+  'postMessage',
+  'importScripts',
+  'BroadcastChannel',
+  'SharedWorker',
+  'Worker',
+];
+
+const TOOL_GLOBAL_MESSAGE =
+  'A tool is (buffers, options) => buffers (INV-1). It does not render, fetch, store or post: everything it receives arrives in its arguments, and the only channel out is its return value or ctx.onProgress.';
+
+/**
+ * Every failure resolves to a kind in the taxonomy. A tool does not define an error type
+ * and does not write an error message — it picks a kind.
+ *
+ * `ToolErrorException` is the one throwable form, and its `message` is the stable API code
+ * and nothing else, because a free-form message is where a file name ends up in a stack
+ * trace or an uncaught-exception log (SEC-11, INV-6).
+ *
+ * A tripwire, not the boundary. It cannot see inside a WASM module or a dependency, which
+ * is why the worker bridge closes the taxonomy at runtime as well — `classify` in
+ * `packages/core/src/tool/worker.ts`, proved by `bridge.test.ts`. Between them, nothing
+ * unclassified reaches a user.
+ */
+const TOOL_THROW_RESTRICTIONS = [
+  {
+    selector:
+      'ThrowStatement > :not(NewExpression):not(CallExpression[callee.name="throwToolError"])',
+    message:
+      'Throw a kind from the taxonomy: `new ToolErrorException(createError(...))`, or call `throwToolError` (packages/core/src/errors). A tool picks a kind; it does not write a message.',
+  },
+  {
+    selector: 'ThrowStatement > NewExpression[callee.name!="ToolErrorException"]',
+    message:
+      'Throw a kind from the taxonomy: `new ToolErrorException(createError(...))`. Every failure anywhere resolves to one of the fixed kinds.',
+  },
+];
+
 /** INV-4: reading the environment anywhere but packages/config. */
 const ENV_ACCESS_MESSAGE =
   'Read configuration from @misterpdf/config, which validates it once. Only packages/config may touch the environment (INV-4).';
@@ -412,6 +507,22 @@ export default defineConfig(
   {
     files: ['packages/tools-client/**/*.{ts,tsx,mts,cts}'],
     languageOptions: { globals: { ...globals.worker } },
+    rules: {
+      // INV-1, the body half. The type half is `PlainOptions` in packages/core/src/tool.
+      'no-restricted-globals': [
+        'error',
+        ...TOOL_FORBIDDEN_GLOBALS.map((name) => ({ name, message: TOOL_GLOBAL_MESSAGE })),
+      ],
+      // ESLint replaces rule options rather than merging them, so this restates the
+      // environment and prose sets as well. Dropping either here would switch INV-4 and
+      // UI-11 off for every tool module, silently.
+      'no-restricted-syntax': [
+        'error',
+        ...ENV_SYNTAX_RESTRICTIONS,
+        ...PROSE_LITERAL_RESTRICTIONS,
+        ...TOOL_THROW_RESTRICTIONS,
+      ],
+    },
   },
 
   // Build and check scripts: Node, console output is their output, and they run before

@@ -111,3 +111,28 @@ export type ContainsForbidden<T> = [T] extends [never]
  * that strips the content after the fact.
  */
 export type Safe<T> = ContainsForbidden<T> extends true ? never : T;
+
+// ---------------------------------------------------------------------------------
+// Minting the branded types.
+// ---------------------------------------------------------------------------------
+//
+// A brand that nothing can construct is a brand nobody uses, so intake has to be able to
+// make one. These two functions are the only sanctioned way, and they exist as functions
+// rather than as an inline `as FileName` at each call site precisely so that the casts
+// are countable: `grep -rn 'as FileName'` returning one hit, here, is the audit.
+//
+// Neither validates, because there is nothing to validate — any string is a possible file
+// name and any byte sequence is possible file content. What they buy is the other
+// direction: once a value is branded it is no longer assignable to `string` or to
+// `Uint8Array`, so it cannot be passed to a log call, an analytics event or an error
+// detail (SEC-11, FR-720, INV-6) without a cast that review will see.
+
+/** Brand a string as a file name, at the point it enters the system. */
+export function asFileName(name: string): FileName {
+  return name as FileName;
+}
+
+/** Brand a byte sequence as file content, at the point it enters the system. */
+export function asFileContent(bytes: Uint8Array): FileContent {
+  return bytes as FileContent;
+}

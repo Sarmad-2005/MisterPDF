@@ -1,4 +1,5 @@
 export type { ContainsForbidden, DocumentMetadata, FileContent, FileName, Safe } from './forbidden.js';
+export { asFileContent, asFileName } from './forbidden.js';
 export type {
   CorruptionStage,
   DetailFor,

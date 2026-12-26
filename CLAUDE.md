@@ -255,6 +255,56 @@ a translation missing a key does not compile. The lint rule that catches inline 
 tripwire, not the boundary: it will not flag a two-word button label, so noticing one is
 still review's job.
 
+### The tool contract
+
+A tool is `(buffers, options) => buffers`, and `packages/core/src/tool` is where that is
+written down. `ToolInput` carries input documents, `ToolOutput` carries output documents
+and suggested names, and `ToolContext` carries a progress callback and an abort signal —
+nothing else, ever. A tool with a logger can log a file name; a tool with a `fetch` can
+upload one.
+
+**Declare a tool with `defineTool`.** It is the sanctioned constructor, in the same shape
+and for the same reason as `createError`: the guard has to sit at a call site to see the
+type argument that was actually used. `PlainOptions<TOptions>` resolves to `never` if the
+options carry a function, a symbol, a `Date`, an `unknown` or any object with methods, and
+the call stops compiling.
+
+Options are plain data because three requirements converge on it, not for tidiness. They
+cross a `postMessage` boundary (DC-06), so they must survive structured clone. They must
+serialise to a request body for the server-side equivalent (FR-601). And forbidding
+functions is what makes "progress is reported through `ctx.onProgress` and nowhere else"
+mechanical rather than aspirational — a tool cannot be handed a second channel. Note the
+contrast with error details, which forbid a wide `string`: a tool's options *must* allow
+one, because a password and watermark text are the user's own typing and not something
+read out of their document.
+
+**Client tools run through the bridge, never directly.** `runToolInWorker` on the main
+thread, `serveToolModule` inside the worker. PR-12 allows no main-thread block over 50ms,
+and the bridge's whole main-thread cost is constant: documents are *transferred*, not
+cloned, so handing over 50MB costs what handing over 50 bytes costs. Dropping the transfer
+list is the easy way to lose PR-12 on the device the budgets are measured on, so
+`bridge.test.ts` asserts it.
+
+The bridge never throws and never rejects. It resolves to `completed`, `aborted` or
+`failed`, and `failed` always carries a kind from the taxonomy — including for a worker
+that crashed, never came up, or was killed for memory. Cancellation is a fourth thing and
+not a failure, which is why the taxonomy has no `Cancelled` kind.
+
+Its three deadlines are required parameters with no defaults. A default would be a
+hardcoded limit, DC-09 requires limits to change without a redeployment, and
+`packages/core` is a leaf that cannot read configuration — so the numbers come from
+`packages/config` by way of `apps/web`. They are in `.env.example` already.
+
+What the types cannot do, two lint rules do, both scoped to `packages/tools-client`:
+`no-restricted-globals` stops a tool body reaching for `document`, `fetch`,
+`localStorage`, `self` or `postMessage`, and a `no-restricted-syntax` selector permits
+only `throw new ToolErrorException(...)`. Both are tripwires. Neither binds a WASM module
+or a dependency, which is why the worker side closes the taxonomy at runtime as well: a
+`RangeError` becomes `OutOfMemory` so REL-03 gets its explanatory message, and anything
+unclassified becomes `Internal` so no user ever meets an unrendered failure.
+
+> FR-100, PR-12, DC-06, MNT-01, MNT-02, UI-04, REL-03, HW-02, FR-601
+
 ### TypeScript
 
 Strict mode everywhere, from a single root project. There is no per-package `tsconfig.json`,
