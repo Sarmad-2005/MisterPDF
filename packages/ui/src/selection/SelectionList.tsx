@@ -17,14 +17,24 @@
  * wrong.
  */
 
-import type { InputDocument } from '@misterpdf/core';
 import { useState } from 'preact/hooks';
-import type { JSX } from 'preact';
+import type { JSX, TargetedDragEvent } from 'preact';
 
 import { useText } from '../catalogue.js';
 
+/**
+ * What the list needs about a file: its name.
+ *
+ * Not `InputDocument`. The selection holds file handles rather than contents until a run
+ * starts (see `intake/accept.ts`), and a list that asked for the bytes in order to print a
+ * name would have forced them to be read.
+ */
+export interface SelectedFile {
+  readonly name: string;
+}
+
 export interface SelectionListProps {
-  readonly documents: readonly InputDocument[];
+  readonly documents: readonly SelectedFile[];
   readonly minimumDocuments: number;
   readonly onReorder: (from: number, to: number) => void;
   readonly onRemove: (index: number) => void;
@@ -64,11 +74,11 @@ export function SelectionList({
             aria-label={t('selection.position', { position: index + 1, total: count })}
             onDragStart={() => setDraggingFrom(index)}
             onDragEnd={() => setDraggingFrom(undefined)}
-            onDragOver={(event: JSX.TargetedDragEvent<HTMLLIElement>) => {
+            onDragOver={(event: TargetedDragEvent<HTMLLIElement>) => {
               // Required, or the drop never fires and the row cannot be a target.
               event.preventDefault();
             }}
-            onDrop={(event: JSX.TargetedDragEvent<HTMLLIElement>) => {
+            onDrop={(event: TargetedDragEvent<HTMLLIElement>) => {
               event.preventDefault();
               if (draggingFrom !== undefined) onReorder(draggingFrom, index);
               setDraggingFrom(undefined);

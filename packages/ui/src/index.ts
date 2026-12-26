@@ -9,7 +9,15 @@
 export { CatalogueContext, useText, type TextRenderer } from './catalogue.js';
 
 export { FileIntake, type FileIntakeProps } from './intake/FileIntake.js';
-export { acceptFiles, type IntakeOptions, type IntakeOutcome, type Rejection } from './intake/accept.js';
+export {
+  acceptFiles,
+  type AcceptedFile,
+  type IntakeOptions,
+  type IntakeOutcome,
+  type ReadableFile,
+  type Rejection,
+} from './intake/accept.js';
+export { readDocuments } from './intake/read.js';
 export { SNIFF_BYTES, sniffFormat } from './intake/sniff.js';
 export {
   checkFileSize,
@@ -18,7 +26,7 @@ export {
   type IntakeLimits,
 } from './intake/validate.js';
 
-export { SelectionList, type SelectionListProps } from './selection/SelectionList.js';
+export { SelectionList, type SelectedFile, type SelectionListProps } from './selection/SelectionList.js';
 export { moveItem, removeItem } from './selection/reorder.js';
 
 export { ProgressReport, type ProgressReportProps } from './progress/ProgressReport.js';

@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import type { FormatId } from '@misterpdf/core';
 
 import { acceptFiles } from './accept.js';
+import { readDocuments } from './read.js';
 import { SNIFF_BYTES, sniffFormat } from './sniff.js';
 import { checkFileSize, checkFormat, checkTotalSize, type IntakeLimits } from './validate.js';
 
@@ -157,6 +158,18 @@ describe('accepting a drop', () => {
     expect(outcome.accepted[0]?.format).toBe('pdf');
   });
 
+  it('does not read the contents of a file it accepts', async () => {
+    // The bytes are read when a run starts, not when a file is dropped. Transferring them
+    // to the worker detaches them, so a selection that held its own contents would be
+    // emptied by a merge that failed — and holding every document from the drop until the
+    // user presses start spends the HW-02 budget on waiting.
+    const good = fakeFile('a.pdf', pdfBytes(100));
+
+    await acceptFiles([good.file], { acceptedFormats: PDF_ONLY, limits: LIMITS, selectedBytes: 0 });
+
+    expect(good.reads).toEqual([`head:0-${SNIFF_BYTES}`]);
+  });
+
   // The ordering assertions.
   it('never reads an oversized file', async () => {
     const huge = fakeFile('huge.pdf', pdfBytes(10), 50_000);
@@ -181,13 +194,7 @@ describe('accepting a drop', () => {
     expect(photo.reads).toEqual([`head:0-${SNIFF_BYTES}`]);
   });
 
-  it('reads the whole of a file it accepts, once', async () => {
-    const good = fakeFile('a.pdf', pdfBytes(100));
 
-    await acceptFiles([good.file], { acceptedFormats: PDF_ONLY, limits: LIMITS, selectedBytes: 0 });
-
-    expect(good.reads).toEqual([`head:0-${SNIFF_BYTES}`, 'full']);
-  });
 
   it('does not let a refused file count toward the total', async () => {
     // A wrong file should not push a right one over the limit, which is why the format check
@@ -238,8 +245,6 @@ describe('accepting a drop', () => {
 
     expect(outcome.accepted.map((document) => document.name)).toEqual(['a.pdf', 'b.pdf']);
     expect(outcome.rejected.map((rejection) => rejection.name)).toEqual(['c.pdf']);
-    // And the one that overflowed was never loaded.
-    expect(files[2]?.reads).toEqual([`head:0-${SNIFF_BYTES}`]);
   });
 
   it('accepts nothing from nothing', async () => {
@@ -263,5 +268,45 @@ describe('accepting a drop', () => {
 
     expect(outcome.rejected[0]?.name).toBe('patient-scan-2026.png');
     expect(JSON.stringify(outcome.rejected[0]?.error)).not.toContain('patient-scan');
+  });
+});
+
+describe('reading the selection, when a run starts', () => {
+  it('loads the contents in the order the user arranged', async () => {
+    // FR-101: the order of the input is the order of the output, so a read that resolved
+    // into the array as each file finished would quietly reorder the merge.
+    const files = [
+      fakeFile('first.pdf', pdfBytes(100)),
+      fakeFile('second.pdf', pdfBytes(200)),
+      fakeFile('third.pdf', pdfBytes(300)),
+    ];
+    const outcome = await acceptFiles(
+      files.map((entry) => entry.file),
+      { acceptedFormats: PDF_ONLY, limits: { maxFileBytes: 1_000, maxTotalBytes: 10_000 }, selectedBytes: 0 },
+    );
+
+    const documents = await readDocuments(outcome.accepted);
+
+    expect(documents.map((document) => document.name)).toEqual(['first.pdf', 'second.pdf', 'third.pdf']);
+    expect(documents.map((document) => document.bytes.length)).toEqual([100, 200, 300]);
+    expect(documents.every((document) => document.format === 'pdf')).toBe(true);
+  });
+
+  it('reads each file exactly once', async () => {
+    const files = [fakeFile('a.pdf', pdfBytes(100)), fakeFile('b.pdf', pdfBytes(100))];
+    const outcome = await acceptFiles(
+      files.map((entry) => entry.file),
+      { acceptedFormats: PDF_ONLY, limits: LIMITS, selectedBytes: 0 },
+    );
+
+    await readDocuments(outcome.accepted);
+
+    for (const entry of files) {
+      expect(entry.reads.filter((read) => read === 'full')).toHaveLength(1);
+    }
+  });
+
+  it('reads nothing for an empty selection', async () => {
+    expect(await readDocuments([])).toEqual([]);
   });
 });
