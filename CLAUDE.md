@@ -312,6 +312,13 @@ so strictness cannot drift package by package. On top of `strict`:
 `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noImplicitOverride`,
 `noImplicitReturns`, `noPropertyAccessFromIndexSignature`, `verbatimModuleSyntax`.
 
+`lib` is `ES2022`, `DOM` and `DOM.Iterable`, and `jsxImportSource` is `preact`. The DOM
+library is on for the whole tree because `lib` is one setting and `apps/web` and
+`packages/ui` need it. `packages/tools-client` inherits it, so a tool module can now name
+a DOM type where before it could not spell one — which is exactly the case the
+`no-restricted-globals` rule scoped to that package was written for. If that rule is ever
+narrowed, this is what it was holding up.
+
 `any` is banned by lint rule. So is `@ts-ignore`. `@ts-expect-error` is permitted only
 with a description explaining why.
 

@@ -12,6 +12,8 @@
  * contract is a shape, and a shape is checked by the compiler.
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { defineTool } from './contract.js';
@@ -29,12 +31,16 @@ type Expect<T extends true> = T;
 /**
  * Structural stand-ins for the DOM.
  *
- * `packages/core` compiles with `lib: ES2022` and no DOM library, so `Document` and
- * `HTMLElement` are not names this file can write — which is itself part of the
- * guarantee, and is asserted further down. These shapes are what those types *are* to the
- * guard: objects carrying methods. Matching structurally is the same choice `forbidden.ts`
- * makes for `Blob` and `File`, and for the same reason: it catches the type nobody has
- * thought of yet without this package taking a dependency on a platform library.
+ * Structural rather than real, so that the guard is tested on what those types *are* to it
+ * — objects carrying methods — without this package naming a platform type. The same choice
+ * `forbidden.ts` makes for `Blob` and `File`, and for the same reason: it catches the type
+ * nobody has thought of yet.
+ *
+ * These were once the only way to write the test, because `lib` was `ES2022` and `Document`
+ * was not a name that existed anywhere in the tree. That is no longer true — `apps/web` and
+ * `packages/ui` need the DOM library and `lib` is one setting for the whole project — so the
+ * body half of INV-1 now rests entirely on the `no-restricted-globals` rule. See
+ * `the body half of INV-1` below, which is where that is asserted.
  */
 interface DocumentLike {
   readonly createElement: (tag: string) => { readonly append: (child: unknown) => void };
@@ -111,20 +117,6 @@ const _unknownTool = defineTool<{ readonly payload: unknown }>({
   run: emptyRun,
 });
 
-/**
- * The global is not reachable either, which is the half the options guard cannot cover: a
- * tool that never names a DOM type in its signature can still reach for one in its body.
- * Two things stop that. The project's `lib` is `ES2022`, so `document` is not a declared
- * name anywhere in the tree — which is what the assertion below proves. And a
- * `no-restricted-globals` rule covers `packages/tools-client` specifically, so the day
- * `apps/web` needs the DOM library, tools do not inherit it.
- */
-async function _bodyTouchingDom(): Promise<ToolOutput> {
-  // @ts-expect-error INV-1: `document` is not a name a tool can reach.
-  document.createElement('a');
-  return fakeToolOutput();
-}
-
 // A legitimate tool, for contrast: plain options, buffers in, buffers out.
 const rotateTool = defineTool<{ readonly rotation: 90 | 180 | 270; readonly pages: readonly number[] }>(
   {
@@ -160,5 +152,49 @@ describe('defineTool', () => {
     const asModule: ToolModule<{ readonly rotation: 90 | 180 | 270; readonly pages: readonly number[] }> =
       rotateTool;
     expect(asModule.id).toBe('rotate-pdf');
+  });
+});
+
+/**
+ * The body half of INV-1.
+ *
+ * The options guard above stops a tool being *handed* a DOM object. It cannot stop a tool
+ * reaching for a global in its body, and no type can: the compiler sees a name, not where
+ * it came from.
+ *
+ * This used to be covered by the compiler anyway, by accident of configuration — `lib` was
+ * `ES2022`, so `document` was not a declared name anywhere in the tree and a tool that
+ * wrote it did not build. That stopped being true when `apps/web` and `packages/ui` needed
+ * the DOM library, because `lib` is one setting for the whole project. The lint rule
+ * scoped to `packages/tools-client` is now the only thing holding this up, which the rule's
+ * own comment predicted it would be.
+ *
+ * So the assertion follows the guarantee rather than staying where it was comfortable. It
+ * reads the lint configuration, because that is the artefact that now carries the weight,
+ * and because a rule that is quietly narrowed is indistinguishable from one that was never
+ * there. It is a text scan over a config file, which is crude — the alternative was leaving
+ * an invariant covered by nothing at all.
+ */
+describe('INV-1 in the body', () => {
+  const config = readFileSync(join(process.cwd(), 'eslint.config.mjs'), 'utf8');
+
+  it('scopes a no-restricted-globals rule to packages/tools-client', () => {
+    expect(config).toContain("files: ['packages/tools-client/**");
+    expect(config).toContain('no-restricted-globals');
+    expect(config).toContain('TOOL_FORBIDDEN_GLOBALS');
+  });
+
+  it.each([
+    ['document', 'rendering'],
+    ['window', 'rendering'],
+    ['fetch', 'the network, and FR-100'],
+    ['XMLHttpRequest', 'the network'],
+    ['localStorage', 'storage, and CON-08'],
+    ['indexedDB', 'storage'],
+    ['self', 'a second channel past the bridge'],
+    ['postMessage', 'a second channel past the bridge'],
+    ['Worker', 'a second channel past the bridge'],
+  ])('forbids %s, which would reach %s', (name) => {
+    expect(config).toContain(`'${name}',`);
   });
 });

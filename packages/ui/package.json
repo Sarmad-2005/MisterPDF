@@ -11,7 +11,11 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@misterpdf/core": "workspace:*"
+    "@misterpdf/core": "workspace:*",
+    "fflate": "^0.8.4",
+    "preact": "^10.29.8"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "vitest": "catalog:"
+  }
 }

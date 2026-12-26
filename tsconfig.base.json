@@ -2,7 +2,16 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022"],
+    // DOM is on for the whole tree because `lib` is a single setting and apps/web and
+    // packages/ui need it. packages/tools-client therefore inherits it, and a tool module
+    // could name a DOM type where before it could not even spell one. That is covered by
+    // the `no-restricted-globals` rule scoped to packages/tools-client in
+    // eslint.config.mjs, which eslint.config.mjs anticipated: "the rule is what keeps that
+    // true on the day apps/web needs the DOM library".
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    // Preact, not React: ~3KB against ~45KB, and a quarter of the PR-03 transfer budget.
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
     "module": "ESNext",
     "moduleResolution": "bundler",
     "moduleDetection": "force",

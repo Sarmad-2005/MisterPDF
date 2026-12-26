@@ -136,6 +136,10 @@ export type UiStringId =
   // UI-09: a persistent indicator that the file is not uploaded. Persistent means it is
   // in the pre-rendered document, not drawn once processing starts.
   | 'intake.no-upload-notice'
+  // DC-01: the route is a complete document before any script runs, so a visitor with
+  // JavaScript off reads the whole page. What they cannot do is use the tool, and saying
+  // why turns the limitation into the differentiator rather than a dead end.
+  | 'intake.no-script'
   // The selected files, and reordering them (FR-101).
   | 'selection.heading'
   | 'selection.count.one'

@@ -150,6 +150,8 @@ export const en: StringCatalogue = Object.freeze({
   // UI-09, and the product's whole differentiator. In the pre-rendered document, so it is
   // read before anything is chosen rather than appearing once work starts.
   'intake.no-upload-notice': 'Your files are not uploaded. Everything happens on your device.',
+  'intake.no-script':
+    'This tool needs JavaScript switched on, because your files are processed by your own device rather than on a server. Nothing about this page uploads your files.',
 
   // The selection, and its order (FR-101).
   'selection.heading': 'Files to merge',
