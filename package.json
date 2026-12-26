@@ -14,9 +14,9 @@
     "lint": "eslint . && node scripts/check-config.mjs",
     "test": "vitest run --passWithNoTests",
     "licence": "node scripts/check-licences.mjs",
-    "build": "pnpm -r --if-present run build",
-    "dev": "pnpm -r --parallel --if-present run dev",
-    "verify": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run licence"
+    "build": "corepack pnpm -r --if-present run build",
+    "dev": "corepack pnpm -r --parallel --if-present run dev",
+    "verify": "corepack pnpm run typecheck && corepack pnpm run lint && corepack pnpm run test && corepack pnpm run licence"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

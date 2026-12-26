@@ -33,6 +33,12 @@ const { title, description, canonical, structuredData, language = 'en' } = Astro
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    <!--
+      Declared rather than left to the default. A browser with no `rel="icon"` asks for
+      /favicon.ico on every page view and logs a console error when it is not there, which
+      is a request and an error per visit for nothing. SVG so there is one file at one size.
+    -->
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
