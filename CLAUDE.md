@@ -324,6 +324,67 @@ than being a version behind.
 
 ---
 
+## Stack
+
+Settled in P5, after the OI-03 spike. Recorded here because it is a decision, not a
+preference: a session that has to re-derive it will re-derive it differently.
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Site framework | **Astro** | Ships zero JavaScript by default, which is PR-03 and DC-01 rather than an optimisation. `getStaticPaths` reads the tool registry directly, so INV-5 needs no custom codegen |
+| Interactive islands | **Preact** | ~3KB against React's ~45KB. Nothing in `packages/ui` needs React's ecosystem, and 42KB is a quarter of the PR-03 budget |
+| PDF structure and page operations | **pdf-lib** (MIT) | The default for the FR-100 series, as SRS Appendix C already names it |
+| Encryption, AES-256, linearisation | **qpdf-wasm** (Apache-2.0) | Loaded lazily, on the routes that need it. pdf-lib cannot do AES-256, which FR-116 and FR-117 require |
+
+### Why Astro does not compromise INV-1
+
+The framework reaches the route shells and `packages/ui`, and stops there. A tool module
+is `(buffers, options) => buffers` and imports only `packages/core`, so it has no Astro in
+it, no Preact in it, and nothing to port if the shell is ever replaced. That insurance is
+already paid for by the contract; the framework choice does not buy it again, and must not
+be allowed to spend it.
+
+### Engine choice is per tool, not global
+
+`packages/engines` and the tool contract exist so that two tools can use two engines
+without either knowing about the other. pdf-lib is the default because most of FR-100 is
+page-tree work, not because it is the house engine. A tool that needs something pdf-lib
+cannot do names the capability and gets qpdf, and that is the boundary working rather than
+an inconsistency to tidy up.
+
+**Weight is decided per route, and merge is the cheapest route there is.** FR-101 is the
+most likely first touch in the product, so its first-load cost matters more than anywhere
+else: 172KB of qpdf on a 3G connection is a second or two of blank screen on the device
+the budgets are measured on. A route that does not need an engine does not ship one.
+
+### What the measurements say
+
+From [docs/OI-03-findings.md](docs/OI-03-findings.md), merging 10 files / 50MB / 500
+pages, same corpus and same worker in both arms:
+
+| Engine | Focused | Backgrounded | Transfer, brotli |
+| --- | --- | --- | --- |
+| pdf-lib | **383 ms** | 4,922 ms | 166KB |
+| qpdf-wasm | 813 ms | 4,360 ms | 355KB |
+
+pdf-lib is faster in the foreground and lighter over the wire. Backgrounding costs both
+engines most of the PR-06 budget — 5.4× for qpdf, 12.9× for pdf-lib — and the answer to
+that is chunking the work, not 172KB on every first visit.
+
+Two things that table does not settle. **OI-03 is still open**: every figure above was
+taken on an Apple Silicon laptop over localhost, and a desktop result can prove a
+requirement fails but cannot prove one passes. And **HW-02 is unestablished for pdf-lib
+specifically** — the 111MB live-heap figure is qpdf's, measured through
+`measureUserAgentSpecificMemory()`; the pdf-lib arm had no WASM heap to read and fell back
+to `usedJSHeapSize`, which OI-03's own first finding shows overstates by roughly threefold.
+pdf-lib holds the document graph as JavaScript objects instead of streaming through MEMFS,
+so its memory profile is structurally different and has to be measured, not inferred. Both
+belong to the phone run OI-03 already owes.
+
+> PR-01, PR-03, PR-06, DC-01, DC-02, FR-500, FR-501, FR-101, FR-116, FR-117, CON-03, OI-03
+
+---
+
 ## Licence rules
 
 The product is a publicly accessible service. Incorporating a network-copyleft component
