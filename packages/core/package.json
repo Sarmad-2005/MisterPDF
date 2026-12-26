@@ -11,5 +11,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {},
-  "devDependencies": {}
+  "devDependencies": {
+    "vitest": "catalog:"
+  }
 }

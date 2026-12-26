@@ -1,0 +1,9 @@
+/**
+ * @misterpdf/core — the contract every other package speaks.
+ *
+ * Imports nothing internal, by design and by lint rule: everything else may depend on it,
+ * so it may depend on nothing.
+ */
+
+export * from './errors/index.js';
+export * from './strings/index.js';

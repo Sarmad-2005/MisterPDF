@@ -130,6 +130,48 @@ const ENV_ACCESS_MESSAGE =
   'Read configuration from @misterpdf/config, which validates it once. Only packages/config may touch the environment (INV-4).';
 
 /**
+ * UI-11 and MNT-04: user-facing strings live in the catalogue, keyed by identifier.
+ *
+ * Urdu has to be addable without a code change, which only holds if the catalogue is the
+ * single place text lives. So a component takes a `StringId`, never a sentence.
+ *
+ * The rule looks for sentence-shaped literals: initial capital, at least one space, and
+ * long enough not to be an identifier or a format name. That is a tripwire rather than
+ * the boundary — it will not catch a two-word button label, and it is not supposed to
+ * replace noticing one in review. What it does catch is the common case, which is prose
+ * written inline because reaching for the catalogue felt like a detour.
+ */
+const PROSE_LITERAL_RESTRICTIONS = [
+  {
+    selector: 'Literal[value=/\\s/][value=/^[A-Z][^\\n]{19,}$/]',
+    message:
+      'User-facing text belongs in packages/core/src/strings, keyed by identifier (UI-11). Take a StringId instead of a sentence.',
+  },
+  {
+    selector: 'TemplateElement[value.raw=/\\s/][value.raw=/^[A-Z][^\\n]{19,}$/]',
+    message:
+      'User-facing text belongs in packages/core/src/strings, keyed by identifier (UI-11). Take a StringId instead of a sentence.',
+  },
+  {
+    selector: 'JSXText[value=/[^\\s]/]',
+    message:
+      'User-facing text belongs in packages/core/src/strings, keyed by identifier (UI-11). Render a StringId.',
+  },
+];
+
+/** INV-4 syntax restrictions, restated wherever `no-restricted-syntax` is set. */
+const ENV_SYNTAX_RESTRICTIONS = [
+  {
+    selector: 'MemberExpression[object.type="MetaProperty"][property.name="env"]',
+    message: ENV_ACCESS_MESSAGE,
+  },
+  {
+    selector: 'MemberExpression[object.object.type="MetaProperty"][object.property.name="env"]',
+    message: ENV_ACCESS_MESSAGE,
+  },
+];
+
+/**
  * ESLint replaces a rule's options wholesale when a later config block names the same
  * rule, rather than merging them. Every override that sets `no-restricted-imports`
  * therefore has to restate the entire pattern set, so the runtime half is built here
@@ -309,25 +351,17 @@ export default defineConfig(
         { devDependencies: ['**/*.test.ts', '**/*.spec.ts', 'scripts/**', '*.config.*'] },
       ],
       'import/no-self-import': 'error',
-      'import/no-useless-path-segments': ['error', { noUselessIndex: true }],
+      // `noUselessIndex` is off: `./errors/index.js` is deliberate. Imports carry
+      // explicit file extensions so they resolve under real ESM as well as under a
+      // bundler, and an explicit index is part of that convention, not a redundancy.
+      'import/no-useless-path-segments': ['error', { noUselessIndex: false }],
 
       // INV-4.
       'no-restricted-properties': [
         'error',
         { object: 'process', property: 'env', message: ENV_ACCESS_MESSAGE },
       ],
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'MemberExpression[object.type="MetaProperty"][property.name="env"]',
-          message: ENV_ACCESS_MESSAGE,
-        },
-        {
-          selector:
-            'MemberExpression[object.object.type="MetaProperty"][object.property.name="env"]',
-          message: ENV_ACCESS_MESSAGE,
-        },
-      ],
+      'no-restricted-syntax': ['error', ...ENV_SYNTAX_RESTRICTIONS],
 
       eqeqeq: ['error', 'always', { null: 'ignore' }],
       'no-console': ['error', { allow: ['warn', 'error'] }],
@@ -336,6 +370,22 @@ export default defineConfig(
 
   ...boundarySpecifierOverrides,
   ...apiLayeringOverrides,
+
+  // UI-11: no inline user-facing text outside the catalogue. The catalogue itself is
+  // where the sentences live, and tests quote them to assert what users read.
+  {
+    files: ['apps/**/*.{ts,tsx,mts,cts}', 'packages/**/*.{ts,tsx,mts,cts}'],
+    ignores: [
+      'packages/core/src/strings/**',
+      '**/*.test.ts',
+      '**/*.test.tsx',
+      '**/*.spec.ts',
+      '**/*.spec.tsx',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', ...ENV_SYNTAX_RESTRICTIONS, ...PROSE_LITERAL_RESTRICTIONS],
+    },
+  },
 
   // packages/config is the one place the environment is read (INV-4).
   {

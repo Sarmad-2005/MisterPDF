@@ -215,6 +215,46 @@ top of the config exists for that reason. If you add an override that sets
 `no-restricted-imports`, splice those patterns in, or you will silently switch the
 invariants off for the files it names.
 
+### Errors and user-facing text
+
+Every failure anywhere — client or server, tool or engine or route — resolves to one of
+the fixed kinds in `packages/core/src/errors`. A tool does not define an error type, and
+does not write an error message. It picks a kind.
+
+One error shape, three renderings, and no fourth place a failure gets described:
+
+| Rendering | For | Requirement |
+| --- | --- | --- |
+| `renderUserMessage` | the person using it: cause and corrective action, plain language, no codes | UI-10 |
+| `toApiCode` | an API consumer, matching on a stable code | CI-08 |
+| `toAnalyticsClass` | the failure taxonomy that drives prioritisation | FR-703 |
+
+**A published API code never changes.** A consumer has written `if (code === 'file_too_large')`
+against it; renaming it does not break their build, it silently stops matching. Changing one
+is a new major version of the interface (CI-06, FR-607), not an edit. `codes.test.ts` pins
+every value literally and is meant to fail on a rename — it is not a change-detector to
+regenerate.
+
+**No error payload may contain file content, a file name or document metadata** (SEC-11,
+FR-720), and this is a type error rather than a review comment. Two things make it so:
+every error detail is built from numbers, booleans and enumerated literals, with no
+free-form `string` and no `unknown` field; and `createError` runs its argument through
+`Safe<D>`, which resolves to `never` if anything forbidden appears at any depth. The second
+is what catches a pre-built variable carrying an extra `buffer` property — TypeScript's
+excess property check only fires on object literals.
+
+`ToolError` is deliberately not an `Error`. `Error` carries a free-form `message` and a
+`stack`, and free-form strings are where file names end up. Where something must be thrown,
+`ToolErrorException` sets `message` to the stable code and nothing else.
+
+**All user-facing text lives in `packages/core/src/strings`,** keyed by identifier, with
+an English catalogue. Nothing else contains a sentence: a component takes a `StringId`.
+UI-11 requires that Urdu can be added without a code change, which only holds if the
+catalogue is the one place text lives — `StringCatalogue` is `Record<StringId, string>`, so
+a translation missing a key does not compile. The lint rule that catches inline prose is a
+tripwire, not the boundary: it will not flag a two-word button label, so noticing one is
+still review's job.
+
 ### TypeScript
 
 Strict mode everywhere, from a single root project. There is no per-package `tsconfig.json`,
@@ -289,7 +329,7 @@ through `corepack` otherwise.
 | `make dev` | Run every workspace that defines a dev script |
 | `make build` | Build every workspace that defines a build script |
 | `make test` | Run the test suites |
-| `make lint` | ESLint (INV-1, INV-2, INV-3, INV-4) plus the INV-4 config gate |
+| `make lint` | ESLint (INV-1, INV-2, INV-3, INV-4, UI-11) plus the INV-4 config gate |
 | `make typecheck` | Type-check the whole tree under strict mode |
 | `make licence` | Fail on AGPL, GPL, SSPL or unknown licences anywhere in the tree |
 | `make verify` | **The gate**: typecheck, lint, test, licence, in that order |
@@ -344,7 +384,9 @@ without the explanatory content the advertising network requires. A tool module 
 imports anything but `packages/core` (INV-1). Spawning a binary or importing an engine
 library outside `packages/engines` (INV-2). A route that opens a database connection or
 calls an engine directly (INV-3). Reading `process.env` outside `packages/config`, or a
-hardcoded host, limit, key or model name anywhere (INV-4). Overlay-only redaction.
+hardcoded host, limit, key or model name anywhere (INV-4). A new error type, or an error
+message written at the call site instead of a kind and a catalogue entry. Changing a
+published API error code. Overlay-only redaction.
 Logging a file name (INV-6). Widening a lint rule, adding a `config-exempt` without a
 real reason, or adding a licence exception without the paperwork.
 

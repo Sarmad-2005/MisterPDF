@@ -1,0 +1,185 @@
+/**
+ * The fixed set of failure kinds. Every failure anywhere in MisterPDF — client or
+ * server, tool or engine or route — resolves to one of these.
+ *
+ * The set is closed. Forty-one tools inventing their own error styles is the outcome this
+ * exists to prevent, so a tool does not add a kind: if a failure does not fit one of
+ * these, that is a conversation about the taxonomy, not a local addition.
+ *
+ * Every detail shape below is made only of numbers, booleans and enumerated string
+ * literals. That is not a stylistic choice — it is the first half of the SEC-11 and
+ * FR-720 guarantee. There is no free-form `string` field in this file, so an error has
+ * nowhere to put a file name, and no `unknown` field, so it has nowhere to put a buffer.
+ */
+
+/** @see ERROR_TAXONOMY for the code and analytics class each kind renders to. */
+export type ErrorKind =
+  | 'InvalidInput'
+  | 'UnsupportedFormat'
+  | 'FileTooLarge'
+  | 'PasswordRequired'
+  | 'PasswordIncorrect'
+  | 'CorruptDocument'
+  | 'OutOfMemory'
+  | 'Timeout'
+  | 'RateLimited'
+  | 'QuotaExceeded'
+  | 'EngineFailure'
+  | 'NetworkFailure'
+  | 'Unauthorized'
+  | 'Internal';
+
+/** Every kind, in taxonomy order. Exhaustiveness is checked against `ErrorKind`. */
+export const ERROR_KINDS = [
+  'InvalidInput',
+  'UnsupportedFormat',
+  'FileTooLarge',
+  'PasswordRequired',
+  'PasswordIncorrect',
+  'CorruptDocument',
+  'OutOfMemory',
+  'Timeout',
+  'RateLimited',
+  'QuotaExceeded',
+  'EngineFailure',
+  'NetworkFailure',
+  'Unauthorized',
+  'Internal',
+] as const satisfies readonly ErrorKind[];
+
+/** A detail shape for a kind that carries no further information. */
+export type NoDetail = Readonly<Record<string, never>>;
+
+/** Document formats the platform accepts or produces. */
+export type FormatId =
+  | 'pdf'
+  | 'docx'
+  | 'doc'
+  | 'odt'
+  | 'rtf'
+  | 'txt'
+  | 'xlsx'
+  | 'xls'
+  | 'ods'
+  | 'csv'
+  | 'pptx'
+  | 'ppt'
+  | 'odp'
+  | 'jpg'
+  | 'png'
+  | 'html'
+  | 'md'
+  | 'zip';
+
+/** What a rejected input was supposed to be. Never the value itself. */
+export type InputExpectation =
+  | 'page-range'
+  | 'page-selection'
+  | 'numeric-value'
+  | 'web-address'
+  | 'text-value'
+  | 'position';
+
+/**
+ * Where a document failed to parse. Structural only: the stage is about the file's
+ * architecture, never its content.
+ */
+export type CorruptionStage = 'header' | 'cross-reference-table' | 'page-tree' | 'stream';
+
+/** Where an operation ran out of memory (REL-03). */
+export type MemoryStage = 'load' | 'process' | 'assemble';
+
+/** Capabilities reached through packages/engines (INV-2). */
+export type EngineCapability =
+  | 'office-conversion'
+  | 'pdf-structure'
+  | 'ocr'
+  | 'html-render'
+  | 'rasterize';
+
+/** What a rate limit was counted against (FR-228, FR-603). */
+export type RateLimitScope = 'ip-address' | 'api-key' | 'account';
+
+/** Which allowance was exhausted. FR-715 requires free and paid to be distinguishable. */
+export type QuotaScope =
+  | 'anonymous-daily'
+  | 'free-tier'
+  | 'subscription'
+  | 'organization'
+  | 'api-key';
+
+/** Which leg of a request failed. */
+export type NetworkPhase = 'upload' | 'download' | 'status-poll' | 'request';
+
+/** Why a request was refused (FR-300, FR-401, FR-652). */
+export type UnauthorizedReason =
+  | 'missing-credentials'
+  | 'invalid-credentials'
+  | 'email-unverified'
+  | 'entitlement-required'
+  | 'role-forbidden';
+
+/**
+ * The detail carried by each kind.
+ *
+ * Sizes are in bytes and durations in milliseconds, unformatted. Formatting into prose is
+ * the renderer's job, because it is language-dependent and this map is not.
+ */
+export interface ErrorDetail {
+  /** What the input was supposed to be. Never what was entered. */
+  InvalidInput: { readonly expectation: InputExpectation };
+
+  /** `detected` is `'unknown'` when content inspection could not identify the file. */
+  UnsupportedFormat: {
+    readonly detected: FormatId | 'unknown';
+    readonly accepted: readonly FormatId[];
+  };
+
+  /** FR-221: the limit is stated to the user, so both figures are needed. */
+  FileTooLarge: { readonly limitBytes: number; readonly actualBytes: number };
+
+  /** FR-117: the document is encrypted and no password was supplied. */
+  PasswordRequired: NoDetail;
+
+  /**
+   * FR-117: the supplied password did not open the document. Carries no attempt count,
+   * because the system does not attempt recovery and must not look as though it might.
+   */
+  PasswordIncorrect: NoDetail;
+
+  CorruptDocument: { readonly stage: CorruptionStage };
+
+  /** HW-02, REL-03. No byte figures: the browser's reported numbers are not reliable. */
+  OutOfMemory: { readonly stage: MemoryStage };
+
+  /** FR-223, PR-09. The limit, not the elapsed time, is what the user needs. */
+  Timeout: { readonly limitMs: number };
+
+  RateLimited: { readonly scope: RateLimitScope; readonly retryAfterSeconds: number };
+
+  QuotaExceeded: { readonly scope: QuotaScope };
+
+  /**
+   * `exitCode` is the engine process's status, which is a number and therefore carries
+   * nothing about the document. It is the one piece of reproduction context LOG-03 asks
+   * for that can be carried safely.
+   */
+  EngineFailure: {
+    readonly capability: EngineCapability;
+    readonly exitCode: number | null;
+  };
+
+  NetworkFailure: { readonly phase: NetworkPhase };
+
+  Unauthorized: { readonly reason: UnauthorizedReason };
+
+  /**
+   * An unexpected failure. Deliberately empty: correlating an incident to its logs
+   * happens through the observability layer, which can hold things an error payload
+   * cannot. Putting a free-form field here would reopen everything `forbidden.ts` closes.
+   */
+  Internal: NoDetail;
+}
+
+/** The detail type for one kind. */
+export type DetailFor<K extends ErrorKind> = ErrorDetail[K];

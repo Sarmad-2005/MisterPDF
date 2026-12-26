@@ -1,0 +1,124 @@
+/**
+ * The string catalogue — UI-11, MNT-04.
+ *
+ * Completeness is already a compile-time property: `StringCatalogue` is
+ * `Record<StringId, string>`, so a catalogue missing a key does not build. What these
+ * tests cover is the part types cannot see — that the English text is usable, that every
+ * entry is reachable, and that nothing in it carries a technical code.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import { en } from './en.js';
+import { formatDuration, formatList, formatMegabytes, interpolate, renderString } from './format.js';
+import { ERROR_BRANCH_FIXTURES, ERROR_FIXTURES } from '../errors/fixtures.js';
+import { ERROR_KINDS } from '../errors/kinds.js';
+import { renderUserMessage } from '../errors/render.js';
+
+const entries = Object.entries(en);
+
+describe('the English catalogue', () => {
+  it('has no empty entries', () => {
+    for (const [id, text] of entries) {
+      expect(text.length, id).toBeGreaterThan(0);
+    }
+  });
+
+  it('carries no error codes or identifiers in user-facing text', () => {
+    // UI-10. The separators are punctuation by design, so they are exempt from the
+    // sentence checks but still must not contain an identifier.
+    for (const [id, text] of entries) {
+      expect(text, id).not.toMatch(/\berror\.[a-z-]+/);
+      expect(text, id).not.toMatch(/\b[a-z]+_[a-z]+\b/);
+    }
+  });
+
+  it('uses only placeholders the renderer supplies', () => {
+    const known = new Set(['expectation', 'detected', 'accepted', 'limit', 'actual', 'wait', 'phase', 'value']);
+    for (const [id, text] of entries) {
+      for (const match of text.matchAll(/\{(\w+)\}/g)) {
+        expect(known, `${id} uses {${match[1]}}`).toContain(match[1]);
+      }
+    }
+  });
+
+  it('is reachable: every error entry is used by some fixture', () => {
+    // A catalogue entry nothing renders is either a dead string or, worse, a branch the
+    // renderer forgot. Both are caught by rendering every fixture and checking that each
+    // error entry's text turns up.
+    const rendered = [...ERROR_KINDS.map((kind) => ERROR_FIXTURES[kind]), ...ERROR_BRANCH_FIXTURES]
+      .map((error) => renderUserMessage(error, en))
+      .join('\n');
+
+    for (const [id, template] of entries) {
+      if (!id.startsWith('error.')) continue;
+      // Compare on the literal prefix before the first placeholder, since the rest is
+      // substituted at render time.
+      const literalPrefix = (template.split('{')[0] ?? '').trim();
+      if (literalPrefix.length === 0) continue;
+      expect(rendered, `${id} is never rendered`).toContain(literalPrefix);
+    }
+  });
+});
+
+describe('interpolation', () => {
+  it('substitutes named parameters', () => {
+    expect(interpolate('Wait {wait} and try again.', { wait: '30 seconds' })).toBe(
+      'Wait 30 seconds and try again.',
+    );
+  });
+
+  it('leaves an unmatched placeholder visible rather than blanking it', () => {
+    // A visible `{limit}` is a bug someone reports. A silently empty one reads as prose
+    // and ships.
+    expect(interpolate('Larger than the {limit} we accept.')).toBe(
+      'Larger than the {limit} we accept.',
+    );
+  });
+
+  it('substitutes the same parameter more than once', () => {
+    expect(interpolate('{value} of {value}', { value: 2 })).toBe('2 of 2');
+  });
+
+  it('resolves an identifier from the catalogue', () => {
+    expect(renderString(en, 'unit.megabytes', { value: 25 })).toBe('25 MB');
+  });
+});
+
+describe('quantities', () => {
+  it('rounds a byte count up to whole megabytes', () => {
+    // Rounding down would show a 26,214,400-byte file as "25 MB" beside a "25 MB" limit,
+    // which reads as a contradiction.
+    expect(formatMegabytes(en, 25_000_000)).toBe('25 MB');
+    expect(formatMegabytes(en, 26_214_400)).toBe('27 MB');
+    expect(formatMegabytes(en, 1)).toBe('1 MB');
+    expect(formatMegabytes(en, 0)).toBe('1 MB');
+  });
+
+  it('chooses seconds or minutes by what reads better', () => {
+    expect(formatDuration(en, 1_000)).toBe('1 second');
+    expect(formatDuration(en, 30_000)).toBe('30 seconds');
+    expect(formatDuration(en, 119_000)).toBe('119 seconds');
+    expect(formatDuration(en, 120_000)).toBe('2 minutes');
+  });
+
+  it('rounds a duration up, so a wait is never understated', () => {
+    // "Wait 1 minute" for a 90-second limit sends the user back early.
+    expect(formatDuration(en, 90_000)).toBe('90 seconds');
+    expect(formatDuration(en, 150_000)).toBe('3 minutes');
+    expect(formatDuration(en, 1)).toBe('1 second');
+  });
+});
+
+describe('lists', () => {
+  it('joins with the catalogue separators', () => {
+    expect(formatList(en, ['PDF', 'Word (.docx)', 'Excel (.xlsx)'])).toBe(
+      'PDF, Word (.docx) or Excel (.xlsx)',
+    );
+  });
+
+  it('handles one item and none', () => {
+    expect(formatList(en, ['PDF'])).toBe('PDF');
+    expect(formatList(en, [])).toBe('');
+  });
+});
