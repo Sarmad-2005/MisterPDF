@@ -1,0 +1,133 @@
+/**
+ * The one typed, validated configuration object — INV-4, DC-09.
+ *
+ * Built once, at module load, and frozen. Every limit, origin and deadline the system
+ * obeys is read here and nowhere else, so that changing one is an operations task rather
+ * than a code change, and so that a plausible-looking number can never be written inline
+ * in a package that happens to need it.
+ *
+ * ## Why it is built eagerly
+ *
+ * Validation runs when this module is first imported, which means a deployment missing a
+ * variable fails at startup rather than when a user first touches the code path that
+ * reads it. That is the whole value: the alternative is a site that builds, deploys,
+ * serves, and then times out every merge because one variable was a typo.
+ *
+ * ## What is here, and what is not
+ *
+ * Only the variables something currently reads. `.env.example` is the full register of
+ * what the system will read — it is deliberately ahead of this file — and a section is
+ * added here when the code that needs it arrives. A validator for a variable nobody reads
+ * is a validator nobody has tested.
+ *
+ * ## The web tier is build-time, and this is a real limitation
+ *
+ * `.env.example` marks the client deadlines RUNTIME. For the server tier that is exactly
+ * true. For the web tier it cannot be: DC-01 requires tool routes to be pre-rendered
+ * documents, complete before any script runs, so a number the browser obeys is baked into
+ * the document when it is built. Changing `WEB_TOOL_RUN_TIMEOUT_MS` therefore needs a
+ * rebuild, not a restart.
+ *
+ * That is a consequence of DC-01 rather than a shortcut around DC-09, and it is worth
+ * stating plainly instead of implying otherwise: DC-09 names rate limits, quotas, model
+ * selection and retention periods, all of which are server-side and all of which stay
+ * genuinely runtime-configurable. The client deadlines are not in that list.
+ */
+
+import { requiredOrigin, requiredPositiveInteger } from './read.js';
+
+/** Bytes in a megabyte, as the file-size limits are expressed. Decimal, matching how a
+ * user reads "25MB" and how FR-221 and HW-02 are written. */
+const BYTES_PER_MB = 1_000_000; // config-exempt: unit conversion, not a tunable limit
+
+/**
+ * What the worker bridge waits for, in milliseconds.
+ *
+ * The property names match `ToolRunDeadlines` in `packages/core` on purpose, so that
+ * `apps/web` passes this object straight into `runToolInWorker` with no adapter in
+ * between. They are not the *same* type, because `packages/config` imports no internal
+ * package — it is a leaf, which is what lets everything else depend on it. Structural
+ * typing is doing the work, and a drift between the two is a compile error at the one
+ * call site in `apps/web`.
+ */
+export interface ToolRunDeadlineConfig {
+  readonly startupMs: number;
+  readonly runMs: number;
+  readonly abortGraceMs: number;
+}
+
+/** The limits file intake enforces before anything is handed to a tool. */
+export interface IntakeLimitConfig {
+  /**
+   * The largest single file accepted for client-side processing.
+   *
+   * HW-02 budgets 512MB of browser heap for files up to 50MB. Rejecting at intake is what
+   * turns an out-of-memory crash on a mid-range phone into a message that states the
+   * limit (UI-10, REL-03).
+   */
+  readonly maxFileBytes: number;
+  /**
+   * The largest combined selection accepted.
+   *
+   * Separate from the per-file limit because they catch different mistakes: one oversized
+   * file is rejected the moment it is dropped, while thirty acceptable ones that together
+   * exceed what the device can hold are rejected as a set. PR-06 budgets a merge of ten
+   * files totalling 50MB, and OI-03 measured that at 111MB of live heap, so the combined
+   * figure is the one the measurement actually speaks to.
+   */
+  readonly maxTotalBytes: number;
+}
+
+/** Configuration the browser tier obeys. */
+export interface WebConfig {
+  /** Origin used to build canonical URLs and structured data (FR-503). */
+  readonly publicOrigin: string;
+  readonly deadlines: ToolRunDeadlineConfig;
+  readonly intake: IntakeLimitConfig;
+}
+
+export interface Config {
+  readonly web: WebConfig;
+}
+
+/**
+ * Bounds on each limit.
+ *
+ * Held here rather than inline at the call so that the range a variable may hold is
+ * readable in one place beside the variable it bounds. The numbers are not defaults —
+ * there are none — they are the window outside which a value is a misconfiguration.
+ */
+const BOUNDS = {
+  startupMs: { min: 1_000, max: 60_000 },
+  runMs: { min: 5_000, max: 900_000 },
+  abortGraceMs: { min: 250, max: 30_000 },
+  fileMb: { min: 1, max: 500 },
+  totalMb: { min: 1, max: 1_000 },
+} as const;
+
+function readWebConfig(): WebConfig {
+  const maxFileMb = requiredPositiveInteger('WEB_CLIENT_MAX_FILE_MB', BOUNDS.fileMb);
+  const maxTotalMb = requiredPositiveInteger('WEB_CLIENT_MAX_TOTAL_MB', BOUNDS.totalMb);
+
+  if (maxTotalMb < maxFileMb) {
+    throw new Error(
+      'Environment variable WEB_CLIENT_MAX_TOTAL_MB must be at least WEB_CLIENT_MAX_FILE_MB: a single accepted file cannot exceed the accepted total. See .env.example.',
+    );
+  }
+
+  return Object.freeze({
+    publicOrigin: requiredOrigin('MISTERPDF_PUBLIC_ORIGIN'),
+    deadlines: Object.freeze({
+      startupMs: requiredPositiveInteger('WEB_WORKER_STARTUP_TIMEOUT_MS', BOUNDS.startupMs),
+      runMs: requiredPositiveInteger('WEB_TOOL_RUN_TIMEOUT_MS', BOUNDS.runMs),
+      abortGraceMs: requiredPositiveInteger('WEB_TOOL_ABORT_GRACE_MS', BOUNDS.abortGraceMs),
+    }),
+    intake: Object.freeze({
+      maxFileBytes: maxFileMb * BYTES_PER_MB,
+      maxTotalBytes: maxTotalMb * BYTES_PER_MB,
+    }),
+  });
+}
+
+/** The configuration. */
+export const config: Config = Object.freeze({ web: readWebConfig() });
