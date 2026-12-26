@@ -397,6 +397,9 @@ export default defineConfig(
   {
     ignores: [
       '**/node_modules/**',
+      // OI-03 spike: gitignored, throwaway, and partly vendored third-party code.
+      // Goes when spike/ does.
+      'spike/**',
       '**/dist/**',
       '**/build/**',
       '**/.next/**',
