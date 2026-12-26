@@ -6,6 +6,10 @@ out/
 coverage/
 *.tsbuildinfo
 
+# Astro's generated route and content types. Regenerated on every build; checking them in
+# means a stale copy disagreeing with the registry.
+.astro/
+
 .env
 .env.*
 !.env.example

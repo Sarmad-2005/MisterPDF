@@ -1,0 +1,52 @@
+---
+/**
+ * The document every route is served as — DC-01, FR-500, FR-503, PR-01, PR-02.
+ *
+ * Complete before any script runs. The title, the description, the canonical URL and the
+ * structured data are all here, in the HTML, because FR-500 requires a route to be
+ * indexable without JavaScript execution and FR-503 requires those four things to exist.
+ *
+ * No prose. Every word that reaches this file arrives as a prop, rendered from the string
+ * catalogue by whichever route built it (UI-11). An `.astro` file is not covered by the
+ * lint rule that catches inline sentences — the boundary rules would need a parser this
+ * project does not install — so that one is kept by a test in `routes.test.ts` instead.
+ */
+interface Props {
+  readonly title: string;
+  readonly description: string;
+  readonly canonical: string;
+  /** JSON-LD, already assembled. Serialised here so a route cannot forget to. */
+  readonly structuredData?: unknown;
+  /** The document language. From the catalogue in force, so adding Urdu moves it (UI-11). */
+  readonly language?: string;
+}
+
+const { title, description, canonical, structuredData, language = 'en' } = Astro.props;
+---
+
+<!doctype html>
+<html lang={language}>
+  <head>
+    <meta charset="utf-8" />
+    <!-- UI-06: the interface works from 360px upward, which starts here. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:type" content="website" />
+    {
+      structuredData === undefined ? null : (
+        <script
+          type="application/ld+json"
+          set:html={JSON.stringify(structuredData)}
+        />
+      )
+    }
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

@@ -22,6 +22,27 @@
  */
 
 /**
+ * `import.meta.env`, if a bundler defined it.
+ *
+ * Read through a cast rather than a type augmentation, and the reason is worth recording so
+ * that nobody restores the augmentation. Node's own `ImportMeta` has no `env`, so plain
+ * `tsc` needs it declared — but Astro's `astro/client` types declare `env: ImportMetaEnv`,
+ * and a second declaration of the same property with a different type is a compile error in
+ * the half of the tree that `astro check` covers. One augmentation cannot satisfy both type
+ * environments, because they disagree about whether the property exists at all.
+ *
+ * The cast is narrow and the value is checked before it is used, which is the honest shape
+ * of the thing anyway: this property may or may not be there, and the code already has to
+ * cope with both.
+ */
+function bundlerEnvironment(): Readonly<Record<string, string | undefined>> | undefined {
+  const meta = import.meta as unknown as { readonly env?: unknown };
+  const env = meta.env;
+  if (typeof env !== 'object' || env === null) return undefined;
+  return env as Readonly<Record<string, string | undefined>>;
+}
+
+/**
  * Where variables come from.
  *
  * Both sources, merged, rather than one or the other. The web tier reads this file at
@@ -34,25 +55,6 @@
  * `import.meta.env` wins on a collision, because that is the one the tooling populated
  * from the operator's `.env` file.
  */
-/**
- * `import.meta.env`, as the bundler defines it.
- *
- * Node's own `ImportMeta` has no `env`, so the property has to be declared before it can
- * be read. Declared rather than cast: a double cast through `unknown` would assert a
- * shape that may not be there, whereas this states the truth — a bundler adds this
- * property and plain Node does not, which is why it is optional and why `source()` tests
- * for it before using it.
- *
- * Global, because `ImportMeta` is a global interface and TypeScript has nowhere else to
- * put the augmentation. It widens no boundary: reading `import.meta.env` outside this
- * package is a lint error whether or not the type exists (INV-4).
- */
-declare global {
-  interface ImportMeta {
-    readonly env?: Readonly<Record<string, string | undefined>>;
-  }
-}
-
 function source(): Readonly<Record<string, string | undefined>> {
   const merged: Record<string, string | undefined> = {};
 
@@ -62,8 +64,9 @@ function source(): Readonly<Record<string, string | undefined>> {
     Object.assign(merged, process.env);
   }
 
-  if (typeof import.meta.env === 'object') {
-    Object.assign(merged, import.meta.env);
+  const bundled = bundlerEnvironment();
+  if (bundled !== undefined) {
+    Object.assign(merged, bundled);
   }
 
   return merged;

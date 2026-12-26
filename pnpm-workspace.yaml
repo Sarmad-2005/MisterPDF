@@ -6,3 +6,24 @@ packages:
 # "catalog:" so that a test runner or type checker cannot drift between packages.
 catalog:
   vitest: 5.1.2
+
+# Astro declares `sharp` as an optional dependency for its image optimisation service.
+# Its prebuilt libvips binaries are LGPL-3.0-or-later, which the licence gate refuses as
+# unrecognised — correctly: the project has taken a position on network copyleft (CON-03,
+# LIC-01) and none on LGPL, and an unknown licence is treated as forbidden rather than as a
+# warning.
+#
+# No position is needed, because nothing here uses it. Tool routes carry no optimised
+# images, and `astro.config.mjs` selects the no-op image service explicitly so the absence
+# is a configuration rather than a thing that happens to work. Excluding it also takes
+# roughly a hundred packages out of the tree.
+#
+# If a route ever does need image optimisation, this is the decision to reopen — with the
+# question being whether LGPL-3.0 is acceptable for a build-time dependency whose output
+# contains none of it, not whether to quiet the gate.
+# Written as an override rather than `ignoredOptionalDependencies`, which pnpm 12
+# deprecates and pnpm 13 will not read. The `:optional` suffix confines it to the optional
+# dependency, so a future package that depends on sharp outright is not silently broken —
+# it fails, which is the right outcome for a decision this file is recording.
+overrides:
+  sharp@*:optional: '-'

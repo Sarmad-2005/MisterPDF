@@ -528,6 +528,21 @@ export default defineConfig(
     },
   },
 
+  // A workspace's own build configuration: Node globals, because a bundler loads this file
+  // in Node before anything the app itself runs. `*.config.*` in the block below only
+  // matches the repository root, and apps/web/astro.config.mjs is not at the root.
+  //
+  // Globals only. The invariant rules stay on, deliberately: a config file can import an
+  // engine library or a database client as easily as any other file can, and switching them
+  // off here would be a hole in INV-2 and INV-3 shaped exactly like a build script.
+  {
+    files: [
+      'apps/*/*.config.{js,mjs,cjs,ts,mts}',
+      'packages/*/*.config.{js,mjs,cjs,ts,mts}',
+    ],
+    languageOptions: { globals: { ...globals.node } },
+  },
+
   // Build and check scripts: Node, console output is their output, and they run before
   // install so they are deliberately outside the config package's remit.
   {

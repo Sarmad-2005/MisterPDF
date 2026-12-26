@@ -31,7 +31,21 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Only source is checked. Documentation is allowed to contain examples. */
-const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
+// `.astro` is here because a route shell is source: it reads configuration, builds canonical
+// URLs and emits structured data, and it is not covered by ESLint — the boundary rules need
+// a parser this project does not install. Leaving it out would mean the one file type that
+// writes URLs for a living was the one the hardcoded-host check could not see.
+const SOURCE_EXTENSIONS = new Set([
+  '.ts',
+  '.tsx',
+  '.mts',
+  '.cts',
+  '.js',
+  '.jsx',
+  '.mjs',
+  '.cjs',
+  '.astro',
+]);
 
 /** Directories whose source participates. */
 const SEARCH_ROOTS = ['apps', 'packages'];

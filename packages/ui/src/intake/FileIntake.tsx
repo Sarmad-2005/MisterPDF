@@ -30,7 +30,7 @@
 
 import type { FormatId } from '@misterpdf/core';
 import { useCallback, useEffect, useState } from 'preact/hooks';
-import type { JSX } from 'preact';
+import type { JSX, TargetedDragEvent, TargetedEvent } from 'preact';
 
 import { useText } from '../catalogue.js';
 import { acceptFiles, type IntakeOutcome } from './accept.js';
@@ -89,20 +89,20 @@ export function FileIntake({
     };
   }, [take]);
 
-  const onDrop = (event: JSX.TargetedDragEvent<HTMLDivElement>): void => {
+  const onDrop = (event: TargetedDragEvent<HTMLDivElement>): void => {
     event.preventDefault();
     setDragging(false);
     take([...(event.dataTransfer?.files ?? [])]);
   };
 
-  const onDragOver = (event: JSX.TargetedDragEvent<HTMLDivElement>): void => {
+  const onDragOver = (event: TargetedDragEvent<HTMLDivElement>): void => {
     // Without this the browser navigates to the dropped file, which replaces the page with
     // the user's own document and looks exactly like an upload.
     event.preventDefault();
     setDragging(true);
   };
 
-  const onSelected = (event: JSX.TargetedEvent<HTMLInputElement>): void => {
+  const onSelected = (event: TargetedEvent<HTMLInputElement>): void => {
     take([...(event.currentTarget.files ?? [])]);
     // Cleared so that choosing the same file twice in a row fires a change event the second
     // time. Without it, removing a file and re-picking it does nothing.

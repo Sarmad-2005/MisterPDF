@@ -1,0 +1,167 @@
+---
+/**
+ * Every tool route — INV-5, DC-01, DC-02, FR-500 to FR-503.
+ *
+ * One file, and it is generated from the registry. `getStaticPaths` reads `TOOL_REGISTRY`
+ * and produces a static document per entry, flat at the domain root (DC-02), so adding a
+ * tool is a registry entry and a tool module and touches nothing here. A test fails on a
+ * mismatch in either direction.
+ *
+ * ## What is in the document
+ *
+ * All of it. The heading, the explanation, how it works, the privacy statement and three
+ * answered questions are HTML before any script runs, which is DC-01 and FR-500 and also
+ * FR-502 — the advertising network's content policy is satisfied by content, and a route
+ * that is a file picker and a button is the thing that policy exists to refuse.
+ *
+ * Every word comes from the catalogue, keyed from the tool's identifier. Nothing here is a
+ * sentence, which is what lets Urdu be a catalogue file rather than a second copy of this
+ * page (UI-11).
+ *
+ * ## The island
+ *
+ * `client:load` rather than `client:idle`. The file input is a real `<input type="file">`
+ * in the pre-rendered markup, so the browser's picker opens whether or not anything has
+ * hydrated — and a picker that opens and then does nothing with the chosen file is worse
+ * than a slightly later hydration. Preact is ~3KB, which PR-03's budget can carry.
+ *
+ * The engine is not in that bundle. pdf-lib is in the worker's chunk, fetched when the
+ * worker is constructed on the user's first press, which is FR-501.
+ */
+import { config } from '@misterpdf/config';
+import {
+  TOOL_REGISTRY,
+  en,
+  formatMegabytes,
+  renderString,
+  type StringId,
+  type ToolRegistryEntry,
+} from '@misterpdf/core';
+
+import Base from '../layouts/Base.astro';
+import { MergePdfTool } from '../islands/MergePdfTool';
+import '../styles/site.css';
+
+export function getStaticPaths() {
+  return TOOL_REGISTRY.map((tool) => ({ params: { tool: tool.id }, props: { tool } }));
+}
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+}
+
+const { tool } = Astro.props;
+
+// The one parameter any route copy takes: the combined size limit, which the first question
+// quotes. Read from the configuration rather than written into the catalogue, so that
+// changing the limit changes the answer (INV-4).
+const params = { limit: formatMegabytes(en, config.web.intake.maxTotalBytes) };
+
+/** A catalogue entry for this tool. Keyed from the identifier, never listed on the entry. */
+const t = (suffix: string): string =>
+  renderString(en, `tool.${tool.id}.${suffix}` as StringId, params);
+
+const ui = (id: StringId): string => renderString(en, id, params);
+
+const canonical = `${config.web.publicOrigin}${tool.path}`;
+
+const questions = [1, 2, 3].map((index) => ({
+  question: t(`faq.${index}.question`),
+  answer: t(`faq.${index}.answer`),
+}));
+
+/**
+ * FR-503's structured data.
+ *
+ * Two things, because the page is two things: an application someone can use, and a set of
+ * answered questions. The FAQ entries are the same strings the page renders — not a second
+ * copy — so the structured data cannot drift from what a visitor reads, which is both the
+ * honest arrangement and the one search engines check for.
+ */
+const structuredData = [
+  {
+    '@context': 'https://schema.org', // config-exempt: schema.org vocabulary identifier, not an endpoint
+    '@type': 'WebApplication',
+    name: t('heading'),
+    description: t('meta-description'),
+    url: canonical,
+    applicationCategory: 'UtilitiesApplication',
+    operatingSystem: 'Any',
+    browserRequirements: 'Requires JavaScript',
+    offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  },
+  {
+    '@context': 'https://schema.org', // config-exempt: schema.org vocabulary identifier, not an endpoint
+    '@type': 'FAQPage',
+    mainEntity: questions.map((entry) => ({
+      '@type': 'Question',
+      name: entry.question,
+      acceptedAnswer: { '@type': 'Answer', text: entry.answer },
+    })),
+  },
+];
+---
+
+<Base
+  title={t('title')}
+  description={t('meta-description')}
+  canonical={canonical}
+  structuredData={structuredData}
+>
+  <main class="mp-page">
+    <header class="mp-page__header">
+      <h1 class="mp-page__heading">{t('heading')}</h1>
+      <p class="mp-page__summary">{t('summary')}</p>
+    </header>
+
+    {
+      tool.tier === 'client' ? (
+        <MergePdfTool
+          client:load
+          acceptedFormats={tool.acceptedFormats}
+          minimumDocuments={tool.minimumDocuments}
+          limits={config.web.intake}
+          deadlines={config.web.deadlines}
+          actionLabelId={`tool.${tool.id}.action` as StringId}
+        />
+      ) : null
+    }
+
+    <section class="mp-page__section">
+      <h2>{t('steps.heading')}</h2>
+      <ol class="mp-steps">
+        <li>{t('steps.1')}</li>
+        <li>{t('steps.2')}</li>
+        <li>{t('steps.3')}</li>
+      </ol>
+    </section>
+
+    <section class="mp-page__section">
+      <h2>{t('privacy.heading')}</h2>
+      <p>{t('privacy.body')}</p>
+    </section>
+
+    <section class="mp-page__section">
+      <h2>{t('about.heading')}</h2>
+      <p>{t('about.body')}</p>
+    </section>
+
+    <section class="mp-page__section">
+      <h2>{t('faq.heading')}</h2>
+      <dl class="mp-faq">
+        {
+          questions.map((entry) => (
+            <>
+              <dt>{entry.question}</dt>
+              <dd>{entry.answer}</dd>
+            </>
+          ))
+        }
+      </dl>
+    </section>
+
+    <footer class="mp-page__footer">
+      <p>{ui('intake.no-upload-notice')}</p>
+    </footer>
+  </main>
+</Base>

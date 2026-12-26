@@ -1,0 +1,52 @@
+---
+/**
+ * The front page — INV-5, DC-03.
+ *
+ * Navigation generated from the registry, like everything else: the list below is whatever
+ * `TOOL_REGISTRY` contains, so a tool appears here by existing rather than by someone
+ * remembering to link it.
+ *
+ * Deliberately thin. Tool routes are where visitors arrive from a search engine (DC-02,
+ * FR-502) and where the explanatory content belongs; a front page that repeated it would be
+ * competing with its own routes for the same keywords.
+ */
+import { config } from '@misterpdf/config';
+import { TOOL_REGISTRY, en, renderString, type StringId } from '@misterpdf/core';
+
+import Base from '../layouts/Base.astro';
+import '../styles/site.css';
+
+const tools = TOOL_REGISTRY.map((tool) => ({
+  path: tool.path,
+  heading: renderString(en, `tool.${tool.id}.heading` as StringId),
+  summary: renderString(en, `tool.${tool.id}.summary` as StringId),
+}));
+
+// The front page has no catalogue entries of its own: there is one tool, and inventing a
+// marketing voice for a page nobody has asked for is how a route acquires words that are
+// never translated. It borrows the tool's own.
+const first = tools[0];
+---
+
+<Base
+  title={renderString(en, 'tool.merge-pdf.title')}
+  description={renderString(en, 'tool.merge-pdf.meta-description')}
+  canonical={`${config.web.publicOrigin}/`}
+>
+  <main class="mp-page">
+    <h1 class="mp-page__heading">{first?.heading}</h1>
+    <ul class="mp-tools">
+      {
+        tools.map((tool) => (
+          <li class="mp-tools__item">
+            <a class="mp-tools__link" href={tool.path}>
+              {tool.heading}
+            </a>
+            <p class="mp-tools__summary">{tool.summary}</p>
+          </li>
+        ))
+      }
+    </ul>
+    <p>{renderString(en, 'intake.no-upload-notice')}</p>
+  </main>
+</Base>

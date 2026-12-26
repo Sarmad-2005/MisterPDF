@@ -10,7 +10,7 @@
   },
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && corepack pnpm --filter @misterpdf/web run astro:check",
     "lint": "eslint . && node scripts/check-config.mjs",
     "test": "vitest run --passWithNoTests",
     "licence": "node scripts/check-licences.mjs",

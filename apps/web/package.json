@@ -6,10 +6,22 @@
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
+    "@astrojs/preact": "^6.1.7",
     "@misterpdf/config": "workspace:*",
     "@misterpdf/core": "workspace:*",
     "@misterpdf/tools-client": "workspace:*",
-    "@misterpdf/ui": "workspace:*"
+    "@misterpdf/ui": "workspace:*",
+    "astro": "^7.5.3",
+    "preact": "^10.29.8"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "vitest": "catalog:"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro:check": "astro check"
+  }
 }
