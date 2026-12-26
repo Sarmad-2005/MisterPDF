@@ -1,0 +1,48 @@
+# MisterPDF.
+#
+# `make verify` is the gate. It runs typecheck, lint, test and licence in that order,
+# and it is what CI runs on every push and pull request. If it passes locally it passes
+# in CI; there is no second, stricter pipeline.
+
+# pnpm if it is on PATH, otherwise through corepack, which ships with Node.
+PNPM := $(shell command -v pnpm >/dev/null 2>&1 && echo pnpm || echo corepack pnpm)
+
+.DEFAULT_GOAL := help
+.PHONY: help install dev build test lint typecheck licence licence-register verify clean
+
+help: ## Show the available targets
+	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
+		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
+
+install: ## Install workspace dependencies from the lockfile
+	$(PNPM) install
+
+dev: ## Run every workspace that defines a dev script
+	$(PNPM) run dev
+
+build: ## Build every workspace that defines a build script
+	$(PNPM) run build
+
+test: ## Run the test suites
+	$(PNPM) run test
+
+lint: ## Lint, including the dependency-direction and environment-access boundaries
+	$(PNPM) run lint
+
+typecheck: ## Type-check the whole tree under strict mode
+	$(PNPM) run typecheck
+
+licence: ## Fail on AGPL, GPL, SSPL or unknown licences anywhere in the tree (LIC-05, CON-03)
+	$(PNPM) run licence
+
+licence-register: ## Write the third-party component register (LIC-01)
+	node scripts/check-licences.mjs --register LICENCES.md
+
+verify: typecheck lint test licence ## The gate: typecheck, lint, test, licence
+	@echo "verify: passed"
+
+clean: ## Remove build output, caches and installed dependencies
+	rm -rf node_modules apps/*/node_modules packages/*/node_modules
+	rm -rf apps/*/dist apps/*/build apps/*/.next apps/*/out packages/*/dist
+	rm -rf coverage .eslintcache
+	find . -name '*.tsbuildinfo' -not -path './node_modules/*' -delete

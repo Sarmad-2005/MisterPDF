@@ -1,0 +1,17 @@
+{
+  "// note": "Single root project. Packages hold no tsconfig of their own, so strictness cannot drift per package. scripts/ is included with checkJs so that the tree always has at least one type-checked input and the build scripts are checked too.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "incremental": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "allowJs": true,
+    "checkJs": true,
+    "types": ["node"]
+  },
+  "include": ["apps", "packages", "scripts"],
+  "exclude": ["**/node_modules", "**/dist", "**/build", "**/.next", "**/out", "**/coverage"]
+}

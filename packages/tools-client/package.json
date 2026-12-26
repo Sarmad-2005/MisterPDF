@@ -1,0 +1,17 @@
+{
+  "name": "@misterpdf/tools-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Client tool modules executing in the browser, off the main thread (FR-100, DC-06).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@misterpdf/core": "workspace:*"
+  },
+  "devDependencies": {}
+}

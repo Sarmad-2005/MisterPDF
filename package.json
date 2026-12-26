@@ -1,0 +1,32 @@
+{
+  "name": "misterpdf",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MisterPDF \u2014 browser-first document tools platform. Monorepo root.",
+  "license": "UNLICENSED",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --passWithNoTests",
+    "licence": "node scripts/check-licences.mjs",
+    "build": "pnpm -r --if-present run build",
+    "dev": "pnpm -r --parallel --if-present run dev",
+    "verify": "pnpm run typecheck && pnpm run lint && pnpm run test && pnpm run licence"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@types/node": "^26.6.12",
+    "eslint": "9.39.5",
+    "eslint-import-resolver-typescript": "^4.4.6",
+    "eslint-plugin-import": "^2.32.0",
+    "globals": "^17.15.1",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}

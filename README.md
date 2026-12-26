@@ -1,6 +1,4 @@
 # MisterPDF
-Free online PDF tools that run entirely in your browser — merge, split, compress, convert, OCR, sign and edit PDFs. Your files never leave your device. 41 tools built with TypeScript and WebAssembly.
-# MisterPDF
 
 **Free online PDF tools that run in your browser.** Merge, split, compress,
 convert, OCR, sign and edit PDF files — without uploading them anywhere.
@@ -21,7 +19,51 @@ device. No account, no upload, no tracking.
 **Secure** — password protect, unlock, sign, redact, flatten
 **Edit** — watermark, page numbers, headers and footers, forms, metadata
 
-## Tech
+26 of the 41 tools run client-side via WebAssembly; 10 format conversions run
+server-side because in-browser office conversion is not yet viable on a mid-range
+phone. 5 are AI-assisted. Which tool runs where is stated per tool, because the
+privacy claim is true for 26 of them and false for 10.
 
-TypeScript monorepo. 26 tools run client-side via WebAssembly; 10 format
-conversions run server-side. Pre-rendered routes, lazy-loaded WASM.
+---
+
+## Getting started
+
+Requires Node 22 or later. pnpm comes from `corepack`, which ships with Node, so there is
+nothing to install globally.
+
+```sh
+make install
+make verify
+```
+
+`make verify` runs typecheck, lint, test and the licence gate in that order. It is what CI
+runs on every push and pull request.
+
+Copy [.env.example](.env.example) to `.env` for local development. Every variable the
+system reads is listed there with a comment.
+
+## Layout
+
+| Path | Owns |
+| --- | --- |
+| `apps/web` | The public site; one statically pre-rendered route per tool |
+| `apps/api` | The server tier: job lifecycle, isolated workers, accounts, programmatic interface |
+| `packages/core` | Tool contract, tool registry, error taxonomy, shared types |
+| `packages/tools-client` | Client tool modules that run in the browser, off the main thread |
+| `packages/engines` | Server engine adapters behind a substitutable abstraction |
+| `packages/ui` | Shared components: intake, progress, result delivery |
+| `packages/config` | The one typed, validated configuration object |
+| `scripts` | Build and check scripts, including the licence gate |
+
+Run `make help` for the full list of targets.
+
+## Before writing code
+
+Read [CLAUDE.md](CLAUDE.md) for the six architectural invariants, the licence rules and
+the definition of done, and [docs/SRS.md](docs/SRS.md) for the specification itself. The
+SRS is normative; CLAUDE.md explains how this repository is arranged to satisfy it.
+
+Two constraints are worth knowing before you open a file. Dependency direction is
+enforced by lint rules that fail CI, not by convention. And no component under AGPL, GPL
+or SSPL may be incorporated — including transitive dependencies — which `make licence`
+checks on every build.

@@ -1,0 +1,14 @@
+{
+  "name": "@misterpdf/api",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The server tier: job lifecycle, isolated conversion workers, accounts and the programmatic interface (FR-200, FR-220, FR-600).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@misterpdf/config": "workspace:*",
+    "@misterpdf/core": "workspace:*",
+    "@misterpdf/engines": "workspace:*"
+  },
+  "devDependencies": {}
+}

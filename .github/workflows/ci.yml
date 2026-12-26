@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: make verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable corepack
+        run: corepack enable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: make install
+
+      # typecheck, lint, test, licence — in that order. The licence gate (LIC-05)
+      # runs here on the installed tree, so a transitive AGPL dependency fails the
+      # build rather than reaching production.
+      - name: Verify
+        run: make verify
+
+      - name: Third-party component register
+        if: always()
+        run: make licence-register
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: licence-register
+          path: LICENCES.md
+          if-no-files-found: ignore

@@ -1,0 +1,15 @@
+{
+  "name": "@misterpdf/web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The public site. Every tool route statically pre-rendered and indexable without script execution (FR-500, DC-01).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@misterpdf/config": "workspace:*",
+    "@misterpdf/core": "workspace:*",
+    "@misterpdf/tools-client": "workspace:*",
+    "@misterpdf/ui": "workspace:*"
+  },
+  "devDependencies": {}
+}

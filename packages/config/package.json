@@ -1,0 +1,15 @@
+{
+  "name": "@misterpdf/config",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The single typed, validated configuration object built from the environment (INV-4).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

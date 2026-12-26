@@ -1,0 +1,15 @@
+{
+  "name": "@misterpdf/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tool contract, tool registry, error taxonomy and shared types. Imports nothing internal.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {},
+  "devDependencies": {}
+}

@@ -1,0 +1,11 @@
+{
+  "$comment": [
+    "Approved licence exceptions — LIC-01, LIC-03.",
+    "An entry here asserts that a commercial licence has been obtained and recorded for a",
+    "component that scripts/check-licences.mjs would otherwise reject. It is a claim that",
+    "paperwork exists. Do not add an entry to quiet the build.",
+    "Fields: name, version (exact or \"*\"), licence, reason, approvedBy, approvedOn.",
+    "Reviewed before each release per LIC-01."
+  ],
+  "approved": []
+}
