@@ -1,0 +1,35 @@
+/**
+ * Which tools exist — INV-5, FR-500.
+ *
+ * A leaf within a leaf. This file holds the identifiers and nothing else, because two
+ * things need them and each would otherwise have to import the other: the registry
+ * entries in `tools.ts` reference string identifiers from the catalogue, and the
+ * catalogue's identifiers are built per tool from this list. Splitting the ids out is what
+ * keeps that a line rather than a cycle (`import/no-cycle` is an error).
+ *
+ * ## Why this is not `ToolId`
+ *
+ * `ToolId` in `../tool/contract.ts` is the identifier a tool *module* declares, and it is
+ * a bare `string`. `RegisteredToolId` is the set of tools the *product* ships. The two are
+ * deliberately different sets today: the contract's alias is open so that a test can
+ * declare a throwaway module, and a server-side equivalent (FR-601) or a programmatic
+ * caller can name an operation without the browser's route table having an opinion.
+ *
+ * This list is the closed one, and it is what routes, navigation, the sitemap and
+ * per-route metadata are generated from. Narrowing `ToolId` to it is a worthwhile change
+ * when there are enough tools for the mismatch to cost something; doing it at one tool
+ * would rewrite every existing test fixture to buy nothing.
+ */
+
+/**
+ * Every tool, in the order the product presents them.
+ *
+ * One entry. The other forty are specified and not yet built, and listing an id before
+ * the tool behind it exists would make this file assert something false — INV-5 says the
+ * registry is the single source of truth for which tools exist, not for which tools are
+ * planned. `docs/SRS.md` is the register of the plan.
+ */
+export const TOOL_IDS = ['merge-pdf'] as const;
+
+/** A tool the product ships. */
+export type RegisteredToolId = (typeof TOOL_IDS)[number];

@@ -133,4 +133,95 @@ export const en: StringCatalogue = Object.freeze({
 
   'list.separator': ', ',
   'list.final-separator': ' or ',
+
+  // --- The interface ------------------------------------------------------------------
+  //
+  // Shared across every tool. The words do not change with the operation, and thirty
+  // copies of "Download" is thirty chances for one of them to go untranslated (UI-11).
+
+  // Intake (UI-02). All three routes in, named, because a visitor who does not know a
+  // page accepts a paste will never try it.
+  'intake.heading': 'Add your PDF files',
+  'intake.drop-prompt': 'Drag your PDFs here',
+  'intake.browse': 'Choose files',
+  'intake.paste-hint': 'Or paste a file from your clipboard.',
+  'intake.accepted-formats': 'PDF files only.',
+  // UI-09, and the product's whole differentiator. In the pre-rendered document, so it is
+  // read before anything is chosen rather than appearing once work starts.
+  'intake.no-upload-notice': 'Your files are not uploaded. Everything happens on your device.',
+
+  // The selection, and its order (FR-101).
+  'selection.heading': 'Files to merge',
+  'selection.count.one': '{count} file selected',
+  'selection.count.other': '{count} files selected',
+  'selection.reorder-hint': 'Drag a file to move it. The finished PDF follows this order.',
+  'selection.needs-more': 'Add one more file to merge.',
+  'selection.move-up': 'Move up',
+  'selection.move-down': 'Move down',
+  'selection.remove': 'Remove',
+  'selection.clear': 'Remove all',
+  'selection.position': 'Position {position} of {total}',
+
+  'rejection.heading': 'Some files were not added',
+  'rejection.dismiss': 'Dismiss',
+
+  // Running (UI-04).
+  'action.cancel': 'Cancel',
+  'progress.stage.load': 'Reading your files',
+  'progress.stage.process': 'Copying pages',
+  'progress.stage.assemble': 'Building the finished file',
+  'progress.count': '{completed} of {total}',
+  'progress.working': 'Working',
+  // Cancelling is not a failure, so it does not read like one. The reassurance is the
+  // point: the user still has everything they started with.
+  'progress.cancelled': 'Stopped. Your files are still here, unchanged.',
+
+  // Results (UI-05).
+  'result.heading': 'Your file is ready',
+  'result.summary': 'Merged {count} files into one document.',
+  'result.download': 'Download',
+  'result.download-all': 'Download all as a ZIP',
+  'result.start-over': 'Start again',
+
+  // --- Merge PDF (FR-101) ---------------------------------------------------------------
+  //
+  // Route content, keyed per tool. FR-502 requires each route to carry unique explanatory
+  // content of substance; FR-503 requires the title and meta description. The audience is
+  // the visitor in SRS 2.3 — arrived from a search engine, on a phone, here to do one
+  // thing — so the copy answers what they came to ask and not what we find interesting.
+
+  'tool.merge-pdf.title': 'Merge PDF — combine PDFs in your browser | MisterPDF',
+  'tool.merge-pdf.meta-description':
+    'Combine two or more PDF files into one, in whatever order you choose. Your files never leave your device: merging happens entirely in your browser. Free, no sign-up.',
+
+  'tool.merge-pdf.heading': 'Merge PDF',
+  'tool.merge-pdf.summary':
+    'Combine two or more PDFs into a single file. Put them in the order you want, then merge. Your files stay on your device.',
+  'tool.merge-pdf.action': 'Merge PDFs',
+
+  'tool.merge-pdf.steps.heading': 'How to merge PDF files',
+  'tool.merge-pdf.steps.1':
+    'Add your PDFs. Drag them onto the page, choose them from your device, or paste them from the clipboard.',
+  'tool.merge-pdf.steps.2':
+    'Drag the files into the order you want them to appear in the finished document.',
+  'tool.merge-pdf.steps.3': 'Press merge, then download the combined PDF.',
+
+  'tool.merge-pdf.about.heading': 'About merging PDFs',
+  'tool.merge-pdf.about.body':
+    'Merging copies the pages of each file, one after another, into a new document. The pages themselves are not changed: text stays selectable and searchable, images keep the resolution they had, and links inside a page still work. Because nothing is re-encoded, the merged file is roughly the size of the files that went into it. The order you set here is the order the pages appear in, so a cover letter placed first stays first. If you need a different arrangement later, you can merge again from the original files.',
+
+  'tool.merge-pdf.privacy.heading': 'Your files never leave your device',
+  'tool.merge-pdf.privacy.body':
+    'Merging runs inside your browser and uses your own device to do the work. Nothing is uploaded, nothing is stored, and nothing is sent to us, so there is no copy of your document anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and merge anyway. It still works.',
+
+  'tool.merge-pdf.faq.heading': 'Questions',
+  'tool.merge-pdf.faq.1.question': 'How many PDFs can I merge at once?',
+  'tool.merge-pdf.faq.1.answer':
+    'As many as your device can hold at one time. The files you choose can add up to {limit} in total, which is the point at which a phone starts to run out of memory part-way through. If your files come to more than that, merge them in two passes: combine the first few, then combine that result with the rest.',
+  'tool.merge-pdf.faq.2.question': 'Will merging reduce the quality of my PDFs?',
+  'tool.merge-pdf.faq.2.answer':
+    'No. Pages are copied across exactly as they are, with no recompression, so nothing is lost. Text remains text rather than becoming a picture of text, and images are not reduced.',
+  'tool.merge-pdf.faq.3.question': 'Can I merge a password-protected PDF?',
+  'tool.merge-pdf.faq.3.answer':
+    'Not as it is. A protected PDF has to be unlocked with its password before its pages can be copied, and we have no way to recover or get around a password. Open the file in a PDF reader, enter the password, save an unprotected copy, and merge that instead.',
 });

@@ -19,6 +19,7 @@ import type {
   NetworkPhase,
   UnauthorizedReason,
 } from '../errors/kinds.js';
+import type { RegisteredToolId } from '../registry/ids.js';
 
 /** Cause and corrective action for each error kind (UI-10). */
 export type ErrorStringId =
@@ -73,7 +74,105 @@ export type UnitStringId =
 /** Joining a list of values into prose. Both are language-dependent. */
 export type ListStringId = 'list.separator' | 'list.final-separator';
 
-export type StringId = ErrorStringId | LabelStringId | UnitStringId | ListStringId;
+/**
+ * The explanatory content of a tool route — FR-502, FR-503.
+ *
+ * Every key is built from `RegisteredToolId`, so adding a tool to the registry produces
+ * fourteen missing catalogue keys and `en.ts` stops compiling until the words exist. That
+ * is the intended pressure. FR-502 requires each route to carry unique explanatory content
+ * "of substance sufficient to satisfy advertising network content policy", and a route
+ * shipped with a heading and nothing else is the failure mode: it passes review, reads as
+ * finished, and gets the advertising property rejected months later for thin content.
+ *
+ * This is also why page copy is in the catalogue rather than in the route template. A
+ * `<title>` and a meta description are user-facing text, and UI-11 requires Urdu to be
+ * addable without a code change — which does not hold if half the words a visitor reads
+ * live in markup.
+ */
+export type ToolContentStringId =
+  // Document metadata (FR-503).
+  | `tool.${RegisteredToolId}.title`
+  | `tool.${RegisteredToolId}.meta-description`
+  // The page itself.
+  | `tool.${RegisteredToolId}.heading`
+  | `tool.${RegisteredToolId}.summary`
+  // The label on the one primary action (UI-01). Per tool rather than shared: "Start" is
+  // not what a mass-market utility puts on its only button.
+  | `tool.${RegisteredToolId}.action`
+  | `tool.${RegisteredToolId}.steps.heading`
+  | `tool.${RegisteredToolId}.steps.1`
+  | `tool.${RegisteredToolId}.steps.2`
+  | `tool.${RegisteredToolId}.steps.3`
+  | `tool.${RegisteredToolId}.about.heading`
+  | `tool.${RegisteredToolId}.about.body`
+  // The privacy claim, stated in prose on the page as well as in the running indicator.
+  // FR-100 is the product's differentiator; a route that does not say so wastes it.
+  | `tool.${RegisteredToolId}.privacy.heading`
+  | `tool.${RegisteredToolId}.privacy.body`
+  // Questions and answers, which are both page content and FAQPage structured data
+  // (FR-503).
+  | `tool.${RegisteredToolId}.faq.heading`
+  | `tool.${RegisteredToolId}.faq.1.question`
+  | `tool.${RegisteredToolId}.faq.1.answer`
+  | `tool.${RegisteredToolId}.faq.2.question`
+  | `tool.${RegisteredToolId}.faq.2.answer`
+  | `tool.${RegisteredToolId}.faq.3.question`
+  | `tool.${RegisteredToolId}.faq.3.answer`;
+
+/**
+ * The interface itself: intake, progress, results and the controls between them.
+ *
+ * Shared across tools rather than keyed per tool, because the words do not change with
+ * the operation — a file that is too large is too large on every route, and thirty
+ * copies of "Download" is thirty chances for one of them to go untranslated (UI-11).
+ */
+export type UiStringId =
+  // Intake (UI-02): drag-and-drop, the picker, and paste from the clipboard.
+  | 'intake.heading'
+  | 'intake.drop-prompt'
+  | 'intake.browse'
+  | 'intake.paste-hint'
+  | 'intake.accepted-formats'
+  // UI-09: a persistent indicator that the file is not uploaded. Persistent means it is
+  // in the pre-rendered document, not drawn once processing starts.
+  | 'intake.no-upload-notice'
+  // The selected files, and reordering them (FR-101).
+  | 'selection.heading'
+  | 'selection.count.one'
+  | 'selection.count.other'
+  | 'selection.reorder-hint'
+  | 'selection.needs-more'
+  | 'selection.move-up'
+  | 'selection.move-down'
+  | 'selection.remove'
+  | 'selection.clear'
+  | 'selection.position'
+  // Rejections at intake, which are taxonomy errors rendered the same way as any other
+  // failure. These are the labels around them, not the messages themselves.
+  | 'rejection.heading'
+  | 'rejection.dismiss'
+  // Running (UI-04).
+  | 'action.cancel'
+  | 'progress.stage.load'
+  | 'progress.stage.process'
+  | 'progress.stage.assemble'
+  | 'progress.count'
+  | 'progress.working'
+  | 'progress.cancelled'
+  // Results (UI-05, FR-504).
+  | 'result.heading'
+  | 'result.summary'
+  | 'result.download'
+  | 'result.download-all'
+  | 'result.start-over';
+
+export type StringId =
+  | ErrorStringId
+  | LabelStringId
+  | UnitStringId
+  | ListStringId
+  | ToolContentStringId
+  | UiStringId;
 
 /**
  * A complete set of strings for one language.

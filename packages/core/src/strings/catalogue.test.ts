@@ -33,9 +33,28 @@ describe('the English catalogue', () => {
     }
   });
 
-  it('uses only placeholders the renderer supplies', () => {
-    const known = new Set(['expectation', 'detected', 'accepted', 'limit', 'actual', 'wait', 'phase', 'value']);
+  // Two producers, so two sets. The error renderer computes its own parameters from a
+  // ToolError's detail and callers supply none, which is why that half can be checked
+  // exhaustively. Interface and route copy is rendered by components, which supply the
+  // rest. Checking both against one merged set would let a typo in an error template be
+  // satisfied by a parameter only a component passes.
+  const RENDERER_PARAMS = ['expectation', 'detected', 'accepted', 'limit', 'actual', 'wait', 'phase', 'value'];
+  const COMPONENT_PARAMS = ['count', 'position', 'completed', 'total', 'limit'];
+
+  it('uses only placeholders the error renderer supplies', () => {
+    const known = new Set(RENDERER_PARAMS);
     for (const [id, text] of entries) {
+      if (!id.startsWith('error.') && !id.startsWith('label.') && !id.startsWith('unit.')) continue;
+      for (const match of text.matchAll(/\{(\w+)\}/g)) {
+        expect(known, `${id} uses {${match[1]}}`).toContain(match[1]);
+      }
+    }
+  });
+
+  it('uses only placeholders a component supplies', () => {
+    const known = new Set(COMPONENT_PARAMS);
+    for (const [id, text] of entries) {
+      if (!id.startsWith('tool.') && !id.startsWith('selection.') && !id.startsWith('progress.') && !id.startsWith('result.')) continue;
       for (const match of text.matchAll(/\{(\w+)\}/g)) {
         expect(known, `${id} uses {${match[1]}}`).toContain(match[1]);
       }

@@ -6,5 +6,6 @@
  */
 
 export * from './errors/index.js';
+export * from './registry/index.js';
 export * from './strings/index.js';
 export * from './tool/index.js';
