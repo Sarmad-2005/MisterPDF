@@ -95,6 +95,7 @@ export const en: StringCatalogue = Object.freeze({
   // --- Labels for values that appear inside a message -----------------------------------
   'label.input.page-range': 'page range',
   'label.input.page-selection': 'page selection',
+  'label.input.file-selection': 'file selection',
   'label.input.numeric-value': 'number',
   'label.input.web-address': 'web address',
   'label.input.text-value': 'text',

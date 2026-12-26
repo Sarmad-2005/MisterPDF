@@ -11,7 +11,10 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@misterpdf/core": "workspace:*"
+    "@misterpdf/core": "workspace:*",
+    "pdf-lib": "^1.17.1"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "vitest": "catalog:"
+  }
 }

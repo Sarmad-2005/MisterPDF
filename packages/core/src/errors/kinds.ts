@@ -75,6 +75,11 @@ export type FormatId =
 export type InputExpectation =
   | 'page-range'
   | 'page-selection'
+  // The set of documents an operation was given, when it is not one the operation can
+  // work with — none at all, most concretely. Added for FR-101, where the interface stops
+  // a user reaching it but a programmatic caller (FR-601) can, and `invalid_input` is the
+  // answer that caller can act on where `internal_error` is not.
+  | 'file-selection'
   | 'numeric-value'
   | 'web-address'
   | 'text-value'
