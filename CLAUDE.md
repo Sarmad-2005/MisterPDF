@@ -17,97 +17,150 @@ wrong.
 
 ## The six architectural invariants
 
-These hold across every phase. They are not preferences, and they are not negotiable
-inside a pull request — each one is load-bearing for either the product's differentiator,
-its cost structure, or its legal position. Changing one is an amendment to the SRS, not a
-refactor.
+These hold across every phase and every session. Each one is load-bearing for either
+the product's differentiator, its cost structure, or its legal position. Changing one is
+an amendment to the specification, not a refactor.
 
-### INV-1 — Processing happens on the client unless it provably cannot
+Restate the relevant ones in any brief you hand to someone — a session that has not been
+told a rule will break it.
 
-Any operation technically capable of browser execution executes in the browser, and no
-file content leaves the device. Server execution is the exception, taken only where
-browser execution has been evaluated and rejected on evidence — as it was for office
-document conversion, recorded in SRS Appendix C.
+| # | Invariant | Enforced by |
+| --- | --- | --- |
+| INV-1 | `packages/tools-client` modules import nothing from UI, app or server packages. A tool is `(buffers, options) => buffers` and nothing else | Lint rule on import boundaries, CI |
+| INV-2 | `packages/engines` is the only place that imports an engine library or shells out to a binary | Lint rule, CI |
+| INV-3 | Only the job service touches the queue or the database. API routes call services; services call engines | Lint rule, code review |
+| INV-4 | All configuration comes from environment variables through one typed config module. No hardcoded hosts, limits, keys or model names | Grep check in CI |
+| INV-5 | Routes, navigation, sitemap and metadata are generated from the tool registry. Adding a tool touches no routing code | Test that fails on registry/route mismatch |
+| INV-6 | No file content reaches disk, logs, analytics or any third party. Text leaves the browser only for the AI tier, and only as text | Code review, SEC-11 and FR-720 tests |
 
-Client-side processing runs in a Web Worker, never on the main thread: a WASM operation
-on the main thread freezes the interface and triggers the browser's unresponsive-page
-prompt on mobile.
+### INV-1 — A tool is `(buffers, options) => buffers`
 
-This is the product's privacy claim and the reason 26 of 41 tools keep working when the
-server is down. It is also why per-operation external cost on the free tiers is zero.
+A tool module takes buffers and options and returns buffers. It does not render, it does
+not fetch, it does not know what a route is, and it does not import from `packages/ui`,
+`apps/*` or anything server-side. The only internal package it may import is
+`packages/core`, for the contract and the error taxonomy.
 
-> FR-100, CON-01, CON-02, DC-06, PR-12, AVL-03
+This is what makes a tool testable without a browser and movable between the worker, the
+server equivalent required by FR-601, and the programmatic interface, without being
+rewritten each time.
 
-### INV-2 — A tool is an independent module behind one contract
+The import half is a lint rule. The signature half is the contract in `packages/core`:
+if a tool needs something other than buffers and options, the contract is wrong — fix
+the contract, not the tool.
 
-Every tool is a self-contained module that satisfies the tool contract in
-`packages/core` and announces itself through the registry there. Adding a tool adds a
-module and a registry entry. It does not modify another tool, and it does not modify the
-intake, progress or download components it composes.
+> FR-100, MNT-01, MNT-02, DC-06, PR-12
 
-If adding the 42nd tool requires editing any of the first 41, the contract is wrong —
-fix the contract, not the tool.
+### INV-2 — Engines are reached only through `packages/engines`
 
-> MNT-01, MNT-02
+`packages/engines` is the only place that imports an engine library or shells out to a
+binary. Calling code names a capability — convert, recognise, render — and never a
+component. Swapping LibreOffice for something else, or dropping an engine whose licence
+position changed, touches one adapter.
 
-### INV-3 — Every tool route is pre-rendered and complete without script
+This is the hedge against the open licensing decision (SRS OI-01), and it only works if
+it is maintained before it is needed. An abstraction added after an engine must be
+removed is an abstraction added too late.
 
-A tool route is served as a static document: title, meta description, canonical URL,
-structured data and the substantive explanatory content, all present before any
-JavaScript runs. Search engines and the advertising network both see a complete page.
+It is also a security boundary. Conversion jobs run in an isolated process with no
+network egress and reduced privileges, because PDF parsers and conversion engines
+process untrusted input and have a documented history of memory-safety vulnerabilities
+permitting remote code execution. That isolation is only enforceable if every spawn goes
+through one place.
 
-WebAssembly modules load on user interaction, not on page load. A visitor who reads the
-page and leaves downloads no engine.
+The lint rule bans process-spawning modules and a list of known engine libraries
+everywhere but `packages/engines`. The list is a tripwire, not the boundary — a library
+missing from it is caught in review and then added.
 
-> FR-500, FR-501, FR-502, FR-503, DC-01, PR-01, PR-03, CON-05
+> CON-03, DC-10, MNT-03, LIC-04, FR-227, SEC-02
 
-### INV-4 — One typed configuration object, built once, validated once
+### INV-3 — Routes call services; services call engines
+
+Only the job service touches the queue or the database. An HTTP handler validates,
+authorizes and delegates. It does not open a connection, enqueue a job, or call an
+engine directly.
+
+Encoded against this layout in `apps/api`:
+
+```
+src/routes/     HTTP handlers. No queue, no database, no engine.
+src/services/   Business operations. The queue and database live here. Services call engines.
+```
+
+The lint rule enforces the outer edges: routes cannot import an engine or a data client,
+and nothing outside `src/services` can import a data client. The narrower reading — that
+specifically the *job* service owns the queue, rather than any service — is code review,
+as the invariant says.
+
+> FR-222, FR-227, DC-07
+
+### INV-4 — One typed config module, no hardcoded values
 
 `packages/config` reads the environment, validates it, and exports a single typed config
-object. No other package reads `process.env` or `import.meta.env`. A lint rule fails the
-build on any attempt.
+object. No other package reads `process.env` or `import.meta.env`.
 
-Rate limits, quotas, model selection and retention periods are runtime-configurable,
-because DC-09 requires them to change without a redeployment.
+No hardcoded hosts, limits, keys or model names anywhere. Rate limits, quotas, model
+selection and retention periods are runtime-configurable, because DC-09 requires them to
+change without a redeployment and FR-309 requires model selection per operation.
+
+Two halves, two checks. The lint rule stops anything but `packages/config` reading the
+environment. [scripts/check-config.mjs](scripts/check-config.mjs) is the grep check: it
+scans `apps/**` and `packages/**` for hosts, connection strings, addresses, model names
+and credential literals, and fails the build on them. It runs inside `make lint`, and
+therefore inside `make verify` and CI.
+
+It is a grep, so it is a heuristic — it will not catch a limit written as a bare
+integer. Where a literal is genuinely correct, annotate the line with a reason:
+
+```ts
+const PDF_HEADER = '%PDF-'; // config-exempt: format constant, ISO 32000-1
+```
+
+The reason is required. An exemption nobody can evaluate is indistinguishable from one
+nobody thought about.
 
 Every variable the system reads is listed in [.env.example](.env.example) with a comment
 saying what it does. A variable that is not in that file does not exist.
 
 > DC-09, FR-228, FR-309, FR-657
 
-### INV-5 — Processing engines sit behind a substitutable abstraction
+### INV-5 — Routes, navigation, sitemap and metadata come from the registry
 
-Conversion, OCR, PDF structure and HTML rendering are reached only through adapters in
-`packages/engines`. Calling code names a capability, never a component. Swapping
-LibreOffice for something else, or dropping an engine whose licence position changed,
-touches one adapter.
+The tool registry in `packages/core` is the single source of truth for which tools
+exist. Routes, navigation, the sitemap, and per-route title, meta description, canonical
+URL and structured data are all generated from it. Adding a tool means adding a registry
+entry and a tool module. It touches no routing code.
 
-This is the hedge against the open licensing decision (SRS OI-01). It only works if it
-is maintained before it is needed — an abstraction added after an engine must be removed
-is an abstraction added too late.
+Enforced by a test that fails on a registry/route mismatch, in both directions: a
+registry entry with no route, and a route with no registry entry. That test does not
+exist yet because neither routes nor the registry do. **It is required by the change that
+introduces them** — see the definition of done.
 
-> DC-10, MNT-03, CON-03, LIC-04
+Each generated route is still a static document, complete before any JavaScript runs,
+carrying the substantive explanatory content the advertising network requires. WASM
+modules load on user interaction, not on page load.
 
-### INV-6 — No file content is retained, logged or measured
+> FR-500, FR-501, FR-502, FR-503, DC-01, DC-02, PR-01, PR-03, CON-05
 
-File content is never written to persistent storage at any tier. Uploads and outputs are
-deleted immediately after successful download and no later than 30 minutes after job
-completion, enforced by a sweep that runs independently of job completion so that failed
-and abandoned jobs are cleared too.
+### INV-6 — No file content leaves the device, and none of it is kept
 
-No file content, file name or document metadata appears in a log, an error report or an
-analytics event. Server jobs run in an isolated process with no network egress and
-reduced privileges, because PDF parsers and conversion engines process untrusted input
-and have a documented history of memory-safety vulnerabilities.
+No file content reaches disk, logs, analytics or any third party. Text leaves the browser
+only for the AI tier, and only as text — extracted client-side, with the source file
+never transmitted.
 
-Redaction removes content, it does not cover it. An opaque rectangle over text leaves
-that text recoverable by copy-paste. FR-122 is safety-critical: users redact identity
-documents with it.
+For the server tier, which does receive files: nothing is written to persistent storage,
+uploads and outputs are deleted immediately after successful download and no later than
+30 minutes after job completion, and a sweep enforces that independently of job
+completion so failed and abandoned jobs are cleared too. No file name, file content or
+document metadata appears in a log, an error report or an analytics event.
 
-> CON-08, DC-08, FR-122, FR-225, FR-226, FR-227, SEC-11, FR-720, DP-01
+Redaction removes content; it does not cover it. An opaque rectangle over text leaves
+that text recoverable by copy-paste or text extraction. FR-122 is safety-critical —
+users redact identity documents and contracts with this tool, and acceptance requires
+confirming the redacted content is absent from the output text layer.
 
----
+Review and tests, not a lint rule: this one cannot be caught by looking at imports.
 
+> CON-08, DC-08, FR-122, FR-225, FR-226, FR-301, SEC-11, FR-720, DP-01
 ## Workspace layout
 
 A pnpm workspace. `apps/*` are deployables; `packages/*` are libraries.
@@ -116,12 +169,12 @@ A pnpm workspace. `apps/*` are deployables; `packages/*` are libraries.
 | --- | --- |
 | `apps/web` | The public site; one statically pre-rendered route per tool |
 | `apps/api` | The server tier: HTTP surface, job lifecycle, isolated workers, accounts, programmatic interface |
-| `packages/core` | Tool contract, tool registry, error taxonomy, shared types |
+| `packages/core` | Tool contract, tool registry, error taxonomy, shared types. The registry is what routes and metadata are generated from (INV-5) |
 | `packages/tools-client` | Client tool modules that run in the browser, off the main thread |
-| `packages/engines` | Server engine adapters behind the INV-5 abstraction |
+| `packages/engines` | Server engine adapters; the only place an engine library is imported or a binary is spawned (INV-2) |
 | `packages/ui` | Shared components: intake, progress, result delivery, error presentation |
 | `packages/config` | The one typed, validated config object (INV-4) |
-| `scripts` | Build and check scripts, including the licence gate |
+| `scripts` | Build and check scripts: the licence gate and the INV-4 config gate |
 
 ### Dependency direction
 
@@ -145,10 +198,22 @@ config  ──▶ (nothing internal)
 which is what lets every other package depend on them without a cycle. No package
 imports from `apps/*`.
 
-Two rules enforce this, because they catch different mistakes: `import/no-restricted-paths`
-catches a relative path that climbs out of a package, and `no-restricted-imports` catches
-a `@misterpdf/*` specifier a package is not allowed to use. The allowed-import table lives
-at the top of the lint config; edit it there and the rules follow.
+The `tools-client` row is INV-1: core only, so a tool module cannot acquire a dependency
+on the UI, an app, or anything server-side.
+
+Two rules enforce the table, because they catch different mistakes:
+`import/no-restricted-paths` catches a relative path that climbs out of a package, and
+`no-restricted-imports` catches a `@misterpdf/*` specifier a package is not allowed to
+use. The allowed-import table lives at the top of the lint config; edit it there and the
+rules follow.
+
+The same `no-restricted-imports` rule carries INV-2 and INV-3: process-spawning modules
+and known engine libraries are banned outside `packages/engines`, and queue and database
+clients are banned outside `apps/api/src/services`. ESLint replaces rule options rather
+than merging them, so each override restates the whole pattern set — the helper at the
+top of the config exists for that reason. If you add an override that sets
+`no-restricted-imports`, splice those patterns in, or you will silently switch the
+invariants off for the files it names.
 
 ### TypeScript
 
@@ -204,7 +269,7 @@ release. An entry there asserts that paperwork exists. Do not add one to quiet t
 
 Two engines are currently excluded on this basis: **Ghostscript** and **MuPDF**, both
 AGPL-3.0. Both would simplify compression (FR-115) and archival conversion (FR-209).
-Neither is usable until SRS OI-01 is closed. INV-5 exists so that closing it the other
+Neither is usable until SRS OI-01 is closed. INV-2 exists so that closing it the other
 way is an adapter change rather than a rewrite.
 
 This repository records an engineering position, not legal advice.
@@ -224,7 +289,7 @@ through `corepack` otherwise.
 | `make dev` | Run every workspace that defines a dev script |
 | `make build` | Build every workspace that defines a build script |
 | `make test` | Run the test suites |
-| `make lint` | Lint, including the dependency-direction and environment-access boundaries |
+| `make lint` | ESLint (INV-1, INV-2, INV-3, INV-4) plus the INV-4 config gate |
 | `make typecheck` | Type-check the whole tree under strict mode |
 | `make licence` | Fail on AGPL, GPL, SSPL or unknown licences anywhere in the tree |
 | `make verify` | **The gate**: typecheck, lint, test, licence, in that order |
@@ -248,24 +313,39 @@ A change is done when all of the following are true. Not most of them.
 4. **Tests cover the failure, not just the success.** Oversized input, wrong file type,
    corrupt document, exhausted memory, cancelled job, timeout. The success path is the
    easy half.
-5. **Client tools are proven not to upload.** For anything under FR-100: a test asserting
-   no network request carries file content.
-6. **Server jobs are proven to be cleaned up.** For anything under FR-200: a test that
+5. **The registry/route test passes, and exists.** INV-5 is enforced by a test that
+   fails on a registry/route mismatch in both directions — a registry entry with no
+   route, a route with no registry entry. The change that first introduces routes or the
+   registry owes that test; it is not deferrable to the change after.
+6. **Client tools are proven not to upload.** For anything under FR-100: a test asserting
+   no network request carries file content, and that the module imports nothing outside
+   `packages/core` (INV-1).
+7. **Server jobs are proven to be cleaned up.** For anything under FR-200: a test that
    the retention sweep clears a failed and an abandoned job, not only a completed one.
-7. **Errors state cause and correction in plain language.** No technical codes in the
+8. **INV-6 is covered by test, not assertion.** The SEC-11 and FR-720 tests: no file
+   name, file content or document metadata in a log, an error report or an analytics
+   event. For the AI tier, that what crosses the boundary is extracted text and never the
+   source file (FR-301).
+9. **Errors state cause and correction in plain language.** No technical codes in the
    user interface. Machine-readable codes belong in the programmatic interface, where
    they are mandatory and stable.
-8. **New dependencies pass the licence gate** and are justified in the pull request. A
+10. **New dependencies pass the licence gate** and are justified in the pull request. A
    dependency that only passes by way of an exceptions entry needs the paperwork, not the
    entry.
-9. **Performance budgets hold.** Measured on a mid-range Android device over a simulated
+11. **Performance budgets hold.** Measured on a mid-range Android device over a simulated
    3G connection, which is the dominant user profile — not on the machine the code was
    written on.
-10. **Strings are externalized** and the interface works from 360px upward.
+12. **Strings are externalized** and the interface works from 360px upward.
 
 ### Not done
 
-Adding a tool route without the explanatory content INV-3 requires. Reading
-`process.env` outside `packages/config`. Reaching an engine without going through its
-adapter. Overlay-only redaction. Logging a file name. Silencing the licence gate. Any of
-these fails review regardless of whether the feature works.
+Hand-written routing for a new tool, instead of a registry entry (INV-5). A tool route
+without the explanatory content the advertising network requires. A tool module that
+imports anything but `packages/core` (INV-1). Spawning a binary or importing an engine
+library outside `packages/engines` (INV-2). A route that opens a database connection or
+calls an engine directly (INV-3). Reading `process.env` outside `packages/config`, or a
+hardcoded host, limit, key or model name anywhere (INV-4). Overlay-only redaction.
+Logging a file name (INV-6). Widening a lint rule, adding a `config-exempt` without a
+real reason, or adding a licence exception without the paperwork.
+
+Any of these fails review regardless of whether the feature works.

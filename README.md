@@ -63,7 +63,8 @@ Read [CLAUDE.md](CLAUDE.md) for the six architectural invariants, the licence ru
 the definition of done, and [docs/SRS.md](docs/SRS.md) for the specification itself. The
 SRS is normative; CLAUDE.md explains how this repository is arranged to satisfy it.
 
-Two constraints are worth knowing before you open a file. Dependency direction is
-enforced by lint rules that fail CI, not by convention. And no component under AGPL, GPL
-or SSPL may be incorporated — including transitive dependencies — which `make licence`
-checks on every build.
+Six architectural invariants hold across the whole system; four of them are enforced by
+`make verify` rather than by review. Dependency direction, engine isolation and the
+route/service split are lint rules. Configuration is a lint rule plus a grep check. And
+no component under AGPL, GPL or SSPL may be incorporated — including transitive
+dependencies — which `make licence` checks on every build.

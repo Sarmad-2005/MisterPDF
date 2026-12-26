@@ -1,14 +1,21 @@
 // MisterPDF lint configuration.
 //
-// Three things here are load-bearing and fail CI rather than being documented:
+// Four of the six architectural invariants are enforced here and fail CI rather than
+// being left to review:
 //
-//   1. Dependency direction (INV-2, INV-5). packages/core and packages/config import
-//      nothing internal; tools-client, ui and engines may import only core; apps/* may
-//      import any package. Enforced twice over, because the two mechanisms catch
-//      different mistakes: import/no-restricted-paths catches a relative path that
-//      climbs out of a package, no-restricted-imports catches a workspace specifier.
-//   2. `any` is banned outright.
-//   3. Only packages/config reads the environment (INV-4).
+//   INV-1  packages/tools-client imports nothing from UI, app or server packages.
+//          A tool is (buffers, options) => buffers and nothing else.
+//   INV-2  packages/engines is the only place that imports an engine library or
+//          shells out to a binary.
+//   INV-3  Only the job service touches the queue or the database. API routes call
+//          services; services call engines.
+//   INV-4  All configuration arrives through packages/config. Nothing else reads the
+//          environment. (The hardcoded-value half is scripts/check-config.mjs.)
+//
+// INV-5 is enforced by a registry/route mismatch test and INV-6 by review and tests;
+// neither belongs in a lint config.
+//
+// `any` is banned here too, which is not an invariant but is not negotiable either.
 
 import js from '@eslint/js';
 import { config as defineConfig, configs as tsConfigs } from 'typescript-eslint';
@@ -33,9 +40,13 @@ const packageName = (dir) =>
     : `@misterpdf/${dir.slice('packages/'.length)}`;
 
 /**
- * What each workspace is permitted to import from inside this repository.
- * Anything not listed is forbidden. Keep this table and the dependency blocks
- * in each package.json in step — the table is what is actually enforced.
+ * What each workspace may import from inside this repository. Anything not listed is
+ * forbidden. This table is the enforced article; keep the `dependencies` block of each
+ * package.json in step with it.
+ *
+ * INV-1 is the row for packages/tools-client: core only. A tool module takes buffers
+ * and options and returns buffers, so it has nothing to say to a UI, app or server
+ * package, and the rule below means it cannot acquire the habit.
  */
 const ALLOWED = {
   'packages/core': [],
@@ -46,6 +57,119 @@ const ALLOWED = {
   'apps/web': ['packages/core', 'packages/config', 'packages/tools-client', 'packages/ui'],
   'apps/api': ['packages/core', 'packages/config', 'packages/engines'],
 };
+
+/**
+ * INV-2: packages/engines is the only place that imports an engine library or shells
+ * out to a binary. Everywhere else names a capability and lets the adapter choose.
+ *
+ * Two groups, because they fail differently. Shelling out from anywhere but an adapter
+ * is a privilege and isolation problem (FR-227). Importing an engine library elsewhere
+ * is the substitutability problem DC-10 exists to prevent.
+ */
+const PROCESS_SPAWN_MODULES = ['child_process', 'node:child_process', 'execa', 'cross-spawn'];
+
+/**
+ * Candidates recorded in SRS Appendix C, plus the usual wrappers. The list is not
+ * exhaustive and cannot be: it is a tripwire, not the boundary. The boundary is that a
+ * package outside packages/engines has no business importing any of this, so a name
+ * missing from the list is caught in review and then added to it.
+ */
+const ENGINE_LIBRARY_MODULES = [
+  'puppeteer',
+  'puppeteer-core',
+  'playwright',
+  'playwright-core',
+  'tesseract.js',
+  'node-tesseract-ocr',
+  'node-poppler',
+  'libreoffice-convert',
+  'ghostscript4js',
+  'mupdf',
+  'node-qpdf',
+  'node-qpdf2',
+  'pdf2pic',
+  'gm',
+];
+
+const ENGINE_ISOLATION_MESSAGE =
+  'Only packages/engines may import an engine library or shell out to a binary (INV-2). Call the capability through its adapter.';
+
+/**
+ * INV-3: only the job service touches the queue or the database. API routes call
+ * services; services call engines.
+ *
+ * Encoded against the apps/api layout documented in CLAUDE.md: HTTP handlers in
+ * `src/routes`, the services they call in `src/services`. Queue and database clients
+ * are reachable from `src/services` only, and a route may not reach an engine directly.
+ * The narrower reading — that specifically the job service owns the queue — stays with
+ * code review, as the invariant itself says.
+ */
+const DATA_ACCESS_MODULES = [
+  'pg',
+  'postgres',
+  'mysql2',
+  'mongodb',
+  'ioredis',
+  'redis',
+  'bullmq',
+  'bull',
+  'kafkajs',
+  'amqplib',
+  'drizzle-orm',
+  '@prisma/client',
+  'knex',
+  'sequelize',
+  'mongoose',
+];
+
+const DATA_ACCESS_MESSAGE =
+  'Only the job service touches the queue or the database (INV-3). Routes call services; services call engines.';
+
+/** INV-4: reading the environment anywhere but packages/config. */
+const ENV_ACCESS_MESSAGE =
+  'Read configuration from @misterpdf/config, which validates it once. Only packages/config may touch the environment (INV-4).';
+
+/**
+ * ESLint replaces a rule's options wholesale when a later config block names the same
+ * rule, rather than merging them. Every override that sets `no-restricted-imports`
+ * therefore has to restate the entire pattern set, so the runtime half is built here
+ * and spliced into each one.
+ *
+ * @param {{allowEngineLibraries: boolean, allowDataAccess: boolean, banEngineAdapters?: boolean}} options
+ * @returns {{group: string[], message: string}[]}
+ */
+function restrictedRuntimePatterns({
+  allowEngineLibraries,
+  allowDataAccess,
+  banEngineAdapters = false,
+}) {
+  /** @type {{group: string[], message: string}[]} */
+  const patterns = [];
+
+  if (!allowEngineLibraries) {
+    patterns.push({
+      group: [...PROCESS_SPAWN_MODULES, ...ENGINE_LIBRARY_MODULES].flatMap((m) => [m, `${m}/*`]),
+      message: ENGINE_ISOLATION_MESSAGE,
+    });
+  }
+
+  if (!allowDataAccess) {
+    patterns.push({
+      group: DATA_ACCESS_MODULES.flatMap((m) => [m, `${m}/*`]),
+      message: DATA_ACCESS_MESSAGE,
+    });
+  }
+
+  if (banEngineAdapters) {
+    patterns.push({
+      group: ['@misterpdf/engines', '@misterpdf/engines/*'],
+      message:
+        'An API route may not call an engine directly (INV-3). Call a service in apps/api/src/services, which calls the engine.',
+    });
+  }
+
+  return patterns;
+}
 
 /** Zones for import/no-restricted-paths: one per forbidden (target, from) pair. */
 const boundaryZones = WORKSPACES.flatMap((target) =>
@@ -60,7 +184,14 @@ const boundaryZones = WORKSPACES.flatMap((target) =>
   })),
 );
 
-/** Per-workspace override banning the workspace specifiers it may not import. */
+/**
+ * Per-workspace override banning the workspace specifiers it may not import, plus the
+ * engine libraries and data clients it may not reach.
+ *
+ * Belt and braces with `import/no-restricted-paths` above, because the two catch
+ * different mistakes: that rule catches a relative path climbing out of a package,
+ * this one catches a bare specifier.
+ */
 const boundarySpecifierOverrides = WORKSPACES.map((target) => {
   const forbidden = WORKSPACES.filter(
     (from) => from !== target && !(ALLOWED[target] ?? []).includes(from),
@@ -71,21 +202,59 @@ const boundarySpecifierOverrides = WORKSPACES.map((target) => {
       'no-restricted-imports': [
         'error',
         {
-          patterns: forbidden.map((from) => ({
-            group: [packageName(from), `${packageName(from)}/*`],
-            message: `${packageName(target)} may not import ${packageName(from)}. Allowed: ${
-              (ALLOWED[target] ?? []).map(packageName).join(', ') || 'no internal package'
-            }.`,
-          })),
+          patterns: [
+            ...forbidden.map((from) => ({
+              group: [packageName(from), `${packageName(from)}/*`],
+              message: `${packageName(target)} may not import ${packageName(from)}. Allowed: ${
+                (ALLOWED[target] ?? []).map(packageName).join(', ') || 'no internal package'
+              }.`,
+            })),
+            ...restrictedRuntimePatterns({
+              allowEngineLibraries: target === 'packages/engines',
+              allowDataAccess: false,
+            }),
+          ],
         },
       ],
     },
   };
 });
 
-/** Reading the environment anywhere but packages/config (INV-4). */
-const ENV_ACCESS_MESSAGE =
-  'Read configuration from @misterpdf/config, which validates it once. Only packages/config may touch the environment (INV-4).';
+/**
+ * The layering inside apps/api (INV-3). These come after the per-workspace overrides
+ * and restate the rule in full, so the more specific block wins for the files it names.
+ */
+const apiLayeringOverrides = [
+  {
+    files: ['apps/api/src/routes/**/*.{ts,tsx,mts,cts,js,mjs,cjs}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: restrictedRuntimePatterns({
+            allowEngineLibraries: false,
+            allowDataAccess: false,
+            banEngineAdapters: true,
+          }),
+        },
+      ],
+    },
+  },
+  {
+    files: ['apps/api/src/services/**/*.{ts,tsx,mts,cts,js,mjs,cjs}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: restrictedRuntimePatterns({
+            allowEngineLibraries: false,
+            allowDataAccess: true,
+          }),
+        },
+      ],
+    },
+  },
+];
 
 export default defineConfig(
   {
@@ -118,7 +287,6 @@ export default defineConfig(
       },
     },
     rules: {
-      // 2. `any` is banned.
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/consistent-type-imports': [
         'error',
@@ -133,17 +301,17 @@ export default defineConfig(
         { 'ts-expect-error': 'allow-with-description', 'ts-ignore': true, 'ts-nocheck': true },
       ],
 
-      // 1. Dependency direction.
+      // Dependency direction (INV-1 among others).
       'import/no-restricted-paths': ['error', { zones: boundaryZones }],
       'import/no-cycle': ['error', { maxDepth: Infinity, ignoreExternal: true }],
       'import/no-extraneous-dependencies': [
         'error',
-        { devDependencies: ['**/*.test.ts', '**/*.spec.ts', 'scripts/**', '*.config.*' ] },
+        { devDependencies: ['**/*.test.ts', '**/*.spec.ts', 'scripts/**', '*.config.*'] },
       ],
       'import/no-self-import': 'error',
       'import/no-useless-path-segments': ['error', { noUselessIndex: true }],
 
-      // 3. Environment access.
+      // INV-4.
       'no-restricted-properties': [
         'error',
         { object: 'process', property: 'env', message: ENV_ACCESS_MESSAGE },
@@ -167,8 +335,9 @@ export default defineConfig(
   },
 
   ...boundarySpecifierOverrides,
+  ...apiLayeringOverrides,
 
-  // packages/config is the one place the environment is read.
+  // packages/config is the one place the environment is read (INV-4).
   {
     files: ['packages/config/**/*.{ts,tsx,mts,cts}'],
     languageOptions: { globals: { ...globals.node } },
@@ -184,25 +353,31 @@ export default defineConfig(
     languageOptions: { globals: { ...globals.node } },
   },
 
-  // Browser tier.
+  // Browser tier. tools-client additionally runs inside a worker (DC-06, PR-12), and
+  // has no DOM to reach for: a tool is (buffers, options) => buffers (INV-1).
   {
-    files: [
-      'apps/web/**/*.{ts,tsx,mts,cts}',
-      'packages/tools-client/**/*.{ts,tsx,mts,cts}',
-      'packages/ui/**/*.{ts,tsx,mts,cts}',
-    ],
-    languageOptions: { globals: { ...globals.browser, ...globals.worker } },
+    files: ['apps/web/**/*.{ts,tsx,mts,cts}', 'packages/ui/**/*.{ts,tsx,mts,cts}'],
+    languageOptions: { globals: { ...globals.browser } },
+  },
+  {
+    files: ['packages/tools-client/**/*.{ts,tsx,mts,cts}'],
+    languageOptions: { globals: { ...globals.worker } },
   },
 
-  // Build and check scripts: Node, console output is their output, and they are
-  // deliberately outside the config package's remit because they run before install.
+  // Build and check scripts: Node, console output is their output, and they run before
+  // install so they are deliberately outside the config package's remit.
   {
-    files: ['scripts/**/*.{js,mjs,cjs,ts,mts,cts}', '*.config.{js,mjs,cjs,ts,mts}', 'eslint.config.mjs'],
+    files: [
+      'scripts/**/*.{js,mjs,cjs,ts,mts,cts}',
+      '*.config.{js,mjs,cjs,ts,mts}',
+      'eslint.config.mjs',
+    ],
     languageOptions: { globals: { ...globals.node } },
     rules: {
       'no-console': 'off',
       'no-restricted-properties': 'off',
       'no-restricted-syntax': 'off',
+      'no-restricted-imports': 'off',
       'import/no-extraneous-dependencies': 'off',
     },
   },
