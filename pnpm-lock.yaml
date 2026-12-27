@@ -265,6 +265,19 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(yaml@2.9.1))
 
+  packages/archive:
+    dependencies:
+      '@misterpdf/core':
+        specifier: workspace:*
+        version: link:../core
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
+    devDependencies:
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(yaml@2.9.1))
+
   packages/config:
     devDependencies:
       vitest:
@@ -285,32 +298,38 @@ importers:
 
   packages/tools-client:
     dependencies:
+      '@misterpdf/archive':
+        specifier: workspace:*
+        version: link:../archive
       '@misterpdf/core':
         specifier: workspace:*
         version: link:../core
-      fflate:
-        specifier: ^0.8.4
-        version: 0.8.4
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
     devDependencies:
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(yaml@2.9.1))
 
   packages/ui:
     dependencies:
+      '@misterpdf/archive':
+        specifier: workspace:*
+        version: link:../archive
       '@misterpdf/core':
         specifier: workspace:*
         version: link:../core
-      fflate:
-        specifier: ^0.8.4
-        version: 0.8.4
       preact:
         specifier: ^10.29.8
         version: 10.29.8(preact-render-to-string@6.8.4)
     devDependencies:
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(yaml@2.9.1))

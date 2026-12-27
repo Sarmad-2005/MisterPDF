@@ -65,40 +65,15 @@ export function blobOf(document: OutputDocument): Blob {
 /**
  * Several results, as one ZIP — UI-05.
  *
- * Stored, not compressed. The contents are PDFs and images, which are already compressed:
- * deflating them again spends CPU on a phone to make the file marginally larger. Storing is
- * a copy plus a checksum.
- *
- * `fflate` is imported dynamically, so a route whose tool produces one document — which is
- * every route today, merge included — never downloads it. That is PR-03's transfer budget
- * being spent only where it buys something.
- *
- * It is not an engine library in the INV-2 sense and does not belong behind
- * `packages/engines`: it processes the result's packaging rather than the document, and it
- * has to run in the browser, where a server-side adapter cannot.
+ * The packing is `packages/archive`, which is the one implementation of it: this function
+ * is the part that is about the browser, which is turning the bytes into a `Blob` the
+ * browser can save. Before that package there were two packers with two naming rules, one
+ * here and one inside Split PDF, in packages that cannot import each other — see
+ * `packages/archive/src/zip.ts` for the rule they resolved to (D-10).
  */
 export async function zipOf(documents: readonly OutputDocument[]): Promise<Blob> {
-  const { zip } = await import('fflate');
-
-  const entries: Record<string, [Uint8Array, { level: 0 }]> = {};
-  for (const [index, document] of documents.entries()) {
-    // A ZIP with two identically named entries is a ZIP that extracts to one file, and two
-    // documents can legitimately suggest the same name. The index is the disambiguator and
-    // it is only applied where it is needed, so the ordinary case reads as the user expects.
-    const unique =
-      documents.filter((other) => other.suggestedName === document.suggestedName).length > 1
-        ? `${index + 1}-${document.suggestedName}`
-        : document.suggestedName;
-    entries[unique] = [document.bytes, { level: 0 }];
-  }
-
-  const packed = await new Promise<Uint8Array>((resolve, reject) => {
-    zip(entries, { level: 0 }, (error, data) => {
-      if (error) reject(error);
-      else resolve(data);
-    });
-  });
-
+  const { packArchive } = await import('@misterpdf/archive');
+  const packed = await packArchive(documents);
   return new Blob([asBlobPart(packed)], { type: MIME_BY_FORMAT['zip'] ?? OCTET_STREAM });
 }
 

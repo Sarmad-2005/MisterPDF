@@ -574,7 +574,11 @@ describe('delivery', () => {
     const { unzipSync } = await import('fflate');
     const entries = unzipSync(bytes);
     const names = Object.keys(entries).sort();
-    expect(names).toEqual(['1-report-1-1-2.pdf', '2-report-2-3-4.pdf', '3-report-3-5-6.pdf']);
+    // The names the tool suggested, unchanged — D-10. The archive adds no ordinal of its
+    // own, because `pieceName` already carries one and `delivery: 'files'` needs it there:
+    // a piece that only sorts correctly inside a ZIP does not sort at all on the path that
+    // has no ZIP. Packing these used to produce `1-report-1-1-2.pdf`.
+    expect(names).toEqual(['report-1-1-2.pdf', 'report-2-3-4.pdf', 'report-3-5-6.pdf']);
 
     // And the pieces inside are the pieces, not three copies of something.
     const first = entries[names[0] ?? ''];
@@ -971,10 +975,34 @@ describe('INV-1', () => {
     }
   });
 
-  it('imports no internal package but core', () => {
+  /**
+   * INV-1's allowance, as it now stands, and the bound on it.
+   *
+   * The invariant was written as "core only", and this is the one documented widening:
+   * `@misterpdf/archive` is a leaf whose own allowance is core alone, so the transitive
+   * closure of what a tool can reach is still the contract plus a compression library.
+   * It exists because split and result delivery both had to pack a ZIP and are forbidden
+   * from importing each other (D-10).
+   *
+   * The second assertion is what keeps the widening from growing: if `packages/archive`
+   * ever acquires an import of its own, this fails here rather than being noticed later.
+   */
+  const ALLOWED_INTERNAL = ['@misterpdf/core', '@misterpdf/archive'];
+
+  it('imports no internal package but core and archive', () => {
     for (const source of sources) {
       for (const match of source.text.matchAll(/from '(@misterpdf\/[^']+)'/g)) {
-        expect(match[1], source.name).toBe('@misterpdf/core');
+        expect(ALLOWED_INTERNAL, source.name).toContain(match[1]);
+      }
+    }
+  });
+
+  it('reaches nothing further through the one package it is allowed besides core', () => {
+    const archive = join(process.cwd(), 'packages/archive/src');
+    for (const name of readdirSync(archive).filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))) {
+      const text = readFileSync(join(archive, name), 'utf8');
+      for (const match of text.matchAll(/from '(@misterpdf\/[^']+)'/g)) {
+        expect(match[1], `packages/archive/${name}`).toBe('@misterpdf/core');
       }
     }
   });

@@ -26,6 +26,7 @@ import globals from 'globals';
 const WORKSPACES = [
   'packages/core',
   'packages/config',
+  'packages/archive',
   'packages/engines',
   'packages/tools-client',
   'packages/ui',
@@ -51,10 +52,18 @@ const packageName = (dir) =>
 const ALLOWED = {
   'packages/core': [],
   'packages/config': [],
+  // One ZIP packer for both tiers (D-10). A leaf over core, so that the tool tier and the
+  // interface tier can each reach it without either reaching the other.
+  'packages/archive': ['packages/core'],
   'packages/engines': ['packages/core'],
-  'packages/tools-client': ['packages/core'],
-  'packages/ui': ['packages/core'],
-  'apps/web': ['packages/core', 'packages/config', 'packages/tools-client', 'packages/ui'],
+  'packages/tools-client': ['packages/core', 'packages/archive'],
+  'packages/ui': ['packages/core', 'packages/archive'],
+  'apps/web': [
+    'packages/core',
+    'packages/config',
+    'packages/tools-client',
+    'packages/ui',
+  ],
   'apps/api': ['packages/core', 'packages/config', 'packages/engines'],
 };
 
@@ -504,7 +513,11 @@ export default defineConfig(
   // Browser tier. tools-client additionally runs inside a worker (DC-06, PR-12), and
   // has no DOM to reach for: a tool is (buffers, options) => buffers (INV-1).
   {
-    files: ['apps/web/**/*.{ts,tsx,mts,cts}', 'packages/ui/**/*.{ts,tsx,mts,cts}'],
+    files: [
+      'apps/web/**/*.{ts,tsx,mts,cts}',
+      'packages/ui/**/*.{ts,tsx,mts,cts}',
+      'packages/archive/**/*.{ts,tsx,mts,cts}',
+    ],
     languageOptions: { globals: { ...globals.browser } },
   },
   {
