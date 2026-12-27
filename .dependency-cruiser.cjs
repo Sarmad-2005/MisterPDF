@@ -30,6 +30,20 @@
  * prose literals — that have nothing to do with the dependency graph. Two tools, two
  * failure modes, and an invariant worth having is worth stating twice.
  *
+ * ## What it does not see: .astro files
+ *
+ * dependency-cruiser parses JavaScript and TypeScript, not Astro components, so the route
+ * templates in `apps/web/src/pages` are absent from the graph — and so are the imports they
+ * make, which today includes both islands. The ESLint boundary rules do not cover them
+ * either; their `files` globs are `.ts`/`.tsx`.
+ *
+ * What covers them is `astro check` inside `make typecheck`, which type-checks the
+ * frontmatter, and the registry/route test (INV-5). That is weaker than the graph rules and
+ * it is worth knowing which way: a route template importing something it should not would
+ * compile and pass. It is a narrow gap — a route's job is to mount an island, and
+ * `[tool].astro` is the one file in that position — but it is a gap, and D-15 is where it
+ * would be closed, by moving the island mounting into a `.ts` registry the rules can see.
+ *
  * ## Keeping this in step with the lint config
  *
  * `ALLOWED` at the top of `eslint.config.mjs` is the readable statement of the dependency

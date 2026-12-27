@@ -233,6 +233,14 @@ asserts that the cruiser forbids every pair that file forbids and none that it p
 because two statements of one table is two chances to disagree, and the more permissive one
 would quietly become the real rule.
 
+**None of the three sees a `.astro` file.** dependency-cruiser parses JavaScript and
+TypeScript, and the lint rules' `files` globs are `.ts`/`.tsx`, so the route templates in
+`apps/web/src/pages` are outside all of it. `astro check` type-checks their frontmatter and
+the registry/route test covers what they generate, but a route template importing something
+it should not would compile and pass. Narrow — a route's job is to mount an island, and
+`[tool].astro` is the one file in that position — and it is the gap D-15 would close, by
+moving the island mounting into a `.ts` registry the rules can see.
+
 The same `no-restricted-imports` rule carries INV-2 and INV-3: process-spawning modules
 and known engine libraries are banned outside `packages/engines`, and queue and database
 clients are banned outside `apps/api/src/services`. ESLint replaces rule options rather
