@@ -26,9 +26,9 @@ told a rule will break it.
 
 | # | Invariant | Enforced by |
 | --- | --- | --- |
-| INV-1 | `packages/tools-client` modules import nothing from UI, app or server packages. A tool is `(buffers, options) => buffers` and nothing else | Lint rule on import boundaries, CI |
-| INV-2 | `packages/engines` is the only place that imports an engine library or shells out to a binary | Lint rule, CI |
-| INV-3 | Only the job service touches the queue or the database. API routes call services; services call engines | Lint rule, code review |
+| INV-1 | `packages/tools-client` modules import nothing from UI, app or server packages. A tool is `(buffers, options) => buffers` and nothing else | Lint rule on import boundaries, dependency-cruiser reachability, CI |
+| INV-2 | `packages/engines` is the only place that imports an engine library or shells out to a binary | Lint rule, dependency-cruiser, CI |
+| INV-3 | Only the job service touches the queue or the database. API routes call services; services call engines | Lint rule, dependency-cruiser, code review |
 | INV-4 | All configuration comes from environment variables through one typed config module. No hardcoded hosts, limits, keys or model names | Grep check in CI |
 | INV-5 | Routes, navigation, sitemap and metadata are generated from the tool registry. Adding a tool touches no routing code | Test that fails on registry/route mismatch |
 | INV-6 | No file content reaches disk, logs, analytics or any third party. Text leaves the browser only for the AI tier, and only as text | Code review, SEC-11 and FR-720 tests |
@@ -44,9 +44,25 @@ This is what makes a tool testable without a browser and movable between the wor
 server equivalent required by FR-601, and the programmatic interface, without being
 rewritten each time.
 
-The import half is a lint rule. The signature half is the contract in `packages/core`:
-if a tool needs something other than buffers and options, the contract is wrong — fix
-the contract, not the tool.
+The import half is two rules, because they catch different mistakes. The ESLint boundary
+rules see the specifier a file writes; the `inv-1-*` rules in
+[.dependency-cruiser.cjs](.dependency-cruiser.cjs) build the graph first and see what a tool
+can *reach*, which is what the invariant actually promises — a tool importing a module that
+imports `packages/ui` names nothing forbidden and is still wrong. The signature half is the
+contract in `packages/core`: if a tool needs something other than buffers and options, the
+contract is wrong — fix the contract, not the tool.
+
+**The one documented widening.** A tool may also import `packages/archive`, whose own
+allowance is `packages/core` alone. It exists because Split PDF and result delivery both
+have to pack a ZIP and are forbidden from importing each other, so the boundary pointed at
+a third place rather than at either of theirs (D-10). The closure of what a tool can reach
+is therefore still the contract plus a compression library — nothing that renders, nothing
+that is an app, nothing server-side — and three things hold it there: the
+`packages/archive` row in [scripts/boundaries.mjs](scripts/boundaries.mjs), the
+`inv-1-archive-stays-a-leaf` cruiser rule, and an assertion in `describeToolInvariants`
+that `packages/archive` has acquired no imports of its own. Widening it again is an
+amendment, argued for in `packages/tools-client/src/testing/invariants.ts` where the
+allowance is written down.
 
 > FR-100, MNT-01, MNT-02, DC-06, PR-12
 
@@ -169,10 +185,11 @@ A pnpm workspace. `apps/*` are deployables; `packages/*` are libraries.
 | --- | --- |
 | `apps/web` | The public site; one statically pre-rendered route per tool |
 | `apps/api` | The server tier: HTTP surface, job lifecycle, isolated workers, accounts, programmatic interface |
-| `packages/core` | Tool contract, tool registry, error taxonomy, shared types. The registry is what routes and metadata are generated from (INV-5) |
-| `packages/tools-client` | Client tool modules that run in the browser, off the main thread |
+| `packages/core` | Tool contract, tool registry, error taxonomy, page ranges, output-name derivation, the analytics event, shared types. The registry is what routes and metadata are generated from (INV-5) |
+| `packages/tools-client` | Client tool modules that run in the browser, off the main thread. `src/pdf-lib/` is the shared engine module every pdf-lib tool uses; `src/testing/` is the shared harness and the generated INV-1/INV-6 proofs |
+| `packages/archive` | The one ZIP packer, reachable from both the tool tier and the interface tier (D-10) |
 | `packages/engines` | Server engine adapters; the only place an engine library is imported or a binary is spawned (INV-2) |
-| `packages/ui` | Shared components: intake, progress, result delivery, error presentation |
+| `packages/ui` | The interface half of the kernel: intake, the run lifecycle (`runTool`, `useToolRun`), progress, result delivery, error presentation |
 | `packages/config` | The one typed, validated config object (INV-4) |
 | `scripts` | Build and check scripts: the licence gate and the INV-4 config gate |
 
@@ -186,13 +203,18 @@ table — the table documents what the rules already enforce.
 apps/web  ──▶ core, config, tools-client, ui
 apps/api  ──▶ core, config, engines
 
-tools-client ──▶ core
-ui           ──▶ core
+tools-client ──▶ core, archive
+ui           ──▶ core, archive
 engines      ──▶ core
+archive      ──▶ core
 
 core    ──▶ (nothing internal)
 config  ──▶ (nothing internal)
 ```
+
+The machine-readable version is [scripts/boundaries.mjs](scripts/boundaries.mjs), which the
+lint config and `scripts/boundaries.test.ts` both read. The table above documents it; that
+file is it.
 
 `packages/core` and `packages/config` are leaves. They import no other internal package,
 which is what lets every other package depend on them without a cycle. No package
@@ -201,11 +223,15 @@ imports from `apps/*`.
 The `tools-client` row is INV-1: core only, so a tool module cannot acquire a dependency
 on the UI, an app, or anything server-side.
 
-Two rules enforce the table, because they catch different mistakes:
-`import/no-restricted-paths` catches a relative path that climbs out of a package, and
-`no-restricted-imports` catches a `@misterpdf/*` specifier a package is not allowed to
-use. The allowed-import table lives at the top of the lint config; edit it there and the
-rules follow.
+Three rules enforce the table, because they catch three different mistakes.
+`import/no-restricted-paths` catches a relative path that climbs out of a package;
+`no-restricted-imports` catches a `@misterpdf/*` specifier a package is not allowed to use;
+and the graph rules in [.dependency-cruiser.cjs](.dependency-cruiser.cjs) catch a package
+*reached* through a chain of otherwise-permitted imports, which neither per-file rule can
+see. All three derive from `scripts/boundaries.mjs`, and `scripts/boundaries.test.ts`
+asserts that the cruiser forbids every pair that file forbids and none that it permits —
+because two statements of one table is two chances to disagree, and the more permissive one
+would quietly become the real rule.
 
 The same `no-restricted-imports` rule carries INV-2 and INV-3: process-spawning modules
 and known engine libraries are banned outside `packages/engines`, and queue and database
@@ -447,7 +473,7 @@ through `corepack` otherwise.
 | `make dev` | Run every workspace that defines a dev script |
 | `make build` | Build every workspace that defines a build script |
 | `make test` | Run the test suites |
-| `make lint` | ESLint (INV-1, INV-2, INV-3, INV-4, UI-11) plus the INV-4 config gate |
+| `make lint` | ESLint (INV-1 to INV-4, UI-11), the dependency-cruiser graph rules (INV-1 to INV-3) and the INV-4 config gate |
 | `make typecheck` | Type-check the whole tree under strict mode |
 | `make licence` | Fail on AGPL, GPL, SSPL or unknown licences anywhere in the tree |
 | `make verify` | **The gate**: typecheck, lint, test, licence, in that order |

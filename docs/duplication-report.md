@@ -5,6 +5,12 @@ should be. Analysis only: nothing in this document has been implemented, and not
 should be implemented from this document alone without the pull request that does it naming
 the requirement it serves.
 
+> **Status, P7.** The kernel has been extracted and both tools migrated onto it. What was
+> done, what was deliberately not done, and where each entry stands is in
+> [What was done about it](#what-was-done-about-it) at the foot of this page. The analysis
+> above and below is left as it was written, because a record that is edited to match the
+> outcome stops being evidence of what the outcome was decided from.
+
 Split PDF (FR-102) was built deliberately standalone. It shares no code with Merge PDF
 (FR-101): its error classifier is a copy, its fixtures are a copy, its island is a rewrite,
 and its archive packer overlaps one in `packages/ui` that it is forbidden to import. That was
@@ -156,3 +162,100 @@ so that each step is taken on two examples rather than one.
    has more callers coming than it has now.
 6. **D-10** — the archive package. Blocked on the naming question in its row: resolve whether
    the ordinal belongs in the archive or in the suggested name before extracting anything.
+
+
+---
+
+## What was done about it
+
+P7, acting on this report. Both tools were migrated onto the extracted kernel and both got
+smaller; neither grew, and no special case was added to the kernel to accommodate either.
+
+### Lines, before and after
+
+Measured on the files each tool owns, with comments and blank lines stripped for the second
+figure. Total lines are given too because the documentation is part of the work, but the
+code figure is the one the claim rests on.
+
+| | before, total / code | after, total / code | code |
+| --- | --- | --- | --- |
+| Merge PDF, tool module | 506 / 185 | 173 / 72 | **−61%** |
+| Split PDF, tool module | 1,507 / 654 | 1,077 / 509 | **−22%** |
+| Merge PDF, island | 253 / 178 | 184 / 120 | **−33%** |
+| Split PDF, island | 585 / 358 | 356 / 246 | **−31%** |
+
+Split's tool module moves least, and the reason is in this report: 146 of its 509 remaining
+code lines are [bookmarks.ts](../packages/tools-client/src/split-pdf/bookmarks.ts), which
+"What is *not* duplicated" says must not be abstracted over until a second tool reads an
+outline. Excluding it, split's own code falls from 508 to 363, −29%. The file that moved
+most is its fixtures: 174 code lines to 130, because the corpus was the format's and not
+the tool's.
+
+### Entry by entry
+
+| # | Outcome |
+| --- | --- |
+| D-1 | **Done**, as specified. `packages/tools-client/src/pdf-lib/errors.ts`. |
+| D-2 | **Done**, as specified. `pdf-lib/document.ts`. |
+| D-3 | **Done**, as specified. `pdf-lib/fixtures.ts`; split's outline builders stayed. |
+| D-4 | **Done, with one change.** `stemOf` takes the format rather than guessing from the last dot — FR-111 strips `.jpg`, FR-201 strips `.pdf`, and a guess turns `report.v2` into `report`. `extensionFor` came with it, built from `FormatId`, which removed the exempted extension literal that was otherwise due to be written forty-one times. |
+| D-5 | **Done**, as specified. `packages/core/src/tool/checks.ts`. |
+| D-6 | **Done**, as specified, with `DocumentBounds` as sketched. The registry gap the entry identifies is **not** closed: `ToolRegistryEntry` still carries `minimumDocuments` and no maximum, so "split takes exactly one file" is still expressible in the tool and not on the route. It belongs with D-15 and D-17. |
+| D-7 | **Done, in a different package.** `packages/ui/src/run/`, not `apps/web`. The objection was that it constructs a `Worker` from a module URL — it does not: like `runToolInWorker`, it takes the factory as a parameter and names no `Worker`, URL or `import.meta`. The island still owns the bundle. Split into `runTool`, a plain function holding every decision, and `useToolRun`, a thin state wrapper — because this project installs no DOM renderer, and the most error-prone code in the system was untested for that reason. `run.test.ts` now covers it, the abort check between reading and running included. |
+| D-8 | **Done**, as specified. `packages/ui/src/rejection/RejectionList.tsx`. |
+| D-9 | **Done**, as specified, plus an `onDownloadAll` override: split delivering `files` loops over the downloads rather than packing a ZIP, because packing them at the last moment would undo the delivery choice the user made. |
+| D-10 | **Done, and the open question closed.** `packages/archive`, as suggested. **The ordinal belongs in the suggested name the tool produces, and the packer adds none** — `delivery: 'files'` has no archive at all and those pieces have to sort in the user's downloads folder just as much, so an ordinal living in the packer exists on only one of the two delivery paths. What stays in the packer is collision disambiguation, which is a property of the set rather than of any document. The `{ naming }` option was therefore not created. Reasoning in [zip.ts](../packages/archive/src/zip.ts). |
+| D-11 | **Done, with one rename.** `packages/core/src/pages/ranges.ts`. `expandRange` is `pageIndicesOf`: every caller feeds a zero-based API, every user counts from one, and the sketched name said neither. The split across two call sites stays, deliberately, for the reason the entry gives. |
+| D-12 | **Done**, as specified, with `refusalOf` generic over the options. It returns `undefined` rather than failing the test itself, so each suite says what it expected. |
+| D-13 | **Done**, as specified. `describeToolInvariants({ directory, shared, run, refuse })`. `shared` is new: the modules under `pdf-lib/` are scanned too, because a shared module that reached for `fetch` would break every tool built on it at once. |
+| D-14 | **Left alone**, as the entry says it should be. |
+| D-15 | **Not done.** `[tool].astro` still branches on `tool.id`. It is a decision about INV-5 rather than a refactor, and the entry says so. |
+| D-16 | **Partly dissolved rather than done.** `ResultDelivery` takes `StringId`s as props, so merge's words and split's words are both passed in and neither component holds the other's. The restructuring of `UiStringId` into `tool.${RegisteredToolId}.ui.*` was not done: it belongs with D-15 and D-17, and nothing in this change needed it. |
+| D-17 | **Not done.** The decision about where a limit lives is still open. |
+| D-18 | **Not done.** The front page still borrows merge's words. |
+
+### What was added that this report did not ask for
+
+The analytics hook. The brief that commissioned this work listed it as part of the kernel,
+and the classification half already existed — `toAnalyticsClass` says what *sort* of thing a
+failure was (FR-703) — with no counterpart for a run that succeeded and nowhere to send
+either. [`ToolRunEvent`](../packages/core/src/analytics/events.ts) is that counterpart, and
+`runTool` emits one per run at the point an outcome settles. No transport, no consent gate,
+no identifier: FR-722 to FR-724 belong to a collector, and what is hard to change once
+forty-one tools emit it is the shape of the event.
+
+FR-720 caught a field during the writing of it. `tool` was typed `ToolId`, which is a bare
+`string` and therefore somewhere a file name fits, so `ContainsForbidden` condemned the whole
+event. It is `RegisteredToolId` now.
+
+### What the contract was asked to absorb, and did
+
+"Progress aggregation across multiple inputs" was the part of the brief most likely to
+expose a wrong contract, because this report's strongest finding is that `ToolProgress`
+needed no change for a second tool whose progress shape is the opposite of the first's.
+
+It needed no change for this either. Reading the files is the one part of a run the bridge's
+deadlines do not cover, and both islands reported it as a single indeterminate blip however
+many files there were. It is now determinate over several files and indeterminate over one —
+a rule about the data, not an accommodation of either tool: a sequence of one has no
+measurable progress through it, which is the same reasoning `ToolProgress` already applies
+when it says a determinate report of nothing is indeterminate. Merge with one file and split
+with one file get the same report, because they are the same situation.
+
+### The one invariant this change amended
+
+**INV-1 was widened, narrowly.** It was written as "a tool may import `packages/core` and
+nothing else internal". A tool may now also import `packages/archive`, whose own allowance is
+core alone.
+
+It is an amendment and is flagged as one. The alternative was putting a compression library
+inside `packages/core`, which would give every consumer of the contract — `apps/api`
+included — a dependency on fflate, and `packages/core`'s whole identity is a leaf with none.
+The harm INV-1 guards against is a tool acquiring a dependency on a UI, an app or anything
+server-side, and `packages/archive` is none of those: it has no DOM, runs anywhere, and does
+not stop a tool moving to the server tier (FR-601).
+
+Three things bound it, so that it does not grow by precedent: the row in
+[scripts/boundaries.mjs](../scripts/boundaries.mjs), the `inv-1-archive-stays-a-leaf` rule in
+[.dependency-cruiser.cjs](../.dependency-cruiser.cjs), and an assertion in
+`describeToolInvariants` that `packages/archive` has acquired no imports of its own.
