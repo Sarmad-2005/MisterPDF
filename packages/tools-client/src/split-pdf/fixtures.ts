@@ -1,61 +1,28 @@
 /**
- * Documents to split, and documents that cannot be — FR-102.
+ * Documents with an outline — FR-102.
  *
- * Built rather than collected. A corpus of real PDFs would be better evidence and cannot
- * live in a repository that must not hold file content, so these are generated: each one is
- * the smallest file that exhibits exactly one property a test cares about.
+ * The fixtures that are split's own. Everything that is a property of the *format* rather
+ * than of this operation — a valid document, an encrypted one, a truncated one, a header
+ * with nothing behind it — moved to `../pdf-lib/fixtures.ts`, because "a truncated PDF"
+ * means the same thing to all forty-one tools and each one building its own is how two of
+ * them come to disagree about it (D-3).
  *
- * ## This is largely a copy of `../merge-pdf/fixtures.ts`, on purpose
+ * What is left is outlines, and they stay here. pdf-lib can neither read nor write a
+ * document outline, so `withOutline` builds one through the low-level object graph, in each
+ * of the shapes `bookmarks.ts` has to read: a direct destination array, a named destination
+ * through the old `/Dests` dictionary, a named destination through a `/Names` name tree,
+ * and an `/A` action. Every one of those is a real producer's output, and a fixture that
+ * only built the easy one would prove nothing about the other three.
  *
- * `pdfWithPageWidths`, `onePagePdf`, `encryptedPdf`, `notAPdf`, `emptyBytes`, `headerOnly`,
- * `truncatedPdf` and `pageWidthsOf` are the same documents merge's fixtures build, and they
- * are the same documents because "a damaged PDF" and "an encrypted PDF" are properties of
- * the format rather than of either operation. Split is built standalone so that the
- * abstraction can be derived from two real examples; `docs/duplication-report.md` records
- * this file as one of the clearest cases, because a corpus is shared by construction — it
- * is the *format* that is common, not the tool.
+ * They belong here until a second tool reads an outline — FR-124 plausibly will — because
+ * a fixture nobody else uses is a fixture that cannot drift. The same rule that moved the
+ * rest out.
  *
- * ## What is new here
- *
- * Outlines. pdf-lib can neither read nor write a document outline, so `withOutline` builds
- * one through the low-level object graph, in each of the shapes `bookmarks.ts` has to read:
- * a direct destination array, a named destination through the old `/Dests` dictionary, a
- * named destination through a `/Names` name tree, and an `/A` action. Every one of those is
- * a real producer's output, and a fixture that only built the easy one would prove nothing
- * about the other three.
+ * Test-only, and reachable only from test files.
  */
 
 import { PDFArray, PDFHexString, PDFName, PDFNumber, PDFDocument } from 'pdf-lib';
 
-/**
- * A valid PDF whose pages have the given widths, each 200 points tall.
- *
- * The width is the marker, and for splitting it does more work than it does for merging: a
- * piece can be read back and its pages checked against the pages of the source, which is
- * how "pages 4 to 6" is proved to mean pages 4 to 6 rather than three pages of something.
- */
-export async function pdfWithPageWidths(widths: readonly number[]): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
-  for (const width of widths) {
-    document.addPage([width, 200]);
-  }
-  return document.save();
-}
-
-/**
- * A document of `count` pages whose widths are `100, 101, 102, …`.
- *
- * The convenience the range tests are written against: page *n* has width `99 + n`, so an
- * assertion reads as the page numbers a user typed.
- */
-export async function numberedPdf(count: number): Promise<Uint8Array> {
-  return pdfWithPageWidths(Array.from({ length: count }, (_, index) => 100 + index));
-}
-
-/** A valid single-page PDF. */
-export async function onePagePdf(width = 300): Promise<Uint8Array> {
-  return pdfWithPageWidths([width]);
-}
 
 /** How a destination is written. All four appear in documents people actually bring. */
 export type DestinationStyle = 'array' | 'named-dests' | 'named-tree' | 'action';
@@ -245,66 +212,4 @@ export async function withCyclicOutline(pageCount: number): Promise<Uint8Array> 
   outlines.set(PDFName.of('Last'), ref);
   document.catalog.set(PDFName.of('Outlines'), context.register(outlines));
   return document.save();
-}
-
-/**
- * A PDF that declares itself encrypted — FR-117, LEG-04.
- *
- * A copy of merge's fixture, which builds the `/Encrypt` trailer entry directly because
- * pdf-lib cannot encrypt. `PDFDocument.load` decides a document is encrypted by looking that
- * entry up, which is the same check it performs on a document protected by a real
- * implementation, so the tool refuses on the strength of the declaration and never attempts
- * the cipher.
- */
-export async function encryptedPdf(): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
-  document.addPage([200, 200]);
-  const encryptionDictionary = document.context.obj({
-    Filter: 'Standard',
-    V: 1,
-    R: 2,
-    P: -1,
-    O: PDFHexString.of('0'.repeat(64)),
-    U: PDFHexString.of('0'.repeat(64)),
-  });
-  document.context.trailerInfo.Encrypt = document.context.register(encryptionDictionary);
-  return document.save();
-}
-
-/** Bytes that are not a PDF at all: no header, nothing to parse. */
-export function notAPdf(): Uint8Array {
-  return new TextEncoder().encode('this file is not a pdf and has no header');
-}
-
-/** No bytes whatsoever, which intake should stop and the tool must survive anyway. */
-export function emptyBytes(): Uint8Array {
-  return new Uint8Array(0);
-}
-
-/**
- * A PDF header with nothing usable behind it.
- *
- * Passes a header check, loads without error, and fails when its page tree is walked. Split
- * meets this on `getPageCount` rather than on a copy, which is earlier than merge meets it
- * and classified the same way.
- */
-export function headerOnly(): Uint8Array {
-  return new TextEncoder().encode('%PDF-1.7\n');
-}
-
-/**
- * A valid PDF cut short.
- *
- * The common real-world damage: an interrupted download or a copy that stopped. The
- * cross-reference table still describes objects that are no longer there.
- */
-export async function truncatedPdf(fraction = 0.6): Promise<Uint8Array> {
-  const complete = await pdfWithPageWidths([200, 300, 400]);
-  return complete.slice(0, Math.floor(complete.length * fraction));
-}
-
-/** Read a result back, as a reader would, to check what it actually contains. */
-export async function pageWidthsOf(bytes: Uint8Array): Promise<number[]> {
-  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
-  return document.getPages().map((page) => Math.round(page.getSize().width));
 }

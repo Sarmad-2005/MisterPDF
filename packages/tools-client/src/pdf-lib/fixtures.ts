@@ -1,0 +1,115 @@
+/**
+ * Documents to work on, and documents that cannot be — D-3.
+ *
+ * Built rather than collected. A corpus of real PDFs would be better evidence and cannot
+ * live in a repository that must not hold file content (INV-6), so these are generated:
+ * each one is the smallest file that exhibits exactly one property a test cares about.
+ *
+ * ## Why they are shared, and what that means
+ *
+ * What is common here is the **format**, not the operation. "A truncated PDF" and "an
+ * encrypted PDF" mean the same thing to all forty-one tools, and each one building its own
+ * is how two tools come to disagree about what truncated means — which is a disagreement
+ * that shows up as two different error kinds for the same file. Merge and split had a copy
+ * each, and split's contained every line of merge's bar an import and one array literal.
+ *
+ * A tool's *own* fixtures stay with the tool. Split's outline builders are in
+ * `../split-pdf/fixtures.ts` and belong there until a second tool reads an outline —
+ * FR-124 plausibly will — because a fixture nobody else uses is a fixture that cannot
+ * drift.
+ *
+ * Test-only, and reachable only from test files.
+ */
+
+import { PDFDocument, PDFHexString } from 'pdf-lib';
+
+/**
+ * A valid PDF whose pages have the given widths, each 200 points tall.
+ *
+ * The width is the marker, and for splitting it does more work than it does for merging: a
+ * piece can be read back and its pages checked against the pages of the source, which is
+ * how "pages 4 to 6" is proved to mean pages 4 to 6 rather than three pages of something.
+ */
+export async function pdfWithPageWidths(widths: readonly number[]): Promise<Uint8Array> {
+  const document = await PDFDocument.create();
+  for (const width of widths) {
+    document.addPage([width, 200]);
+  }
+  return document.save();
+}
+
+/**
+ * A document of `count` pages whose widths are `100, 101, 102, …`.
+ *
+ * The convenience the range tests are written against: page *n* has width `99 + n`, so an
+ * assertion reads as the page numbers a user typed.
+ */
+export async function numberedPdf(count: number): Promise<Uint8Array> {
+  return pdfWithPageWidths(Array.from({ length: count }, (_, index) => 100 + index));
+}
+
+/** A valid single-page PDF. */
+export async function onePagePdf(width = 300): Promise<Uint8Array> {
+  return pdfWithPageWidths([width]);
+}
+
+/**
+ * A PDF that declares itself encrypted — FR-117, LEG-04.
+ *
+ * Builds the `/Encrypt` trailer entry directly, because pdf-lib cannot encrypt. `PDFDocument.load` decides a document is encrypted by looking that
+ * entry up, which is the same check it performs on a document protected by a real
+ * implementation, so the tool refuses on the strength of the declaration and never attempts
+ * the cipher.
+ */
+export async function encryptedPdf(): Promise<Uint8Array> {
+  const document = await PDFDocument.create();
+  document.addPage([200, 200]);
+  const encryptionDictionary = document.context.obj({
+    Filter: 'Standard',
+    V: 1,
+    R: 2,
+    P: -1,
+    O: PDFHexString.of('0'.repeat(64)),
+    U: PDFHexString.of('0'.repeat(64)),
+  });
+  document.context.trailerInfo.Encrypt = document.context.register(encryptionDictionary);
+  return document.save();
+}
+
+/** Bytes that are not a PDF at all: no header, nothing to parse. */
+export function notAPdf(): Uint8Array {
+  return new TextEncoder().encode('this file is not a pdf and has no header');
+}
+
+/** No bytes whatsoever, which intake should stop and the tool must survive anyway. */
+export function emptyBytes(): Uint8Array {
+  return new Uint8Array(0);
+}
+
+/**
+ * A PDF header with nothing usable behind it.
+ *
+ * Passes a header check, loads without error, and fails when its page tree is walked. Where
+ * a tool meets it differs — split on `getPageCount`, merge on a page copy — and both
+ * classify it the same way, which is what `DocumentPhase` in `errors.ts` is for.
+ */
+export function headerOnly(): Uint8Array {
+  return new TextEncoder().encode('%PDF-1.7\n');
+}
+
+/**
+ * A valid PDF cut short.
+ *
+ * The common real-world damage: an interrupted download or a copy that stopped. The
+ * cross-reference table still describes objects that are no longer there.
+ */
+export async function truncatedPdf(fraction = 0.6): Promise<Uint8Array> {
+  const complete = await pdfWithPageWidths([200, 300, 400]);
+  return complete.slice(0, Math.floor(complete.length * fraction));
+}
+
+/** Read a result back, as a reader would, to check what it actually contains. */
+export async function pageWidthsOf(bytes: Uint8Array): Promise<number[]> {
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  return document.getPages().map((page) => Math.round(page.getSize().width));
+}

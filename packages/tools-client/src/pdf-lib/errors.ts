@@ -1,9 +1,19 @@
 /**
- * Turning what pdf-lib throws into a kind from the taxonomy — FR-101, UI-10, REL-03.
+ * Turning what pdf-lib throws into a kind from the taxonomy — D-1, UI-10, REL-03.
  *
- * Separate from `merge-pdf.ts` because it holds the most cases and the least merging, and
- * because it is the file worth reading on its own when someone reports a message that was
- * wrong for their file.
+ * One classifier for every tool built on pdf-lib. Merge and split each had a copy, and the
+ * two were identical in every line of code and differed only in their documentation —
+ * which is the duplication that costs correctness rather than typing: a pdf-lib upgrade
+ * that rewords a message has to be fixed twice, and the second copy is the one that gets
+ * missed.
+ *
+ * ## Why it is here and not in packages/core or packages/engines
+ *
+ * It names pdf-lib, so it cannot go in `packages/core`, which is a leaf that imports
+ * nothing. It runs in the browser, so it cannot go behind `packages/engines`, whose
+ * adapters are server-side. A sibling module inside `packages/tools-client` is the only
+ * place left, and an intra-package import is not an internal-package import, so INV-1
+ * holds unchanged.
  *
  * ## Why map at all, rather than letting the bridge do it
  *

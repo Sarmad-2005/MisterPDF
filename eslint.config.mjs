@@ -455,7 +455,20 @@ export default defineConfig(
       'import/no-cycle': ['error', { maxDepth: Infinity, ignoreExternal: true }],
       'import/no-extraneous-dependencies': [
         'error',
-        { devDependencies: ['**/*.test.ts', '**/*.spec.ts', 'scripts/**', '*.config.*'] },
+        {
+          devDependencies: [
+            '**/*.test.ts',
+            '**/*.spec.ts',
+            // Test-only infrastructure: the shared harness and the generated INV-1/INV-6
+            // proof blocks (D-12, D-13). Not `*.test.ts` files themselves, but imported by
+            // nothing else, so the test runner is a devDependency to them too. Keeping them
+            // out of this list would mean declaring vitest as a runtime dependency of a
+            // package that ships to a browser.
+            '**/src/testing/**',
+            'scripts/**',
+            '*.config.*',
+          ],
+        },
       ],
       'import/no-self-import': 'error',
       // `noUselessIndex` is off: `./errors/index.js` is deliberate. Imports carry

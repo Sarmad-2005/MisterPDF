@@ -25,22 +25,27 @@
  * > FR-102, FR-601, DC-06, UI-10, HW-02
  */
 
-import { createError, type ToolError } from '@misterpdf/core';
+import {
+  createError,
+  pageIndicesOf,
+  rangeLabel,
+  rangeWithin,
+  type PageRange,
+  type ToolError,
+} from '@misterpdf/core';
 
 import type { Bookmark } from './bookmarks.js';
 
 /**
- * One range of pages, as the user counts them: from 1, both ends included.
+ * One range of pages, re-exported from `packages/core`.
  *
- * One-based because that is what is printed on the page and what a user types, and
- * converting at the boundary is cheaper than every caller remembering which convention
- * this end speaks. `1-3` is three pages, not two: a range tool whose ranges exclude their
- * last page is a tool people stop trusting on the first use.
+ * The type is the contract between three places — what the island parses into, what the
+ * options carry across the worker boundary, and what the plan validates — so it lives in
+ * the leaf all three can reach (D-11). Re-exported here because it is part of
+ * `SplitPdfOptions`, and a caller assembling those should not have to know which package
+ * each field's type came from.
  */
-export interface PageRange {
-  readonly from: number;
-  readonly to: number;
-}
+export type { PageRange };
 
 /**
  * How the results come back — UI-05.
@@ -90,47 +95,16 @@ export interface SplitPiece {
   readonly label: string;
 }
 
-/** A whole number of at least one. Anything else is a misconfiguration or a typo. */
+/**
+ * A whole number of at least one. Anything else is a misconfiguration or a typo.
+ *
+ * Still local, where the range helpers are not: these three are counts of things that are
+ * not pages — a document cap, a page total, an interval — and `rangeWithin` is about a
+ * range's relationship to a document. Promoting this to `packages/core` would be promoting
+ * `Number.isSafeInteger(n) && n >= 1`, which is not a shared decision, just a shared line.
+ */
 function isCount(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 1;
-}
-
-/**
- * A range that names pages the document has.
- *
- * `to` is checked against the page count, so a range of 1-50 over a 10-page file is
- * refused rather than quietly clamped. Clamping is the tempting behaviour and the wrong
- * one: a user who typed 50 expected fifty pages, and silently handing back ten with no
- * word said is a wrong answer dressed as a right one (UI-10).
- */
-function rangeIsValid(range: PageRange, pageCount: number): boolean {
-  return (
-    isCount(range.from) &&
-    isCount(range.to) &&
-    range.from <= range.to &&
-    range.to <= pageCount
-  );
-}
-
-/** Zero-based indices for a one-based inclusive range. */
-function indicesOf(range: PageRange): readonly number[] {
-  const indices: number[] = [];
-  for (let page = range.from; page <= range.to; page += 1) {
-    indices.push(page - 1);
-  }
-  return indices;
-}
-
-/**
- * How a range reads in a file name: `4` for one page, `4-9` for several.
- *
- * Not localised, and deliberately so. This is part of a suggested file name rather than
- * prose a visitor reads, so it does not belong in the catalogue (UI-11) — and a name that
- * changes with the interface language is a name that sorts differently in a folder
- * depending on which language the user had selected that day.
- */
-function rangeLabel(range: PageRange): string {
-  return range.from === range.to ? String(range.from) : `${range.from}-${range.to}`;
 }
 
 /**
@@ -275,13 +249,13 @@ function piecesFor(
       // request rather than producing most of what was asked for: a user who gets four
       // files out of five ranges has to work out which one is missing.
       for (const range of options.ranges) {
-        if (!rangeIsValid(range, pageCount)) return undefined;
+        if (!rangeWithin(range, pageCount)) return undefined;
       }
       // Order is the order given, and overlaps are allowed. Both are deliberate: the
       // ranges are the user's own arrangement, the same way the order of the input is for
       // merge, and pulling the same appendix into two extracts is a thing people do.
       return options.ranges.map((range) => ({
-        pageIndices: indicesOf(range),
+        pageIndices: pageIndicesOf(range),
         label: rangeLabel(range),
       }));
     }
@@ -294,7 +268,7 @@ function piecesFor(
         // interval larger than the document gives one piece of the whole document — not an
         // error, the same way merging one file is not.
         const end = Math.min(start + options.pagesPerFile - 1, pageCount);
-        pieces.push({ pageIndices: indicesOf({ from: start, to: end }), label: rangeLabel({ from: start, to: end }) });
+        pieces.push({ pageIndices: pageIndicesOf({ from: start, to: end }), label: rangeLabel({ from: start, to: end }) });
       }
       return pieces;
     }
@@ -318,7 +292,7 @@ function piecesFor(
         const range = { from: cut.startPage, to: end };
         const titled = fileLabel(cut.title);
         return {
-          pageIndices: indicesOf(range),
+          pageIndices: pageIndicesOf(range),
           // The title where there is a usable one, the pages where there is not. A chapter
           // called "Appendix B" is what the user is looking for in their downloads folder;
           // `document-3.pdf` makes them open all of them.
