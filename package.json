@@ -11,16 +11,18 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && corepack pnpm --filter @misterpdf/web run astro:check",
-    "lint": "eslint . && node scripts/check-config.mjs",
+    "lint": "eslint . && corepack pnpm run depcruise && node scripts/check-config.mjs",
     "test": "vitest run --passWithNoTests",
     "licence": "node scripts/check-licences.mjs",
     "build": "corepack pnpm -r --if-present run build",
     "dev": "corepack pnpm -r --parallel --if-present run dev",
-    "verify": "corepack pnpm run typecheck && corepack pnpm run lint && corepack pnpm run test && corepack pnpm run licence"
+    "verify": "corepack pnpm run typecheck && corepack pnpm run lint && corepack pnpm run test && corepack pnpm run licence",
+    "depcruise": "depcruise --validate --output-type err packages apps"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
     "@types/node": "^26.6.12",
+    "dependency-cruiser": "^18.9.1",
     "eslint": "9.39.5",
     "eslint-import-resolver-typescript": "^4.4.6",
     "eslint-plugin-import": "^2.32.0",

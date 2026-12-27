@@ -22,50 +22,15 @@ import { config as defineConfig, configs as tsConfigs } from 'typescript-eslint'
 import importPlugin from 'eslint-plugin-import';
 import globals from 'globals';
 
-/** Every workspace location that participates in the boundary rules. */
-const WORKSPACES = [
-  'packages/core',
-  'packages/config',
-  'packages/archive',
-  'packages/engines',
-  'packages/tools-client',
-  'packages/ui',
-  'apps/web',
-  'apps/api',
-];
+// The dependency direction, held in one place so that this file and the dependency-cruiser
+// rules cannot drift apart. `scripts/boundaries.test.ts` asserts that they agree.
+import { ALLOWED, WORKSPACES } from './scripts/boundaries.mjs';
 
 /** Package name for a workspace directory. */
 const packageName = (dir) =>
   dir.startsWith('apps/')
     ? `@misterpdf/${dir.slice('apps/'.length)}`
     : `@misterpdf/${dir.slice('packages/'.length)}`;
-
-/**
- * What each workspace may import from inside this repository. Anything not listed is
- * forbidden. This table is the enforced article; keep the `dependencies` block of each
- * package.json in step with it.
- *
- * INV-1 is the row for packages/tools-client: core only. A tool module takes buffers
- * and options and returns buffers, so it has nothing to say to a UI, app or server
- * package, and the rule below means it cannot acquire the habit.
- */
-const ALLOWED = {
-  'packages/core': [],
-  'packages/config': [],
-  // One ZIP packer for both tiers (D-10). A leaf over core, so that the tool tier and the
-  // interface tier can each reach it without either reaching the other.
-  'packages/archive': ['packages/core'],
-  'packages/engines': ['packages/core'],
-  'packages/tools-client': ['packages/core', 'packages/archive'],
-  'packages/ui': ['packages/core', 'packages/archive'],
-  'apps/web': [
-    'packages/core',
-    'packages/config',
-    'packages/tools-client',
-    'packages/ui',
-  ],
-  'apps/api': ['packages/core', 'packages/config', 'packages/engines'],
-};
 
 /**
  * INV-2: packages/engines is the only place that imports an engine library or shells
@@ -576,8 +541,11 @@ export default defineConfig(
       'scripts/**/*.{js,mjs,cjs,ts,mts,cts}',
       '*.config.{js,mjs,cjs,ts,mts}',
       'eslint.config.mjs',
+      // The dependency-cruiser rules. CommonJS, because that is the format the tool loads
+      // a config in, so `module` is a global here and not a mistake.
+      '.dependency-cruiser.cjs',
     ],
-    languageOptions: { globals: { ...globals.node } },
+    languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
     rules: {
       'no-console': 'off',
       'no-restricted-properties': 'off',

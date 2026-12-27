@@ -26,7 +26,7 @@ build: ## Build every workspace that defines a build script
 test: ## Run the test suites
 	$(PNPM) run test
 
-lint: ## Lint, including the dependency-direction and environment-access boundaries
+lint: ## ESLint, the dependency-cruiser graph rules (INV-1 to INV-3) and the INV-4 config gate
 	$(PNPM) run lint
 
 typecheck: ## Type-check the whole tree under strict mode
