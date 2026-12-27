@@ -21,13 +21,23 @@ import type { AcceptedFile } from './accept.js';
  * The documents come back in the order they were given, which for FR-101 is the order the
  * user arranged — `Promise.all` preserves it, where resolving each into an array as it
  * finished would not.
+ *
+ * `onRead` is called with the running count as each file lands, which is what lets a
+ * ten-file merge show determinate progress through the one part of a run the bridge's
+ * deadlines do not cover (UI-04). It counts *completions* rather than positions, because
+ * the reads finish in whatever order the browser's I/O returns them: a report keyed to the
+ * index would go 1, 4, 2, 5, 3 and a bar driven by it would jump backwards.
  */
 export async function readDocuments(
   accepted: readonly AcceptedFile[],
+  onRead?: (completed: number) => void,
 ): Promise<readonly InputDocument[]> {
+  let completed = 0;
   return Promise.all(
     accepted.map(async (entry): Promise<InputDocument> => {
       const bytes = new Uint8Array(await entry.file.arrayBuffer());
+      completed += 1;
+      onRead?.(completed);
       return { name: entry.name, bytes: asFileContent(bytes), format: entry.format };
     }),
   );

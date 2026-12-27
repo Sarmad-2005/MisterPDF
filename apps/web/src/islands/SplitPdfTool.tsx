@@ -6,53 +6,42 @@
  * notice and the explanation are all in the HTML before any script runs. Hydration adds the
  * behaviour, not the content.
  *
- * ## What this owns, and what it does not
+ * ## What is left here, after the kernel
  *
- * It owns the state machine, the worker and the form. `packages/ui` owns how intake,
- * progress and errors look; `packages/tools-client` owns what splitting is. Neither knows
- * what a bundle is, which is why the worker URL, the deadlines and the output cap are here.
- * They arrive as props rather than being read from `packages/config` directly: this is
- * client code, and a browser bundle has only the `PUBLIC_`-prefixed part of the environment.
- * The route reads the configuration at build time and passes the numbers in.
+ * The worker, the form, and the one decision that happens on the main thread. The run
+ * lifecycle is `useToolRun` in `packages/ui`, the rejection list and the result screen are
+ * shared components, and the page-range parser is in `packages/core` beside the bounds
+ * check that validates what it produced.
  *
- * ## This is largely MergePdfTool, rewritten rather than shared
+ * What stays is what is genuinely split's: a single document rather than an ordered list, a
+ * form whose answers change how many files come out, and `optionsFrom` — the step that
+ * turns three form controls into one options object, or into a refusal, before a worker
+ * exists.
  *
- * The worker factory, the run sequence, the three outcomes, the rejection list and the
- * reason a failure keeps the selection are all merge's, line for line in places. Split is
- * built standalone on purpose, so that the abstraction the two want can be derived from two
- * real islands; `docs/duplication-report.md` is where that lands.
+ * ## Why validation happens here at all
  *
- * What is genuinely different is in the middle: a single document rather than an ordered
- * list, a form whose answers change how many files come out, and a validation step on the
- * main thread before the run starts.
- *
- * ## Why a failure keeps the selection
- *
- * Documents are transferred to the worker, not cloned, because PR-12 allows no main-thread
- * block over 50ms. A transfer detaches the sender's buffers, so the selection holds a file
- * handle rather than contents and reads it at the start of each run. A split that fails on a
- * bad range therefore leaves the file in place: the user corrects the range and presses
- * again, instead of finding the file again.
+ * A mistyped range is not worth a worker and a 166KB engine download. The kinds produced
+ * here are the same kinds the tool produces for the same mistakes, so a range that is
+ * merely out of bounds — which only the worker can know, since only it has the page count —
+ * reads identically to one that was never a range at all (UI-10).
  *
  * ## FR-501
  *
  * pdf-lib is 166KB over the wire and none of it is in this bundle. It is in the worker's,
- * and the worker is constructed when the user presses the action — so the engine downloads
- * on interaction, enforced by where the import lives rather than by a lazy call someone has
- * to remember to keep lazy. Only `import type` reaches `@misterpdf/tools-client` from here,
- * which `verbatimModuleSyntax` erases entirely.
+ * and the worker is constructed when the user presses the action. Only `import type`
+ * reaches `@misterpdf/tools-client` from here, which `verbatimModuleSyntax` erases
+ * entirely.
  */
 
-import { useCallback, useRef, useState } from 'preact/hooks';
+import { useCallback, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import {
   createError,
-  runToolInWorker,
+  parsePageRanges,
   type FormatId,
   type OutputDocument,
   type StringId,
   type ToolError,
-  type ToolProgress,
   type ToolRunDeadlines,
   type WorkerHostPort,
 } from '@misterpdf/core';
@@ -61,16 +50,18 @@ import {
   ErrorNotice,
   FileIntake,
   ProgressReport,
-  readDocuments,
+  RejectionList,
+  ResultDelivery,
+  blobOf,
+  saveBlob,
   useText,
+  useToolRun,
   type AcceptedFile,
   type IntakeLimits,
   type IntakeOutcome,
   type Rejection,
+  type ResultStrings,
 } from '@misterpdf/ui';
-
-import { parsePageRanges } from './split/ranges.js';
-import { SplitResult } from './split/SplitResult.js';
 
 export interface SplitPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -87,9 +78,6 @@ export interface SplitPdfToolProps {
   /** The label on the primary action, keyed per tool (UI-01). */
   readonly actionLabelId: StringId;
 }
-
-/** Where the run has got to. Not a failure state: a failure is an error beside a file. */
-type Phase = 'choosing' | 'running' | 'done';
 
 /** Which of FR-102's three divisions the user has chosen. */
 export type Mode = SplitPdfOptions['mode'];
@@ -118,15 +106,10 @@ function createSplitWorker(): WorkerHostPort {
 /**
  * The options the tool will be given, or the refusal the user should see instead.
  *
- * Validated on the main thread, before a worker is created, because a mistyped range is not
- * worth a worker and a 166KB download. The kinds produced here are the same kinds the tool
- * produces for the same mistakes, so a range that is merely out of bounds — which only the
- * worker can know, since only it has the page count — reads identically to one that was
- * never a range at all (UI-10).
- *
  * Exported for its own tests. The component around it is not tested — this project installs
- * no DOM renderer and merge's island is untested for the same reason — so pulling the one
- * part with a decision in it out into a function is what makes that decision testable at all.
+ * no DOM renderer — so pulling the one part with a decision in it out into a function is
+ * what makes that decision testable at all. The run lifecycle used to be in the same
+ * position and is now in `packages/ui`, where it is tested properly.
  */
 export function optionsFrom(
   mode: Mode,
@@ -160,6 +143,29 @@ export function optionsFrom(
   }
 }
 
+/**
+ * Which summary the result screen shows.
+ *
+ * Three sentences, because three things can have happened and the user asked for one of
+ * them on purpose: one archive, one piece, or several. Telling them which they got is how
+ * they know the delivery option took effect.
+ */
+function resultStringsFor(documents: readonly OutputDocument[]): ResultStrings {
+  const archived = documents.length === 1 && documents[0]?.format === 'zip';
+  const summary: StringId = archived
+    ? 'split.result.summary.archive'
+    : documents.length === 1
+      ? 'split.result.summary.one'
+      : 'split.result.summary.other';
+  return {
+    heading: 'split.result.heading',
+    summary,
+    download: 'split.result.download',
+    downloadAll: 'split.result.download-all',
+    startOver: 'split.result.start-over',
+  };
+}
+
 export function SplitPdfTool({
   acceptedFormats,
   limits,
@@ -174,108 +180,67 @@ export function SplitPdfTool({
   const [rangeText, setRangeText] = useState('');
   const [intervalText, setIntervalText] = useState('1');
   const [delivery, setDelivery] = useState<SplitDelivery>('files');
-  const [phase, setPhase] = useState<Phase>('choosing');
-  const [progress, setProgress] = useState<ToolProgress | undefined>(undefined);
-  const [error, setError] = useState<ToolError | undefined>(undefined);
-  const [cancelled, setCancelled] = useState(false);
-  const [output, setOutput] = useState<readonly OutputDocument[] | undefined>(undefined);
-  const controller = useRef<AbortController | undefined>(undefined);
+  const run = useToolRun<SplitPdfOptions>({
+    tool: 'split-pdf',
+    createWorker: createSplitWorker,
+    deadlines,
+  });
 
-  const running = phase === 'running';
-  const canStart = phase === 'choosing' && selected !== undefined;
+  const canStart = run.phase === 'choosing' && selected !== undefined;
 
-  const onIntake = useCallback((outcome: IntakeOutcome): void => {
-    // One document, so a new file replaces the old one rather than joining it. This is the
-    // registry's `minimumDocuments: 1` as a behaviour: there is no ordering to arrange and
-    // no second file to wait for.
-    const first = outcome.accepted[0];
-    if (first !== undefined) {
-      setSelected(first);
-    }
-    setRejections(outcome.rejected);
-    // A fresh drop clears the last run's outcome: the user has moved on from it.
-    setError(undefined);
-    setCancelled(false);
-  }, []);
+  const onIntake = useCallback(
+    (outcome: IntakeOutcome): void => {
+      // One document, so a new file replaces the old one rather than joining it. This is
+      // the registry's `minimumDocuments: 1` as a behaviour: there is no ordering to
+      // arrange and no second file to wait for.
+      const first = outcome.accepted[0];
+      if (first !== undefined) setSelected(first);
+      setRejections(outcome.rejected);
+      // A fresh drop clears the last run's outcome: the user has moved on from it.
+      run.clearOutcome();
+    },
+    [run],
+  );
 
-  const reset = (): void => {
+  const startOver = (): void => {
     setSelected(undefined);
     setRejections([]);
-    setOutput(undefined);
-    setError(undefined);
-    setCancelled(false);
-    setProgress(undefined);
-    setPhase('choosing');
+    run.reset();
   };
 
   const start = (): void => {
-    if (selected === undefined || phase !== 'choosing') return;
+    if (selected === undefined || run.phase !== 'choosing') return;
 
     const prepared = optionsFrom(mode, rangeText, intervalText, delivery, maxOutputDocuments);
     if ('error' in prepared) {
       // Refused before a worker exists. The file stays, the typed range stays, and the
       // message says what to correct.
-      setError(prepared.error);
+      run.refuse(prepared.error);
       return;
     }
 
-    const abort = new AbortController();
-    controller.current = abort;
-    setPhase('running');
-    setError(undefined);
-    setCancelled(false);
     setRejections([]);
-    // Reading the file is the first thing a run does and the only part the bridge's
-    // deadlines do not cover, so it is reported rather than left as a blank pause.
-    setProgress({ determinacy: 'indeterminate', stage: 'load' });
-
-    void (async (): Promise<void> => {
-      const documents = await readDocuments([selected]);
-
-      if (abort.signal.aborted) {
-        setPhase('choosing');
-        setProgress(undefined);
-        setCancelled(true);
-        return;
-      }
-
-      const outcome = await runToolInWorker(createSplitWorker, {
-        input: { documents },
-        options: prepared.options,
-        deadlines,
-        onProgress: setProgress,
-        signal: abort.signal,
-      });
-
-      controller.current = undefined;
-      setProgress(undefined);
-
-      switch (outcome.status) {
-        case 'completed':
-          setOutput(outcome.output.documents);
-          setPhase('done');
-          return;
-        case 'aborted':
-          // Not a failure, so it does not get an error. The file is untouched.
-          setCancelled(true);
-          setPhase('choosing');
-          return;
-        case 'failed':
-          // The file survives, because the selection holds a handle rather than contents.
-          // The user corrects the range, or chooses another mode, and presses again.
-          setError(outcome.error);
-          setPhase('choosing');
-          return;
-      }
-    })();
+    run.start([selected], prepared.options);
   };
 
-  const cancel = (): void => {
-    controller.current?.abort();
-  };
-
-  if (phase === 'done' && output !== undefined) {
-    return <SplitResult documents={output} onStartOver={reset} />;
+  if (run.phase === 'done' && run.output !== undefined) {
+    return (
+      <ResultDelivery
+        documents={run.output}
+        strings={resultStringsFor(run.output)}
+        summaryParams={{ count: run.output.length }}
+        onStartOver={startOver}
+        // A loop over the per-document download rather than a second packaging step: the
+        // pieces are already what the user asked for, and packing them now would undo the
+        // delivery choice they made. A browser may prompt once per file, which is why the
+        // archive option exists.
+        onDownloadAll={(documents) => {
+          for (const document of documents) {
+            saveBlob(blobOf(document), document.suggestedName);
+          }
+        }}
+      />
+    );
   }
 
   return (
@@ -285,28 +250,10 @@ export function SplitPdfTool({
         limits={limits}
         selectedBytes={0}
         onIntake={onIntake}
-        disabled={running}
+        disabled={run.running}
       />
 
-      {rejections.length > 0 ? (
-        <section class="mp-rejections">
-          <h2 class="mp-rejections__heading">{t('rejection.heading')}</h2>
-          {rejections.map((rejection) => (
-            <ErrorNotice
-              key={`${rejection.name}:${rejection.error.kind}`}
-              error={rejection.error}
-              subject={rejection.name}
-            />
-          ))}
-          <button
-            type="button"
-            class="mp-button mp-button--quiet"
-            onClick={() => setRejections([])}
-          >
-            {t('rejection.dismiss')}
-          </button>
-        </section>
-      ) : null}
+      <RejectionList rejections={rejections} onDismiss={() => setRejections([])} />
 
       {selected === undefined ? null : (
         <section class="mp-chosen">
@@ -315,7 +262,7 @@ export function SplitPdfTool({
         </section>
       )}
 
-      <fieldset class="mp-modes" disabled={running}>
+      <fieldset class="mp-modes" disabled={run.running}>
         <legend class="mp-modes__legend">{t('split.mode.heading')}</legend>
         {MODES.map((candidate) => (
           <label class="mp-modes__option" key={candidate}>
@@ -328,7 +275,7 @@ export function SplitPdfTool({
                 setMode(candidate);
                 // The last refusal was about the previous mode's input, so it no longer
                 // describes anything the user can see.
-                setError(undefined);
+                run.clearOutcome();
               }}
             />
             <span class="mp-modes__label">{t(`split.mode.${candidate}` as StringId)}</span>
@@ -348,7 +295,7 @@ export function SplitPdfTool({
             type="text"
             inputMode="numeric"
             value={rangeText}
-            disabled={running}
+            disabled={run.running}
             onInput={(event) => setRangeText(event.currentTarget.value)}
           />
           <span class="mp-field__hint">{t('split.ranges.example')}</span>
@@ -367,13 +314,13 @@ export function SplitPdfTool({
             min={1}
             step={1}
             value={intervalText}
-            disabled={running}
+            disabled={run.running}
             onInput={(event) => setIntervalText(event.currentTarget.value)}
           />
         </p>
       ) : null}
 
-      <fieldset class="mp-delivery" disabled={running}>
+      <fieldset class="mp-delivery" disabled={run.running}>
         <legend class="mp-delivery__legend">{t('split.delivery.heading')}</legend>
         {(['files', 'archive'] as const).map((candidate) => (
           <label class="mp-delivery__option" key={candidate}>
@@ -389,11 +336,11 @@ export function SplitPdfTool({
         ))}
       </fieldset>
 
-      {error === undefined ? null : <ErrorNotice error={error} />}
-      {cancelled ? <p class="mp-cancelled">{t('progress.cancelled')}</p> : null}
+      {run.error === undefined ? null : <ErrorNotice error={run.error} />}
+      {run.cancelled ? <p class="mp-cancelled">{t('progress.cancelled')}</p> : null}
 
-      {running && progress !== undefined ? (
-        <ProgressReport progress={progress} onCancel={cancel} />
+      {run.running && run.progress !== undefined ? (
+        <ProgressReport progress={run.progress} onCancel={run.cancel} />
       ) : (
         <button
           type="button"

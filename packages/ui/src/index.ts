@@ -1,9 +1,12 @@
 /**
- * Shared interface components — intake, progress, result delivery, error presentation.
+ * The interface half of the kernel — intake, the run lifecycle, progress, result delivery,
+ * error presentation (MNT-01).
  *
- * Presentational only. What a tool run *is* — the worker, its URL, the deadlines it waits
- * on — belongs to `apps/web`, which is the only package that knows what a bundle is. These
- * take props and render; they start nothing.
+ * What a tool run *is* on the main thread — reading the files, re-checking the abort,
+ * driving the bridge, resolving to one of three outcomes and reporting the run — is here,
+ * in `run/`. What a `Worker` is stays in `apps/web`, which is the only package that knows
+ * what a bundle is: `useToolRun` takes a factory, exactly as `runToolInWorker` does, and
+ * names no DOM worker type.
  */
 
 export { CatalogueContext, useText, type TextRenderer } from './catalogue.js';
@@ -29,9 +32,13 @@ export {
 export { SelectionList, type SelectedFile, type SelectionListProps } from './selection/SelectionList.js';
 export { moveItem, removeItem } from './selection/reorder.js';
 
+export { runTool, type ToolRunRequest } from './run/run.js';
+export { useToolRun, type ToolRun, type ToolRunPhase, type UseToolRunOptions } from './run/useToolRun.js';
+
 export { ProgressReport, type ProgressReportProps } from './progress/ProgressReport.js';
 
-export { ResultDelivery, type ResultDeliveryProps } from './result/ResultDelivery.js';
+export { ResultDelivery, type ResultDeliveryProps, type ResultStrings } from './result/ResultDelivery.js';
 export { blobOf, saveBlob, zipOf } from './result/deliver.js';
 
 export { ErrorNotice, type ErrorNoticeProps } from './error/ErrorNotice.js';
+export { RejectionList, type RejectionListProps } from './rejection/RejectionList.js';
