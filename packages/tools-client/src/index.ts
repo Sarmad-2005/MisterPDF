@@ -7,3 +7,6 @@
  */
 
 export { mergePdf } from './merge-pdf/merge-pdf.js';
+
+export { splitPdf } from './split-pdf/split-pdf.js';
+export type { PageRange, SplitDelivery, SplitPdfOptions } from './split-pdf/options.js';

@@ -78,12 +78,30 @@ export interface IntakeLimitConfig {
   readonly maxTotalBytes: number;
 }
 
+/**
+ * Limits on what a client tool may produce, as opposed to what it may be given.
+ *
+ * Intake bounds the input; nothing bounded the output until a tool had one worth
+ * bounding. Split PDF does: an interval of 1 over a 4,000-page document asks for 4,000
+ * documents, every one of which has to be built and held before any can be saved, and the
+ * device the performance budgets are measured on does not survive it (HW-02, REL-03).
+ *
+ * Refusing at the point the options are validated is what turns that into a message
+ * stating the limit rather than a tab the browser kills, which is the same argument
+ * `maxFileBytes` makes about intake.
+ */
+export interface OutputLimitConfig {
+  /** The most documents one client-side run may produce. */
+  readonly maxDocuments: number;
+}
+
 /** Configuration the browser tier obeys. */
 export interface WebConfig {
   /** Origin used to build canonical URLs and structured data (FR-503). */
   readonly publicOrigin: string;
   readonly deadlines: ToolRunDeadlineConfig;
   readonly intake: IntakeLimitConfig;
+  readonly output: OutputLimitConfig;
 }
 
 export interface Config {
@@ -103,6 +121,9 @@ const BOUNDS = {
   abortGraceMs: { min: 250, max: 30_000 },
   fileMb: { min: 1, max: 500 },
   totalMb: { min: 1, max: 1_000 },
+  // One output is a tool that cannot split; the ceiling is where a mid-range phone stops
+  // being able to hold the set at all, not a round number.
+  maxDocuments: { min: 1, max: 5_000 },
 } as const;
 
 function readWebConfig(): WebConfig {
@@ -125,6 +146,9 @@ function readWebConfig(): WebConfig {
     intake: Object.freeze({
       maxFileBytes: maxFileMb * BYTES_PER_MB,
       maxTotalBytes: maxTotalMb * BYTES_PER_MB,
+    }),
+    output: Object.freeze({
+      maxDocuments: requiredPositiveInteger('WEB_CLIENT_MAX_OUTPUT_DOCUMENTS', BOUNDS.maxDocuments),
     }),
   });
 }

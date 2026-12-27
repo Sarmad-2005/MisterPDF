@@ -405,6 +405,101 @@ body {
   color: var(--mp-ink-soft);
 }
 
+/* --- Split PDF: the chosen file, the modes and their inputs (FR-102, UI-06) --------- */
+
+/*
+ * Split's form is the first interface in the product with a choice in it, and the 360px
+ * floor is what shapes it: the mode options stack, each hint sits under its own label rather
+ * than beside it, and the inputs are full width. A radio group laid out in a row is the
+ * thing that looks fine on the machine it was written on and wraps into nonsense on a phone.
+ */
+
+.mp-chosen {
+  margin-top: 1.5rem;
+}
+
+.mp-chosen__heading {
+  font-size: 1.125rem;
+  margin: 0 0 0.25rem;
+}
+
+.mp-chosen__name {
+  margin: 0;
+  font-weight: 600;
+  /* A long file name must wrap rather than widen the page past the viewport. */
+  overflow-wrap: anywhere;
+}
+
+.mp-modes,
+.mp-delivery {
+  margin: 1.5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.mp-modes__legend,
+.mp-delivery__legend {
+  padding: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.mp-modes__option,
+.mp-delivery__option {
+  /* A grid rather than a flex row: the control keeps its own column and the hint sits under
+     the label instead of beside it, which is what makes this legible at 360px. */
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 0.5rem;
+  align-items: baseline;
+  margin-top: 0.75rem;
+  cursor: pointer;
+}
+
+.mp-modes__label,
+.mp-delivery__label {
+  font-weight: 600;
+}
+
+.mp-modes__hint {
+  grid-column: 2;
+  color: var(--mp-ink-soft);
+  font-size: 0.9375rem;
+}
+
+.mp-field {
+  display: grid;
+  gap: 0.25rem;
+  margin: 1rem 0 0;
+}
+
+.mp-field__label {
+  font-weight: 600;
+}
+
+.mp-field__input {
+  /* 16px, deliberately: iOS Safari zooms the page when a focused input is any smaller, and
+     a layout that jumps on focus is a layout that feels broken. */
+  font-size: 1rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--mp-line);
+  border-radius: var(--mp-radius);
+  background: var(--mp-paper);
+  color: var(--mp-ink);
+  /* Without this an input in a grid can push its column past the viewport. */
+  min-width: 0;
+}
+
+.mp-field__input:focus-visible {
+  outline: 2px solid var(--mp-accent);
+  outline-offset: 1px;
+}
+
+.mp-field__hint {
+  color: var(--mp-ink-soft);
+  font-size: 0.9375rem;
+}
+
 @media (min-width: 40rem) {
   .mp-page {
     padding: 2.5rem 1.5rem 5rem;

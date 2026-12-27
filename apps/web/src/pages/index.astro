@@ -22,9 +22,12 @@ const tools = TOOL_REGISTRY.map((tool) => ({
   summary: renderString(en, `tool.${tool.id}.summary` as StringId),
 }));
 
-// The front page has no catalogue entries of its own: there is one tool, and inventing a
-// marketing voice for a page nobody has asked for is how a route acquires words that are
-// never translated. It borrows the tool's own.
+// The front page has no catalogue entries of its own, and now that there are two tools that
+// is visibly a stopgap rather than a saving: it borrows the first registry entry's heading
+// and metadata, which means Merge PDF's words stand in for the site's. Inventing a marketing
+// voice for a page nobody has asked for is still how a route acquires words that are never
+// translated (UI-11), so the stopgap stays until the front page is a thing somebody has
+// decided about. It is recorded in `docs/duplication-report.md` with the others.
 const first = tools[0];
 ---
 

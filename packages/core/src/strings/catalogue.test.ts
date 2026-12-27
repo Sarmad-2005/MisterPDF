@@ -54,7 +54,8 @@ describe('the English catalogue', () => {
   it('uses only placeholders a component supplies', () => {
     const known = new Set(COMPONENT_PARAMS);
     for (const [id, text] of entries) {
-      if (!id.startsWith('tool.') && !id.startsWith('selection.') && !id.startsWith('progress.') && !id.startsWith('result.')) continue;
+      const componentPrefixes = ['tool.', 'selection.', 'progress.', 'result.', 'split.'];
+      if (!componentPrefixes.some((prefix) => id.startsWith(prefix))) continue;
       for (const match of text.matchAll(/\{(\w+)\}/g)) {
         expect(known, `${id} uses {${match[1]}}`).toContain(match[1]);
       }

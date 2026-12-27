@@ -24,12 +24,12 @@
 /**
  * Every tool, in the order the product presents them.
  *
- * One entry. The other forty are specified and not yet built, and listing an id before
- * the tool behind it exists would make this file assert something false — INV-5 says the
- * registry is the single source of truth for which tools exist, not for which tools are
- * planned. `docs/SRS.md` is the register of the plan.
+ * Two entries. The other thirty-nine are specified and not yet built, and listing an id
+ * before the tool behind it exists would make this file assert something false — INV-5
+ * says the registry is the single source of truth for which tools exist, not for which
+ * tools are planned. `docs/SRS.md` is the register of the plan.
  */
-export const TOOL_IDS = ['merge-pdf'] as const;
+export const TOOL_IDS = ['merge-pdf', 'split-pdf'] as const;
 
 /** A tool the product ships. */
 export type RegisteredToolId = (typeof TOOL_IDS)[number];

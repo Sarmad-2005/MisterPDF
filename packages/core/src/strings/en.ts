@@ -227,4 +227,85 @@ export const en: StringCatalogue = Object.freeze({
   'tool.merge-pdf.faq.3.question': 'Can I merge a password-protected PDF?',
   'tool.merge-pdf.faq.3.answer':
     'Not as it is. A protected PDF has to be unlocked with its password before its pages can be copied, and we have no way to recover or get around a password. Open the file in a PDF reader, enter the password, save an unprotected copy, and merge that instead.',
+
+  // --- Split PDF, the interface (FR-102) ------------------------------------------------
+  //
+  // Split's own vocabulary. See `SplitUiStringId` for why these are not additions to the
+  // shared `selection.*` and `result.*` groups: those hold merge's words, written when
+  // there was one tool, and split's sentences are the opposite ones.
+
+  'split.file.heading': 'File to split',
+
+  'split.mode.heading': 'How to divide it',
+  'split.mode.ranges': 'By page range',
+  'split.mode.ranges.hint':
+    'Give the ranges you want, and you get one PDF for each. Pages you leave out are not included anywhere.',
+  'split.mode.interval': 'Every few pages',
+  'split.mode.interval.hint':
+    'Cut the document into equal pieces. The last piece holds whatever is left over.',
+  'split.mode.bookmarks': 'At bookmarks',
+  'split.mode.bookmarks.hint':
+    'Cut wherever a top-level bookmark starts, so each chapter becomes its own PDF. Only works on a document that has bookmarks.',
+
+  'split.ranges.label': 'Page ranges',
+  // The example is the whole of the instruction: a format described in words is a format
+  // people get wrong, and one shown is one they copy.
+  'split.ranges.example': 'For example: 1-3, 7, 10-12',
+  'split.interval.label': 'Pages per file',
+
+  'split.delivery.heading': 'How to get the files',
+  'split.delivery.files': 'As separate PDFs',
+  'split.delivery.archive': 'As one ZIP file',
+
+  'split.result.heading': 'Your files are ready',
+  'split.result.summary.one': 'Split into {count} file.',
+  'split.result.summary.other': 'Split into {count} files.',
+  'split.result.summary.archive': 'Packed {count} files into one ZIP.',
+  'split.result.download': 'Download',
+  'split.result.download-all': 'Download all',
+  'split.result.start-over': 'Split another file',
+
+  // --- Split PDF, the route (FR-102) ----------------------------------------------------
+  //
+  // The same twenty-one keys merge has, because `ToolContentStringId` derives them from
+  // the registry: adding `split-pdf` to `TOOL_IDS` stopped this file compiling until the
+  // words existed, which is the pressure FR-502 needs. The copy answers what somebody who
+  // searched for "split pdf" came to ask, which is not the same set of questions merge's
+  // visitor asks — splitting raises "which pages go where" and merge does not.
+
+  'tool.split-pdf.title': 'Split PDF — separate pages in your browser | MisterPDF',
+  'tool.split-pdf.meta-description':
+    'Split a PDF into separate files by page range, every few pages, or at its bookmarks. Your file never leaves your device. Free, no sign-up.',
+
+  'tool.split-pdf.heading': 'Split PDF',
+  'tool.split-pdf.summary':
+    'Divide one PDF into several. Choose the page ranges you want, cut every few pages, or split at the bookmarks. Your file stays on your device.',
+  'tool.split-pdf.action': 'Split PDF',
+
+  'tool.split-pdf.steps.heading': 'How to split a PDF file',
+  'tool.split-pdf.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.split-pdf.steps.2':
+    'Choose how to divide it: by the page ranges you type, every few pages, or at each bookmark.',
+  'tool.split-pdf.steps.3':
+    'Press split, then download the files one at a time or all together as a ZIP.',
+
+  'tool.split-pdf.about.heading': 'About splitting PDFs',
+  'tool.split-pdf.about.body':
+    'Splitting copies pages out of your document into new ones. The pages themselves are not changed: text stays selectable and searchable, images keep the resolution they had, and nothing is re-encoded. Page ranges are counted the way the pages are numbered on screen, starting at one, and both ends are included, so 1-3 gives you a file of three pages. Ranges may be given in any order and the files come back in the order you listed them. Splitting every few pages divides the document into equal pieces, with the last piece holding whatever is left over. Splitting at bookmarks cuts wherever a top-level bookmark begins, which turns a document with chapters into one file per chapter.',
+
+  'tool.split-pdf.privacy.heading': 'Your file never leaves your device',
+  'tool.split-pdf.privacy.body':
+    'Splitting runs inside your browser and uses your own device to do the work. Nothing is uploaded, nothing is stored, and nothing is sent to us, so there is no copy of your document anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and split anyway. It still works.',
+
+  'tool.split-pdf.faq.heading': 'Questions',
+  'tool.split-pdf.faq.1.question': 'Can I pick which pages end up in which file?',
+  'tool.split-pdf.faq.1.answer':
+    'Yes. Type the ranges you want, separated by commas, and you get one PDF for each range. Pages you leave out are not put anywhere, so you can use this to pull two chapters out of a long report and ignore the rest. A single page is a range of one, written as a bare number.',
+  'tool.split-pdf.faq.2.question': 'What if my PDF has no bookmarks?',
+  'tool.split-pdf.faq.2.answer':
+    'Then splitting at bookmarks has nothing to cut at, and we say so rather than guessing. Many documents have none: bookmarks are added by whoever made the file, and a scan or an export often has none at all. Use page ranges or split every few pages instead.',
+  'tool.split-pdf.faq.3.question': 'How large a PDF can I split?',
+  'tool.split-pdf.faq.3.answer':
+    'Up to {limit}, which is the point at which a phone starts to run out of memory part-way through. Splitting into very many small files is harder on a device than splitting into a few large ones, because every file has to be built before any of them can be saved.',
 });

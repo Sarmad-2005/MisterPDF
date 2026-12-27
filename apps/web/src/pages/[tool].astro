@@ -27,6 +27,32 @@
  *
  * The engine is not in that bundle. pdf-lib is in the worker's chunk, fetched when the
  * worker is constructed on the user's first press, which is FR-501.
+ *
+ * ## The one thing a new tool does touch, and why
+ *
+ * The two branches below. INV-5 says adding a tool touches no routing code, and everything
+ * else on this page holds to that: the path, the title, the meta description, the canonical
+ * URL, the structured data, the steps, the privacy statement and the questions are all
+ * derived from the registry entry and the catalogue, so a third tool adds a registry entry
+ * and twenty-one catalogue keys and changes nothing here. What is *not* derived is which
+ * component to mount and what to hand it.
+ *
+ * Two reasons, and they are different problems.
+ *
+ *   - A registry entry cannot name a component. `packages/core` is a leaf that imports no
+ *     other internal package, and a Preact island lives in `apps/web`, which is the only
+ *     package that knows what a bundle is. Something in `apps/web` has to hold the mapping.
+ *   - The props are not the same. Merge needs `minimumDocuments`, because its interface has
+ *     to tell someone to add a second file. Split needs `maxOutputDocuments`, because its
+ *     options decide how many files come out and the device has a limit on that (HW-02,
+ *     INV-4). Neither tool wants the other's prop, and a common shape would be the union of
+ *     every tool's needs — which stops being a shape at about the fifth one.
+ *
+ * So this is written as the branch it actually is rather than as a lookup table dressed over
+ * one. It is the clearest thing building a second tool exposed about INV-5's boundary, and
+ * `docs/duplication-report.md` records it with the shape it should take: an island registry
+ * in `apps/web` keyed by `RegisteredToolId`, each entry owning how its own props are built
+ * from configuration, with a test that every client-tier entry has one.
  */
 import { config } from '@misterpdf/config';
 import {
@@ -40,6 +66,7 @@ import {
 
 import Base from '../layouts/Base.astro';
 import { MergePdfTool } from '../islands/MergePdfTool';
+import { SplitPdfTool } from '../islands/SplitPdfTool';
 import '../styles/site.css';
 
 export function getStaticPaths() {
@@ -114,14 +141,27 @@ const structuredData = [
       <p class="mp-page__summary">{t('summary')}</p>
     </header>
 
+    {/* See the note above: the mapping and the props are what a new tool touches here. */}
     {
-      tool.tier === 'client' ? (
+      tool.tier === 'client' && tool.id === 'merge-pdf' ? (
         <MergePdfTool
           client:load
           acceptedFormats={tool.acceptedFormats}
           minimumDocuments={tool.minimumDocuments}
           limits={config.web.intake}
           deadlines={config.web.deadlines}
+          actionLabelId={`tool.${tool.id}.action` as StringId}
+        />
+      ) : null
+    }
+    {
+      tool.tier === 'client' && tool.id === 'split-pdf' ? (
+        <SplitPdfTool
+          client:load
+          acceptedFormats={tool.acceptedFormats}
+          limits={config.web.intake}
+          deadlines={config.web.deadlines}
+          maxOutputDocuments={config.web.output.maxDocuments}
           actionLabelId={`tool.${tool.id}.action` as StringId}
         />
       ) : null

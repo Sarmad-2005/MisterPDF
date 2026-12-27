@@ -156,27 +156,58 @@ describe('no prose outside the catalogue', () => {
  *
  * The engine must load on interaction rather than on page load. The arrangement that makes
  * that true is that pdf-lib is reachable only from the worker entry point, so it lands in the
- * worker's chunk and is fetched when the worker is constructed. An import of
- * `@misterpdf/tools-client` from the island would put 166KB of engine into the page's own
+ * worker's chunk and is fetched when the worker is constructed. A *value* import of
+ * `@misterpdf/tools-client` from an island would put 166KB of engine into the page's own
  * bundle and the requirement would fail silently — the page would still work.
+ *
+ * Checked per island, from a list the registry drives, so that a third tool whose island
+ * imports the engine fails here rather than shipping. Split's island does name
+ * `@misterpdf/tools-client`, for its options type only: `verbatimModuleSyntax` erases an
+ * `import type` entirely, so it reaches no bundle. That distinction is the one thing this
+ * block has to be careful about, and it is asserted rather than assumed.
  */
 describe('FR-501: the engine loads on interaction', () => {
-  const island = readFileSync(join(webRoot, 'islands/MergePdfTool.tsx'), 'utf8');
-  const worker = readFileSync(join(webRoot, 'workers/merge-pdf.worker.ts'), 'utf8');
+  const CLIENT_TOOLS = [
+    { id: 'merge-pdf', island: 'islands/MergePdfTool.tsx', worker: 'workers/merge-pdf.worker.ts' },
+    { id: 'split-pdf', island: 'islands/SplitPdfTool.tsx', worker: 'workers/split-pdf.worker.ts' },
+  ] as const;
 
-  it('keeps the engine out of the page bundle', () => {
-    expect(island).not.toContain("from '@misterpdf/tools-client'");
-    expect(island).not.toContain("from 'pdf-lib'");
+  it('covers every client-tier tool the registry lists', () => {
+    // The list above is hand-written, which is exactly the thing INV-5 is suspicious of. It
+    // cannot be derived — a registry entry may not name a component, see `[tool].astro` —
+    // so what is enforced instead is that it is complete.
+    const clientIds = TOOL_REGISTRY.filter((tool) => tool.tier === 'client').map((tool) => tool.id);
+    expect([...CLIENT_TOOLS].map((entry) => entry.id).sort()).toEqual([...clientIds].sort());
   });
 
-  it('reaches the engine only through the worker entry point', () => {
-    expect(worker).toContain("from '@misterpdf/tools-client'");
-    expect(worker).toContain('serveToolModule');
+  it.each(CLIENT_TOOLS)('$id keeps the engine out of the page bundle', ({ island }) => {
+    const source = readFileSync(join(webRoot, island), 'utf8');
+    expect(source).not.toContain("from 'pdf-lib'");
+    // A value import of the tools package. `import type` is permitted and erased; anything
+    // else pulls the engine into the page's own chunk.
+    for (const match of source.matchAll(/^import\s+(type\s+)?.*from '@misterpdf\/tools-client'/gm)) {
+      expect(match[1], `${island} imports values from tools-client`).toBeDefined();
+    }
   });
 
-  it('constructs the worker from a module URL, so the bundler emits its own chunk', () => {
-    expect(island).toContain('new Worker(new URL(');
-    expect(island).toContain("type: 'module'");
+  it.each(CLIENT_TOOLS)('$id reaches the engine only through its worker entry point', ({ worker }) => {
+    const source = readFileSync(join(webRoot, worker), 'utf8');
+    expect(source).toContain("from '@misterpdf/tools-client'");
+    expect(source).toContain('serveToolModule');
+  });
+
+  it.each(CLIENT_TOOLS)('$id constructs its worker from a module URL', ({ island }) => {
+    // What makes the bundler emit the worker as its own chunk.
+    const source = readFileSync(join(webRoot, island), 'utf8');
+    expect(source).toContain('new Worker(new URL(');
+    expect(source).toContain("type: 'module'");
+  });
+
+  it.each(CLIENT_TOOLS)('$id mounts a worker that serves the tool it names', ({ id, island, worker }) => {
+    // An island pointing at the wrong worker would compile, build and silently run the other
+    // tool. Two tools is where that becomes possible for the first time.
+    expect(readFileSync(join(webRoot, island), 'utf8')).toContain(`../workers/${id}.worker.ts`);
+    expect(readFileSync(join(webRoot, worker), 'utf8')).toContain('self as unknown as WorkerSelfPort');
   });
 
   /**
@@ -187,8 +218,8 @@ describe('FR-501: the engine loads on interaction', () => {
    * then fail at runtime on a visitor's phone. The route reads the configuration at build
    * time and passes the numbers in as props.
    */
-  it('does not read configuration from client code', () => {
-    expect(island).not.toContain("from '@misterpdf/config'");
+  it.each(CLIENT_TOOLS)('$id does not read configuration from client code', ({ island }) => {
+    expect(readFileSync(join(webRoot, island), 'utf8')).not.toContain("from '@misterpdf/config'");
   });
 });
 

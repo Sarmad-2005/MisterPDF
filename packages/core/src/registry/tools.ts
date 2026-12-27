@@ -68,9 +68,9 @@ export interface ToolRegistryEntry {
 /**
  * Every tool route.
  *
- * One entry, because one tool is built. The specification lists forty-one and `docs/SRS.md`
- * is the register of the plan; this is the register of what exists. An id here with no
- * route behind it fails the mismatch test, which is the point of having one.
+ * Two entries, because two tools are built. The specification lists forty-one and
+ * `docs/SRS.md` is the register of the plan; this is the register of what exists. An id
+ * here with no route behind it fails the mismatch test, which is the point of having one.
  */
 export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
   Object.freeze({
@@ -79,6 +79,19 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     tier: 'client',
     acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
     minimumDocuments: 2,
+  }),
+  // FR-102. `minimumDocuments: 1` is the whole of what this entry says differently from
+  // the one above, and it is doing real work: the affordance that tells a merge user to
+  // add a second file must not appear here, where one document is the operation. The
+  // output count is not expressible in this shape at all — split produces as many
+  // documents as the options ask for — which is the registry describing intake rather
+  // than describing a tool.
+  Object.freeze({
+    id: 'split-pdf',
+    path: '/split-pdf',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
   }),
 ]);
 

@@ -49,7 +49,9 @@ describe('the tool registry', () => {
 
   it('finds a registered tool and refuses an unregistered one', () => {
     expect(findTool('merge-pdf')?.path).toBe('/merge-pdf');
-    expect(findTool('split-pdf')).toBeUndefined();
+    expect(findTool('split-pdf')?.path).toBe('/split-pdf');
+    // A tool the specification lists and the registry does not: FR-103, not yet built.
+    expect(findTool('remove-pages')).toBeUndefined();
     expect(findTool('')).toBeUndefined();
   });
 });

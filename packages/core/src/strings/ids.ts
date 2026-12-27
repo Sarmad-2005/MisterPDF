@@ -170,13 +170,62 @@ export type UiStringId =
   | 'result.download-all'
   | 'result.start-over';
 
+/**
+ * Split PDF's own interface vocabulary — FR-102, UI-11.
+ *
+ * A second group rather than additions to `UiStringId`, and the reason is that the shared
+ * group turned out not to be shared. `selection.heading` is "Files to merge" and
+ * `result.summary` is "Merged {count} files into one document" — both written when there
+ * was one tool, both merge's words sitting in the group whose comment says the words do
+ * not change with the operation. They do. Split takes one file and produces many, which is
+ * the opposite sentence in both places.
+ *
+ * Widening the merge keys to cover both would reword merge's interface, and this change is
+ * not allowed to touch merge. So split states its own, the duplication is visible rather
+ * than hidden behind a key that means two things, and the duplication report says what the
+ * shape should be: either per-tool keys derived from `RegisteredToolId`, as
+ * `ToolContentStringId` already does, or genuinely neutral shared text. Not a third copy
+ * of a word.
+ */
+export type SplitUiStringId =
+  // The chosen document. One file, so no ordering and no drag: the merge vocabulary of
+  // positions and moves has nothing to say here, and there is no count to render — the page
+  // count is only known inside the worker, after the document is parsed.
+  | 'split.file.heading'
+  // How to divide it — the three modes FR-102 names.
+  | 'split.mode.heading'
+  | 'split.mode.ranges'
+  | 'split.mode.ranges.hint'
+  | 'split.mode.interval'
+  | 'split.mode.interval.hint'
+  | 'split.mode.bookmarks'
+  | 'split.mode.bookmarks.hint'
+  // The inputs each mode needs. A range list is typed, an interval is a number, and
+  // bookmarks need nothing.
+  | 'split.ranges.label'
+  | 'split.ranges.example'
+  | 'split.interval.label'
+  // How the results come back (UI-05): separate downloads, or one archive.
+  | 'split.delivery.heading'
+  | 'split.delivery.files'
+  | 'split.delivery.archive'
+  // Results. Counted, because the count is the thing a split user checks.
+  | 'split.result.heading'
+  | 'split.result.summary.one'
+  | 'split.result.summary.other'
+  | 'split.result.summary.archive'
+  | 'split.result.download'
+  | 'split.result.download-all'
+  | 'split.result.start-over';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
   | UnitStringId
   | ListStringId
   | ToolContentStringId
-  | UiStringId;
+  | UiStringId
+  | SplitUiStringId;
 
 /**
  * A complete set of strings for one language.
