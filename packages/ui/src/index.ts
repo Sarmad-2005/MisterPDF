@@ -72,6 +72,11 @@ export {
 } from './overlay/OverlayPositioner.js';
 export { previewBoxOf, type OverlayExtent, type PreviewBox, type PreviewPage } from './overlay/preview.js';
 
+// The signature pad (FR-118): a canvas that hands back a PNG of what was drawn, cropped to its
+// ink. Shared because nothing in it names the operation; the arithmetic is `signature/pad.ts`,
+// tested, and the component is markup and four handlers.
+export { SignaturePad, type SignaturePadProps } from './signature/SignaturePad.js';
+
 export { runTool, type ToolRunRequest } from './run/run.js';
 export { useToolRun, type ToolRun, type ToolRunPhase, type UseToolRunOptions } from './run/useToolRun.js';
 

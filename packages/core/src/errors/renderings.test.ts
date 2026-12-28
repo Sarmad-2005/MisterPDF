@@ -158,7 +158,7 @@ describe('the user-facing message (UI-10)', () => {
     const messages = featured.map((error) => renderUserMessage(error, en));
     for (const message of messages) {
       // The contradiction the variant exists to avoid: "can't work with PDF files … PDF".
-      expect(message).not.toContain("can't work with");
+      expect(message).not.toContain('PDF files');
       expect(message).not.toContain('Upload one of these instead');
       expect(message).toContain('Choose a different document.');
     }

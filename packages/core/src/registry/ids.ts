@@ -61,6 +61,7 @@ export const TOOL_IDS = [
   'flatten-pdf',
   'edit-metadata',
   'fill-pdf-form',
+  'sign-pdf',
 ] as const;
 
 /** A tool the product ships. */

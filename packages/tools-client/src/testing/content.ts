@@ -79,6 +79,29 @@ export async function allTextOf(bytes: Uint8Array): Promise<string[]> {
 }
 
 /**
+ * Each page's content streams, decoded and joined, in page order — FR-118.
+ *
+ * For an assertion about *where* something was drawn rather than what it said: an image has no
+ * text to find, and the evidence that a signature sits inside a signature box is the matrix the
+ * page sets before it draws the image.
+ */
+export async function pageOperatorsOf(bytes: Uint8Array): Promise<string[]> {
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
+  return document.getPages().map((page) => {
+    const contents = page.node.Contents();
+    if (contents === undefined) return '';
+    const streams =
+      contents instanceof PDFArray
+        ? contents.asArray().map((reference) => document.context.lookup(reference))
+        : [document.context.lookup(contents)];
+    return streams
+      .filter((stream): stream is PDFRawStream => stream instanceof PDFRawStream)
+      .map((stream) => decodedStream(stream))
+      .join('\n');
+  });
+}
+
+/**
  * One content stream as text.
  *
  * The filter is read rather than guessed at, and an unfiltered stream is passed through —

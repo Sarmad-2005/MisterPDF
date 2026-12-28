@@ -439,6 +439,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     maximumDocuments: 1,
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
+  }),  // FR-118. Two documents for the reason Add watermark takes two: a drawn or uploaded signature is
+  // an image, and options must be plain data, so the image arrives as a second document sorted by
+  // format. 'edit' rather than 'secure', because a picture of a signature secures nothing — the
+  // route says so.
+  Object.freeze({
+    id: 'sign-pdf',
+    path: '/sign-pdf',
+    category: 'edit',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf', 'png', 'jpg']),
+    minimumDocuments: 1,
+    maximumDocuments: 2,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
   }),
 ]);
 

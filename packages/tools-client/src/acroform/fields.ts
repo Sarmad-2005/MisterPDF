@@ -39,6 +39,7 @@
  */
 
 import {
+  PDFAcroTerminal,
   PDFCheckBox,
   PDFDict,
   PDFDropdown,
@@ -181,20 +182,32 @@ function labelOf(field: PDFField, name: string): string {
   return name;
 }
 
+/** One widget located: the page it is on, and its rectangle there in points. */
+export interface WidgetPlace {
+  /** Zero-based. */
+  readonly pageIndex: number;
+  /** In PDF user space, corners normalised. */
+  readonly rect: PageBox;
+}
+
 /**
- * Where each of a field's widgets is, by page.
+ * Where each of a terminal field's widgets is, by page, in points.
  *
- * `/P` first, which is where the widget says it lives; the page's `/Annots` where it says nothing,
- * which ISO 32000-1 permits (12.5.2: `/P` is optional). A widget on no page is a widget nobody can
- * see, and it is left out rather than failing the read.
+ * `/P` first, which is where the widget says it lives; the page's `/Annots` where it says
+ * nothing, which ISO 32000-1 permits (12.5.2: `/P` is optional). A widget on no page is a widget
+ * nobody can see, and it is left out rather than failing the read.
+ *
+ * Over pdf-lib's low-level `PDFAcroTerminal` rather than its `PDFField`, so Sign can locate a
+ * signature field without calling `getForm()` — which would delete an XFA packet the document is
+ * relying on (see `hasXfa`). Exported for that caller; the read below is the other.
  */
-function widgetsOf(
-  field: PDFField,
+export function placesOf(
+  field: PDFAcroTerminal,
   document: PDFDocument,
   pages: readonly PDFPage[],
-): readonly FieldWidget[] {
-  const found: FieldWidget[] = [];
-  for (const widget of field.acroField.getWidgets()) {
+): readonly WidgetPlace[] {
+  const found: WidgetPlace[] = [];
+  for (const widget of field.getWidgets()) {
     const claimed = widget.P();
     let pageIndex = claimed === undefined ? -1 : pages.findIndex((page) => page.ref === claimed);
     if (pageIndex < 0) {
@@ -202,13 +215,22 @@ function widgetsOf(
       const page = ref === undefined ? undefined : document.findPageForAnnotationRef(ref);
       pageIndex = page === undefined ? -1 : pages.indexOf(page);
     }
-    const page = pages[pageIndex];
-    if (page === undefined) continue;
-
-    const rect: PageBox = widget.getRectangle();
-    found.push({ pageIndex, box: fractionsOf(page.getCropBox(), normalisedBox(rect)) });
+    if (pages[pageIndex] === undefined) continue;
+    found.push({ pageIndex, rect: normalisedBox(widget.getRectangle()) });
   }
   return found;
+}
+
+/** The same places, as fractions of each page's crop box: what the island draws from. */
+function widgetsOf(
+  field: PDFField,
+  document: PDFDocument,
+  pages: readonly PDFPage[],
+): readonly FieldWidget[] {
+  return placesOf(field.acroField, document, pages).flatMap(({ pageIndex, rect }) => {
+    const page = pages[pageIndex];
+    return page === undefined ? [] : [{ pageIndex, box: fractionsOf(page.getCropBox(), rect) }];
+  });
 }
 
 /** Distinct values, first occurrence kept: two buttons of one group may share an export value. */
@@ -297,6 +319,22 @@ export function hasXfa(document: PDFDocument): boolean {
 }
 
 /**
+ * Which form technology the document uses, decided without `getForm()`.
+ *
+ * Counts terminal fields — the ones that hold a value or a signature — through pdf-lib's
+ * low-level `PDFAcroForm`, which has no side effects, so a caller that must leave the form alone
+ * (Sign) can ask. `readFormFields` asks the same question the same way, so the two cannot
+ * classify one document differently.
+ */
+export function technologyOf(document: PDFDocument): FormTechnology {
+  const acroForm = document.catalog.getAcroForm();
+  if (acroForm === undefined) return 'none';
+  const terminals = acroForm.getAllFields().filter(([field]) => field instanceof PDFAcroTerminal);
+  if (!hasXfa(document)) return 'acroform';
+  return terminals.length === 0 ? 'xfa' : 'hybrid';
+}
+
+/**
  * Everything the document's form contains.
  *
  * Throws whatever pdf-lib throws while walking a damaged field tree; the callers classify it,
@@ -310,17 +348,12 @@ export function readFormFields(document: PDFDocument): FormInventory {
     return { technology: 'none', pageCount, fields: [] };
   }
 
-  // Before `getForm()`, which removes it — see `hasXfa`.
-  const xfa = hasXfa(document);
+  // Before `getForm()`, which removes an XFA packet — see `hasXfa`.
+  const technology = technologyOf(document);
   const fields = document
     .getForm()
     .getFields()
     .map((field) => fieldOf(field, document, pages));
-  const technology: FormTechnology = xfa
-    ? fields.length === 0
-      ? 'xfa'
-      : 'hybrid'
-    : 'acroform';
 
   return { technology, pageCount, fields };
 }

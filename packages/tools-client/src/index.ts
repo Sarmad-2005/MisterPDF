@@ -168,3 +168,9 @@ export type {
 export { fillPdfForm } from './fill-pdf-form/fill-pdf-form.js';
 export type { FieldValue, FillPdfFormOptions } from './fill-pdf-form/fill-pdf-form.js';
 export { resultingValues, unmetRequired } from './fill-pdf-form/values.js';
+
+// FR-118. A drawn, typed or uploaded signature placed on a page, or fitted into a signature field
+// the AcroForm reader found. A picture of a signature, not a digital one: the route says so. The
+// drawn and uploaded kinds are both images, arriving as a second document as a watermark's does.
+export { signPdf } from './sign-pdf/sign-pdf.js';
+export type { SignatureContent, SignatureTarget, SignPdfOptions } from './sign-pdf/sign-pdf.js';

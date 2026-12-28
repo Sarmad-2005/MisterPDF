@@ -28,7 +28,7 @@ export const en: StringCatalogue = Object.freeze({
   'error.unsupported-format.cause-unknown': "We couldn't tell what kind of file this is.",
   'error.unsupported-format.action': 'Upload one of these instead: {accepted}.',
   'error.unsupported-format.cause-feature.xfa-form':
-    "This PDF's form is an XFA form, which is a different kind of form from the one this tool can fill in.",
+    "This PDF is built as an XFA form, a kind of form that this tool can't work with.",
   'error.unsupported-format.cause-feature.no-form-fields':
     "This PDF doesn't have any form fields to fill in.",
   'error.unsupported-format.action-feature': 'Choose a different document.',
@@ -996,11 +996,64 @@ export const en: StringCatalogue = Object.freeze({
   'tool.fill-pdf-form.faq.3.answer':
     'No. A password field hides what is typed while you are typing it, but the answer is stored in the document as ordinary text that anyone with the file can read. If what you are entering needs protecting, protect the whole document with a password after filling it in.',
 
+  // --- Sign PDF (FR-118) -------------------------------------------------------------------
+  //
+  // Most people arriving here have been sent a document with "please sign and return" and have no
+  // printer. The copy serves them plainly, and carries the one distinction they may not know to
+  // ask about: this is a picture of a signature, which is what "sign and return" nearly always
+  // means, and not a digital signature, which is what a few contexts require.
+
+  'tool.sign-pdf.title': 'Sign a PDF in your browser | MisterPDF',
+  'tool.sign-pdf.meta-description':
+    'Draw, type or upload your signature and place it on any page of a PDF, or in its signature box. Your file never leaves your device.',
+
+  'tool.sign-pdf.heading': 'Sign PDF',
+  'tool.sign-pdf.summary':
+    'Put your signature on a PDF without printing it: draw it, type it, or use a picture of it, and place it where it belongs.',
+  'tool.sign-pdf.action': 'Sign PDF',
+
+  'tool.sign-pdf.steps.heading': 'How to sign a PDF',
+  'tool.sign-pdf.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.sign-pdf.steps.2':
+    'Draw your signature, type it, or add a picture of it. Then choose the page and move it into place, or pick the signature box the document already has.',
+  'tool.sign-pdf.steps.3': 'Press sign PDF, then download the signed document.',
+
+  'tool.sign-pdf.about.heading': 'About signing a PDF',
+  'tool.sign-pdf.about.body':
+    'When somebody asks you to sign a document and send it back, what they nearly always want is your signature on the page, where a pen would have put it. This does exactly that without a printer or a scanner. Draw it with a finger or a mouse, type your name and have it set in a handwriting-style face, or use a photo or scan of your real signature. Then choose the page and drag it into place, or, if the document has a box set aside for a signature, put it straight into that box. The signature becomes part of the page, so it prints and shows the same in every reader. What this is not is a digital signature. A digital signature is a cryptographic seal tied to a certificate, which proves who signed and that nothing has changed since; a picture of a signature proves neither. Most forms, letters and agreements only ask for the picture, but if you have been asked for a certificate-based signature, this is not it.',
+
+  'tool.sign-pdf.privacy.heading': 'Your file never leaves your device',
+  'tool.sign-pdf.privacy.body':
+    'The work runs inside your browser and uses your own device to do it. Your document and your signature are not uploaded, not stored, and not sent to us, so there is no copy of either anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and sign a file anyway. It still works.',
+
+  'tool.sign-pdf.faq.heading': 'Questions',
+  'tool.sign-pdf.faq.1.question': 'Is this legally binding?',
+  'tool.sign-pdf.faq.1.answer':
+    'A signature placed on a document is accepted for a great many everyday purposes, in the same way a signed and scanned page is. Whether it is enough for a particular agreement depends on the agreement and on where you are, so if it matters, ask whoever sent you the document. If they have asked for a digital or certificate-based signature, this is not that.',
+  'tool.sign-pdf.faq.2.question': 'Can I sign more than one page?',
+  'tool.sign-pdf.faq.2.answer':
+    'One signature, in one place, each time. To initial several pages, sign the signed document again and choose the next page. The original is never changed, so you can start over at any point.',
+  'tool.sign-pdf.faq.3.question': 'Why is my signature not where I put it in the form?',
+  'tool.sign-pdf.faq.3.answer':
+    'Some forms draw their own box over the page, and a box with a solid background can hide what is underneath it. Place the signature yourself just beside the box instead, or flatten the form first and then sign it.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
   // whether what moves is a watermark, a page number or a crop window, and the heading that
   // does name the operation arrives as a prop like the page grid's.
+
+  // --- The signature pad (FR-118) --------------------------------------------------------
+  //
+  // Shared, because none of it names the operation. The alternative sentence is UI-07's: a canvas
+  // cannot be operated from a keyboard, so the two other ways to sign are offered in words.
+
+  'signature-pad.label': 'Signature drawing area',
+  'signature-pad.hint': 'Draw with your finger, a pen or the mouse.',
+  'signature-pad.clear': 'Clear',
+  'signature-pad.alternative':
+    'Cannot draw here? Type your signature or use a picture of it instead.',
 
   'overlay.preview.heading': 'Preview',
   'overlay.preview.pending': 'Add a PDF to see a preview of the first page.',
@@ -1162,6 +1215,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.fill-pdf-form.ui.result.heading': 'Your filled form is ready',
   'tool.fill-pdf-form.ui.result.summary.one': 'Filled {count} form.',
   'tool.fill-pdf-form.ui.result.summary.other': 'Filled {count} forms.',
+  'tool.sign-pdf.ui.selection.heading': 'File to sign',
+  'tool.sign-pdf.ui.progress.stage.process': 'Placing your signature',
+  'tool.sign-pdf.ui.progress.stage.assemble': 'Building the signed PDF',
+  'tool.sign-pdf.ui.result.heading': 'Your signed PDF is ready',
+  'tool.sign-pdf.ui.result.summary.one': 'Signed {count} document.',
+  'tool.sign-pdf.ui.result.summary.other': 'Signed {count} documents.',
 
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
@@ -1397,6 +1456,29 @@ export const en: StringCatalogue = Object.freeze({
     'This form also carries an older kind of form data. It will be removed, so that every reader shows the answers you enter here.',
   'tool.fill-pdf-form.ui.signature-fields':
     'This form also has a place for a signature. Fill it in here, then use Sign PDF to sign it.',
+
+  // --- Sign PDF: making a signature and putting it somewhere (FR-118) ---------------------
+
+  'tool.sign-pdf.ui.reading': 'Looking for a signature box in this document.',
+  'tool.sign-pdf.ui.method.heading': 'Your signature',
+  'tool.sign-pdf.ui.method.draw': 'Draw it',
+  'tool.sign-pdf.ui.method.type': 'Type it',
+  'tool.sign-pdf.ui.method.upload': 'Use a picture of it',
+  'tool.sign-pdf.ui.type.label': 'Your name, as you sign it',
+  'tool.sign-pdf.ui.font-size': 'Size',
+  'tool.sign-pdf.ui.upload.prompt':
+    'Add a PNG or JPG of your signature, by dropping it in with the PDF or choosing it now.',
+  'tool.sign-pdf.ui.upload.chosen': 'Using the picture you added.',
+  'tool.sign-pdf.ui.target.heading': 'Where it goes',
+  'tool.sign-pdf.ui.target.page': 'Where I put it',
+  'tool.sign-pdf.ui.target.field': 'In the signature box on page {page}',
+  'tool.sign-pdf.ui.field.note': 'Your signature will be sized to fit inside the box.',
+  'tool.sign-pdf.ui.page.label': 'Page to sign',
+  'tool.sign-pdf.ui.page.option': 'Page {page}',
+  'tool.sign-pdf.ui.position.heading': 'Where to put your signature',
+  'tool.sign-pdf.ui.needed': 'Add your signature to continue.',
+  'tool.sign-pdf.ui.not-digital':
+    'This puts a picture of your signature on the page. It is not a digital signature: it does not prove who signed, or that the document has not changed since.',
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',

@@ -58,9 +58,13 @@ const INK = rgb(0, 0, 0); // config-exempt: the default ink, not a setting
 export async function embedOverlayFont(
   document: PDFDocument,
   ctx: ToolContext,
+  // Helvetica for every overlay but one: FR-118's typed signature is set in Times Italic, which is
+  // also one of the fourteen standard fonts, so it costs the output nothing either and carries
+  // the same WinAnsi limit `checkDrawableText` checks.
+  face: StandardFonts = StandardFonts.Helvetica,
 ): Promise<PDFFont> {
   try {
-    return await document.embedFont(StandardFonts.Helvetica);
+    return await document.embedFont(face);
   } catch {
     ctx.signal.throwIfAborted();
     throw new ToolErrorException(createError('Internal', {}));

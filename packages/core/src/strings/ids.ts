@@ -231,6 +231,13 @@ export type UiStringId =
   | 'overlay.rotation'
   | 'overlay.scale'
   | 'overlay.reset'
+  // The signature pad (FR-118). Shared rather than Sign's, because none of it names the
+  // operation: a place to draw, a way to start again, and the alternative for anybody who cannot
+  // draw with a pointer — which UI-07 requires to exist and to be said.
+  | 'signature-pad.label'
+  | 'signature-pad.hint'
+  | 'signature-pad.clear'
+  | 'signature-pad.alternative'
   // Results (UI-05, FR-504). The heading and the sentence are per tool; these are the
   // controls, which are the same controls everywhere.
   | 'result.download'
@@ -608,6 +615,34 @@ export type FillFormUiStringId =
   | 'tool.fill-pdf-form.ui.hybrid'
   | 'tool.fill-pdf-form.ui.signature-fields';
 
+/**
+ * Sign PDF's own vocabulary — FR-118.
+ *
+ * Three ways to make a signature, two places to put it, and one sentence that is the reason the
+ * route exists in this form: `not-digital`. "Sign" promises more than a picture of a signature
+ * delivers, and a person asked to sign something with legal weight needs to read the difference
+ * beside the button rather than discover it afterwards.
+ */
+export type SignUiStringId =
+  | 'tool.sign-pdf.ui.reading'
+  | 'tool.sign-pdf.ui.method.heading'
+  | 'tool.sign-pdf.ui.method.draw'
+  | 'tool.sign-pdf.ui.method.type'
+  | 'tool.sign-pdf.ui.method.upload'
+  | 'tool.sign-pdf.ui.type.label'
+  | 'tool.sign-pdf.ui.font-size'
+  | 'tool.sign-pdf.ui.upload.prompt'
+  | 'tool.sign-pdf.ui.upload.chosen'
+  | 'tool.sign-pdf.ui.target.heading'
+  | 'tool.sign-pdf.ui.target.page'
+  | 'tool.sign-pdf.ui.target.field'
+  | 'tool.sign-pdf.ui.field.note'
+  | 'tool.sign-pdf.ui.page.label'
+  | 'tool.sign-pdf.ui.page.option'
+  | 'tool.sign-pdf.ui.position.heading'
+  | 'tool.sign-pdf.ui.needed'
+  | 'tool.sign-pdf.ui.not-digital';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -631,7 +666,8 @@ export type StringId =
   | UnlockUiStringId
   | FlattenUiStringId
   | MetadataUiStringId
-  | FillFormUiStringId;
+  | FillFormUiStringId
+  | SignUiStringId;
 
 /**
  * A complete set of strings for one language.

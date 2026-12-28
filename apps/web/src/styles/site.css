@@ -959,3 +959,34 @@ textarea.mp-form__text {
   margin: 0.75rem 0 0;
   font-weight: 600;
 }
+
+/* The signature pad (FR-118). Three to one, the shape of a signature line, and as wide as the
+   column allows down to 360px (CON-07). `touch-action: none` is what lets a finger draw rather
+   than scroll the page — without it every stroke on a phone is a scroll. */
+.mp-signature {
+  margin-top: 0.75rem;
+}
+
+.mp-signature__pad {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  border: 2px dashed var(--mp-line);
+  border-radius: var(--mp-radius);
+  background: var(--mp-paper);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.mp-signature__hint {
+  margin: 0.375rem 0;
+  color: var(--mp-ink-soft);
+  font-size: 0.875rem;
+}
+
+/* A typed signature is shown in the face it will be set in, near enough: a Times italic. */
+.mp-signature__name {
+  font-family: 'Times New Roman', Times, serif;
+  font-style: italic;
+  font-size: 1.25rem;
+}

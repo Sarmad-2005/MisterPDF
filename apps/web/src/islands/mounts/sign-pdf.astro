@@ -1,0 +1,33 @@
+---
+/**
+ * Sign PDF's island, mounted — FR-118, INV-5, D-15.
+ *
+ * One file per tool, named for its slug, holding the two things INV-5's generated route cannot
+ * derive: which component this tool mounts, and what that component is handed. The route finds
+ * it by name and never learns which tool it is looking at — see `../registry.ts`.
+ *
+ * One document out, so no output bound (D-17). The page thumbnails feed the positioner's preview,
+ * as they do for a watermark, so this route is given the grid's thumbnail size.
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { SignPdfTool } from '../SignPdfTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<SignPdfTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  thumbnailEdgePx={web.pageGrid.thumbnailEdgePx}
+  toolId={tool.id}
+/>

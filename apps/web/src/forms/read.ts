@@ -77,3 +77,23 @@ export async function readFormInWorker(
 ): Promise<FormInventory> {
   return readInWorker(spawn, bytes, isFormInventory, signal);
 }
+
+/** Starts the non-refusing read's worker. A literal URL, so the bundler emits it. */
+function spawnDocumentReader(): Worker {
+  return new Worker(new URL('../workers/read-document-form.worker.ts', import.meta.url), {
+    type: 'module',
+  });
+}
+
+/**
+ * What the document's form holds, refusing nothing a valid document can contain — FR-118.
+ *
+ * Sign's read. A document with no form, or one FR-119 could not fill, is still a document a
+ * person can sign; only damage and encryption are refused, as they are by every read.
+ */
+export async function readDocumentFormInWorker(
+  bytes: Uint8Array,
+  signal?: AbortSignal,
+): Promise<FormInventory> {
+  return readInWorker(spawnDocumentReader, bytes, isFormInventory, signal);
+}
