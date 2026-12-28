@@ -59,6 +59,7 @@ export const TOOL_IDS = [
   // The other two of Batch D stay on pdf-lib: flattening and metadata are page-tree and
   // catalogue work, which is what pdf-lib is for, and neither route loads qpdf.
   'flatten-pdf',
+  'edit-metadata',
 ] as const;
 
 /** A tool the product ships. */

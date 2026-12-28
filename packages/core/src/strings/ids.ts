@@ -556,6 +556,30 @@ export type FlattenUiStringId =
   | 'tool.flatten-pdf.ui.target.note'
   | 'tool.flatten-pdf.ui.irreversible';
 
+/**
+ * Edit metadata's own vocabulary — FR-121.
+ *
+ * Four field labels, two actions, and three sentences. The sentences are where the thinking is:
+ * `reading` covers the moment between choosing a file and the fields filling in, which is the one
+ * place in the product where the interface waits on a document for something other than a run;
+ * `strip.note` says what the strip-all action takes away, because "all" is a promise and a user
+ * who expects their dates kept would otherwise find out afterwards; and `keywords.hint` explains
+ * that the separator is theirs to choose, which is the only way to make a single keywords box
+ * honest about what the format actually stores.
+ */
+export type MetadataUiStringId =
+  | 'tool.edit-metadata.ui.fields.heading'
+  | 'tool.edit-metadata.ui.title'
+  | 'tool.edit-metadata.ui.author'
+  | 'tool.edit-metadata.ui.subject'
+  | 'tool.edit-metadata.ui.keywords'
+  | 'tool.edit-metadata.ui.keywords.hint'
+  | 'tool.edit-metadata.ui.reading'
+  | 'tool.edit-metadata.ui.action.write'
+  | 'tool.edit-metadata.ui.action.strip'
+  | 'tool.edit-metadata.ui.strip.note'
+  | 'tool.edit-metadata.ui.unchanged';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -577,7 +601,8 @@ export type StringId =
   | PdfToJpgUiStringId
   | ProtectUiStringId
   | UnlockUiStringId
-  | FlattenUiStringId;
+  | FlattenUiStringId
+  | MetadataUiStringId;
 
 /**
  * A complete set of strings for one language.

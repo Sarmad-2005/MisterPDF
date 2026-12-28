@@ -71,11 +71,17 @@ export interface SingleDocument {
  *
  * `accepted` is a parameter with a default rather than a constant, so that a later page tool
  * accepting something other than a PDF does not have to stop using this.
+ *
+ * `updateMetadata` is passed straight through to `loadDocument`, where the reasoning is: it is
+ * `false` for exactly one tool, Edit metadata (FR-121), because pdf-lib otherwise stamps its own
+ * `/Producer` onto the document at load time and a metadata tool cannot be the one tool that
+ * cannot control the metadata.
  */
 export async function openSingleDocument(
   input: ToolInput,
   ctx: ToolContext,
   accepted: readonly FormatId[] = PDF_ONLY,
+  updateMetadata = true,
 ): Promise<SingleDocument> {
   const wrongCount = checkDocumentCount(input.documents, ONE_DOCUMENT);
   if (wrongCount !== undefined) throwToolError(wrongCount);
@@ -91,7 +97,7 @@ export async function openSingleDocument(
   }
 
   ctx.onProgress({ determinacy: 'indeterminate', stage: 'load' });
-  const document = await loadDocument(source.bytes, ctx);
+  const document = await loadDocument(source.bytes, ctx, 'load', updateMetadata);
 
   // Separate from the load so that an unrecognised failure here is attributed to the page
   // tree rather than to the bytes. A file that is a PDF header and nothing usable loads

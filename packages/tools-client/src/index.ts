@@ -123,3 +123,18 @@ export type { UnlockPdfOptions } from './unlock-pdf/unlock-pdf.js';
 // what it offers.
 export { flattenPdf } from './flatten-pdf/flatten-pdf.js';
 export type { FlattenPdfOptions, FlattenTarget } from './flatten-pdf/flatten-pdf.js';
+
+// FR-121. The four fields a document reports about itself, written or removed. pdf-lib, and the
+// one tool that loads with pdf-lib's own metadata stamping turned off — a strip-all that returns
+// a document reporting `Producer: pdf-lib` has not stripped the metadata.
+//
+// `readDocumentMetadata` is exported because FR-121 asks for a read and the tool contract has no
+// shape for one: a tool returns documents. It is a function over bytes, called by a worker in
+// `apps/web` when a file is chosen, and `edit-metadata.ts` argues the division rather than
+// assuming it. The `/Info` helpers below it are exported for the same caller, which needs to know
+// what the document said in order to show it.
+export { editMetadata } from './edit-metadata/edit-metadata.js';
+export type { EditMetadataOptions } from './edit-metadata/edit-metadata.js';
+export { readDocumentMetadata } from './edit-metadata/read.js';
+export { METADATA_FIELDS, NO_METADATA } from './edit-metadata/metadata.js';
+export type { DocumentMetadata, MetadataField } from './edit-metadata/metadata.js';

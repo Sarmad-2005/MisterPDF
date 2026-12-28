@@ -410,6 +410,22 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-121, and the only route in the client tier that reads the document before the user
+  // presses anything — the fields have to show what the document says now, or "edit" is a word
+  // for typing into four empty boxes. The read is not a tool and could not be one; see
+  // `packages/tools-client/src/edit-metadata/edit-metadata.ts`, which argues it rather than
+  // asserting it, and `apps/web/src/metadata/` for the worker that performs it.
+  Object.freeze({
+    id: 'edit-metadata',
+    path: '/edit-metadata',
+    category: 'edit',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

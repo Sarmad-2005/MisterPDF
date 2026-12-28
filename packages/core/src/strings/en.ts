@@ -905,6 +905,50 @@ export const en: StringCatalogue = Object.freeze({
   'tool.flatten-pdf.faq.3.answer':
     'It draws them into the page, so they stay visible and stop being editable. Choose the form fields alone if you would rather keep the comments as comments. Links are left working either way, and anything hidden in the document stays hidden rather than being drawn in.',
 
+  // --- Edit metadata (FR-121) --------------------------------------------------------------
+  //
+  // Two audiences on one route, and the copy has to serve both without a word of jargon. One has
+  // a document whose title bar says "Microsoft Word - final_v3" and wants it to say something
+  // else. The other is about to send a document somewhere and has realised it carries their name,
+  // their employer's software and the date they really wrote it. The summary speaks to the first
+  // and the answered questions to the second, because the second does not know the word
+  // "metadata" is what they are looking for.
+
+  'tool.edit-metadata.title': 'Edit PDF metadata in your browser | MisterPDF',
+  'tool.edit-metadata.meta-description':
+    'Change the title, author, subject and keywords a PDF reports, or remove all of it including the hidden XMP copy. Your file never leaves your device.',
+
+  'tool.edit-metadata.heading': 'Edit PDF metadata',
+  'tool.edit-metadata.summary':
+    'Change the title, author, subject and keywords your PDF reports about itself, or take all of it off the document at once.',
+  'tool.edit-metadata.action': 'Save metadata',
+
+  'tool.edit-metadata.steps.heading': 'How to change what a PDF says about itself',
+  'tool.edit-metadata.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.edit-metadata.steps.2':
+    'The boxes fill with what the document says now. Change what you want, or choose to remove all of it.',
+  'tool.edit-metadata.steps.3': 'Press save metadata, then download the document.',
+
+  'tool.edit-metadata.about.heading': 'About PDF metadata',
+  'tool.edit-metadata.about.body':
+    'Every PDF carries a few facts about itself that are not printed on any page: a title, an author, a subject, some keywords, the software that produced it and the dates it was made and last changed. Readers use the title for the window caption and for search results, which is why so many documents are called something like a file name with a version number on the end. The rest is mostly written by whatever produced the file, without being asked and without being shown, and it travels with the document wherever you send it. That is worth knowing before you send one anywhere: a document can name you, your employer, the program you used and the day you really wrote it, long after you have changed every word on the page. This changes the four fields that are yours to change, and the remove-all action takes the lot off, including the second hidden copy that modern software writes alongside the first.',
+
+  'tool.edit-metadata.privacy.heading': 'Your file never leaves your device',
+  'tool.edit-metadata.privacy.body':
+    'The work runs inside your browser and uses your own device to do it. Your document is not uploaded, not stored, and not sent to us, so there is no copy anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and edit a file anyway. It still works.',
+
+  'tool.edit-metadata.faq.heading': 'Questions',
+  'tool.edit-metadata.faq.1.question': 'Does removing it all really remove everything?',
+  'tool.edit-metadata.faq.1.answer':
+    'It removes the title, author, subject, keywords, the producing software and both dates, and it removes the second copy that modern producers write as an XMP packet, which is the part most tools leave behind. What it cannot touch is anything written into the page itself: a name typed in a letter, or signed on a signature line, is content and stays.',
+  'tool.edit-metadata.faq.2.question': 'Why is the author somebody I have never heard of?',
+  'tool.edit-metadata.faq.2.answer':
+    'Because the document was probably made from a template, or by software signed in as whoever installed it, and the field was filled in once and then copied forward. It is worth checking before you send a document on, which is the main reason this tool exists.',
+  'tool.edit-metadata.faq.3.question': 'Can I change the creation date?',
+  'tool.edit-metadata.faq.3.answer':
+    'No, and that is deliberate. A date somebody can set to anything is not a date any more, and it is the one thing on a document people expect to be automatic. You can remove both dates with the remove-all action, which is honest in a way that rewriting them would not be.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -1058,6 +1102,13 @@ export const en: StringCatalogue = Object.freeze({
   'tool.flatten-pdf.ui.result.heading': 'Your flattened PDF is ready',
   'tool.flatten-pdf.ui.result.summary.one': 'Flattened {count} document.',
   'tool.flatten-pdf.ui.result.summary.other': 'Flattened {count} documents.',
+
+  'tool.edit-metadata.ui.selection.heading': 'File to edit',
+  'tool.edit-metadata.ui.progress.stage.process': 'Writing the document details',
+  'tool.edit-metadata.ui.progress.stage.assemble': 'Building the updated PDF',
+  'tool.edit-metadata.ui.result.heading': 'Your updated PDF is ready',
+  'tool.edit-metadata.ui.result.summary.one': 'Updated {count} document.',
+  'tool.edit-metadata.ui.result.summary.other': 'Updated {count} documents.',
 
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
@@ -1250,6 +1301,26 @@ export const en: StringCatalogue = Object.freeze({
     'Anything hidden in the document stays hidden, and links keep working.',
   'tool.flatten-pdf.ui.irreversible':
     'This cannot be undone. The fields stop being fields, so keep the original if the answers may still change.',
+
+  // --- Edit metadata: the four fields and the two actions (FR-121) -----------------------
+  //
+  // The labels are the plain words rather than the specification's: a PDF calls them Title,
+  // Author, Subject and Keywords, and three of those are what anybody would say anyway. "Subject"
+  // is the odd one and is labelled as the description it actually is.
+
+  'tool.edit-metadata.ui.fields.heading': 'Document details',
+  'tool.edit-metadata.ui.title': 'Title',
+  'tool.edit-metadata.ui.author': 'Author',
+  'tool.edit-metadata.ui.subject': 'Subject or description',
+  'tool.edit-metadata.ui.keywords': 'Keywords',
+  'tool.edit-metadata.ui.keywords.hint':
+    'Separate them however you like. They are stored as one line, exactly as you type it.',
+  'tool.edit-metadata.ui.reading': 'Reading what this document says about itself.',
+  'tool.edit-metadata.ui.action.write': 'Change these details',
+  'tool.edit-metadata.ui.action.strip': 'Remove all of it instead',
+  'tool.edit-metadata.ui.strip.note':
+    'Removes the title, author, subject, keywords, the producing software, both dates and the hidden copy modern software writes beside them.',
+  'tool.edit-metadata.ui.unchanged': 'Clear a box to remove that detail from the document.',
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',

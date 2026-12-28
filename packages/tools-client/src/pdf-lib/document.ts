@@ -26,6 +26,21 @@
  * that recovery produces a *correct* result, and a document tool should not quietly return
  * a document the user did not ask for. Revisit with a real corpus (OI-03).
  *
+ * ## `updateMetadata` is a parameter, and the default is pdf-lib's behaviour
+ *
+ * pdf-lib stamps `/Producer`, `/ModDate` and — where the document had none — `/Creator` and
+ * `/CreationDate` onto every document it opens, at *load* time rather than at save time, unless
+ * it is told not to. So every tool in this product hands back a document recording that it
+ * passed through pdf-lib, which for twelve of them is a cosmetic change nobody asked for and for
+ * Edit metadata (FR-121) is the tool failing at its one job: a strip-all that leaves
+ * `Producer: pdf-lib` has not stripped the metadata.
+ *
+ * The parameter exists so that FR-121 can turn it off. The default stays `true`, which is
+ * pdf-lib's own behaviour and what every existing caller already gets — changing it here would
+ * change the output of twelve shipped tools in a change that is about one. That the default is
+ * the wrong answer for all of them is a real finding and belongs in its own change, with its own
+ * tests; it is recorded here rather than fixed quietly.
+ *
  * ## Why the abort is re-checked
  *
  * `ctx.signal.throwIfAborted()` before the call cannot catch an abort that lands
@@ -56,9 +71,10 @@ export async function loadDocument(
   bytes: FileContent,
   ctx: ToolContext,
   phase: DocumentPhase = 'load',
+  updateMetadata = true,
 ): Promise<PDFDocument> {
   try {
-    return await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+    return await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata });
   } catch (thrown: unknown) {
     ctx.signal.throwIfAborted();
     throw new ToolErrorException(classifyDocumentFailure(thrown, phase));
