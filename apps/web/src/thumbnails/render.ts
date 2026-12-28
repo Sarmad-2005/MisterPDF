@@ -44,7 +44,8 @@
  * constructs a request.
  */
 
-import { createError, ToolErrorException, type ToolError } from '@misterpdf/core';
+import { createError, ToolErrorException } from '@misterpdf/core';
+import { classifyRenderFailure } from '@misterpdf/tools-client';
 import type { PageThumbnail, ThumbnailRequest } from '@misterpdf/ui';
 
 /**
@@ -57,50 +58,19 @@ import type { PageThumbnail, ThumbnailRequest } from '@misterpdf/ui';
 const THUMBNAIL_TYPE = 'image/png'; // config-exempt: IANA media type, RFC 2083
 
 /**
- * Turn whatever pdf.js threw into a kind from the taxonomy — UI-10, FR-703.
+ * Re-exported, not defined here — FR-112 to FR-114.
  *
- * Unlike pdf-lib, pdf.js is published as modern JavaScript and its error classes survive
- * `instanceof` — but only against the copy in the chunk that threw, and this module and that
- * chunk are not the same one. So the discriminator is `name`, which pdf.js sets explicitly on
- * each of its exceptions and which crosses a chunk boundary intact.
+ * `classifyRenderFailure` was written for this file and has moved to
+ * `packages/tools-client/src/raster/errors.ts`, because the three Batch C tools need the same
+ * mapping and INV-1 forbids a tool from importing an app. The direction that is permitted is
+ * this one, so this module imports it from there.
  *
- * Note what is *not* read: `message`. pdf.js interpolates document detail into its messages
- * the way pdf-lib does, and a classifier that matched on them would be one careless
- * `detail: { message }` away from putting document content in an error (SEC-11, FR-720).
- * Matching on a name that the library controls and the taxonomy maps keeps it structural.
- *
- * Exported for its own tests. The component around it cannot be tested — no DOM renderer is
- * installed — so pulling the one part with a decision in it out into a function is what makes
- * that decision testable at all, which is the convention `optionsFrom` already follows in the
- * split island. It is also the half most likely to rot: a pdf.js upgrade that renames an
- * exception degrades every real failure to `Internal`, and that is a regression that ships.
+ * It is re-exported rather than merely used so that `render.test.ts`, which tests it against
+ * every pdf.js exception name, keeps testing it where it is consumed. The decision it encodes
+ * — match on `name`, never on `message`, because pdf.js interpolates document detail into
+ * messages (SEC-11, FR-720) — is documented at the definition.
  */
-export function classifyRenderFailure(thrown: unknown): ToolError {
-  if (thrown instanceof RangeError) {
-    return createError('OutOfMemory', { stage: 'process' });
-  }
-
-  if (thrown instanceof Error) {
-    switch (thrown.name) {
-      // The document is encrypted and we have no password for it (FR-117, LEG-04).
-      case 'PasswordException':
-        return createError('PasswordRequired', {});
-      // Not a PDF, or a PDF whose structure pdf.js will not accept. Intake established the
-      // format by content inspection (FR-220), so reaching here means damage rather than the
-      // wrong kind of file — the same conclusion `classifyDocumentFailure` draws.
-      case 'InvalidPDFException':
-        return createError('CorruptDocument', { stage: 'cross-reference-table' });
-      // A document that references bytes that are not there.
-      case 'MissingPDFException':
-      case 'UnexpectedResponseException':
-        return createError('CorruptDocument', { stage: 'cross-reference-table' });
-      default:
-        break;
-    }
-  }
-
-  return createError('Internal', {});
-}
+export { classifyRenderFailure };
 
 /**
  * A canvas to draw one page on, never added to the document.

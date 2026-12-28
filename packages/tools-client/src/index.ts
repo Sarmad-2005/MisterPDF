@@ -48,3 +48,29 @@ export type {
   AddHeaderFooterOptions,
   HeaderFooterBand,
 } from './add-header-footer/add-header-footer.js';
+
+// Batch C: the four tools that convert between PDF pages and images (FR-111 to FR-114).
+// `raster/` is the shared half of PDF to JPG and PDF to PNG — the resolution arithmetic, the
+// HW-02 budget and the one-page-at-a-time loop. `classifyRenderFailure` is exported for
+// `apps/web`, whose page-thumbnail renderer needs the same pdf.js mapping and cannot be
+// imported from here (INV-1).
+export { classifyRenderFailure } from './raster/errors.js';
+export {
+  checkDpi,
+  checkRasterBudget,
+  checkRasterProduced,
+  DEFAULT_DPI,
+  DPI_BOUNDS,
+  DPI_CHOICES,
+  HIGHEST_DPI,
+  MAX_CANVAS_PIXELS,
+  pixelSizeFor,
+  pixelsIn,
+  projectedOutputBytes,
+  scaleForDpi,
+  type OfferedDpi,
+  type PageSizePt,
+  type PageSizePx,
+  type RasterBudget,
+  type RasterFormat,
+} from './raster/dpi.js';

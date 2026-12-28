@@ -93,6 +93,22 @@ export interface IntakeLimitConfig {
 export interface OutputLimitConfig {
   /** The most documents one client-side run may produce. */
   readonly maxDocuments: number;
+  /**
+   * The most bytes one client-side run may produce, across all of its documents.
+   *
+   * A count of documents is the wrong bound for FR-112 and FR-113, which is why there are now
+   * two. Rasterising 200 pages is 200 documents either way; whether it fits depends entirely
+   * on the resolution, and 200 pages at 300 DPI is several hundred megabytes of PNG against
+   * HW-02's 512MB of heap. The raster tools project the total before rendering a page and
+   * refuse what cannot fit, and they check the real total again as pages arrive — a
+   * projection from a page count and a resolution cannot know whether the pages are text or
+   * photographs.
+   *
+   * Reaches a tool as an option the mount assembles, like every other limit a tool enforces
+   * (D-17), because `packages/tools-client` is forbidden from reading configuration and
+   * DC-09 requires the figure to change without a redeployment.
+   */
+  readonly maxOutputBytes: number;
 }
 
 /**
@@ -145,6 +161,10 @@ const BOUNDS = {
   // One output is a tool that cannot split; the ceiling is where a mid-range phone stops
   // being able to hold the set at all, not a round number.
   maxDocuments: { min: 1, max: 5_000 },
+  // The floor is one page of PNG at a readable resolution; the ceiling is well past what any
+  // mid-range phone holds, and exists to catch a misconfigured figure rather than to express
+  // a budget (HW-02).
+  outputMb: { min: 1, max: 2_048 },
   // Below about 80px a page is a grey rectangle and the grid stops being a way to recognise
   // anything; above about 400px a 500-page document is more rasterised pixels than a
   // mid-range phone has memory for (HW-02).
@@ -174,6 +194,8 @@ function readWebConfig(): WebConfig {
     }),
     output: Object.freeze({
       maxDocuments: requiredPositiveInteger('WEB_CLIENT_MAX_OUTPUT_DOCUMENTS', BOUNDS.maxDocuments),
+      maxOutputBytes:
+        requiredPositiveInteger('WEB_CLIENT_MAX_OUTPUT_MB', BOUNDS.outputMb) * BYTES_PER_MB,
     }),
     pageGrid: Object.freeze({
       thumbnailEdgePx: requiredPositiveInteger(
