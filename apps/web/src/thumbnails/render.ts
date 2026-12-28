@@ -79,7 +79,7 @@ export { classifyRenderFailure };
  * pages are not all the same shape, and resizing a canvas between pages is what leaves a
  * strip of the previous page down the edge of a landscape one.
  */
-function canvasOf(widthPx: number, heightPx: number): HTMLCanvasElement {
+export function canvasOf(widthPx: number, heightPx: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = widthPx;
   canvas.height = heightPx;
@@ -87,7 +87,7 @@ function canvasOf(widthPx: number, heightPx: number): HTMLCanvasElement {
 }
 
 /** The drawn page as something an `<img>` will take. */
-async function sourceOf(canvas: HTMLCanvasElement): Promise<string> {
+export async function sourceOf(canvas: HTMLCanvasElement): Promise<string> {
   const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((result) => {
       if (result === null) {

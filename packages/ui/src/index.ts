@@ -77,6 +77,15 @@ export { previewBoxOf, type OverlayExtent, type PreviewBox, type PreviewPage } f
 // tested, and the component is markup and four handlers.
 export { SignaturePad, type SignaturePadProps } from './signature/SignaturePad.js';
 
+// FR-122. Boxes dragged across a page preview, reported as fractions of the page as shown —
+// the frame the tool renders in. Shared because nothing in it names the operation; the
+// arithmetic is `regions/geometry.ts`, where it is tested.
+export {
+  RegionDrawer,
+  type RegionDrawerPage,
+  type RegionDrawerProps,
+} from './regions/RegionDrawer.js';
+
 export { runTool, type ToolRunRequest } from './run/run.js';
 export { useToolRun, type ToolRun, type ToolRunPhase, type UseToolRunOptions } from './run/useToolRun.js';
 

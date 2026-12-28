@@ -990,3 +990,89 @@ textarea.mp-form__text {
   font-style: italic;
   font-size: 1.25rem;
 }
+
+/* Redact PDF (FR-122). The page fills the column so the user can read what they are marking,
+   down to 360px (CON-07). Marked boxes are near-opaque black, as the output will be, with a
+   number the list below refers to; the box being drawn is dashed so it reads as unfinished.
+   `touch-action: none` lets a finger drag out a box instead of scrolling the page. */
+.mp-redact {
+  display: grid;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.mp-redact__frame {
+  width: 100%;
+}
+
+.mp-regions {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.mp-regions__surface {
+  position: relative;
+  width: 100%;
+  min-height: 8rem;
+  border: 1px solid var(--mp-line);
+  /* White in both themes: it is a picture of paper, and a dark page behind a transparent
+     region of the preview would read as already redacted. */
+  background: #fff;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.mp-regions__page {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+.mp-regions__box {
+  position: absolute;
+  box-sizing: border-box;
+  background: rgb(0 0 0 / 0.85);
+  border: 1px solid #000;
+}
+
+.mp-regions__box--drawing {
+  background: rgb(0 0 0 / 0.35);
+  border: 2px dashed var(--mp-accent);
+}
+
+.mp-regions__number {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.mp-redact__marks {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mp-redact__mark {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mp-redact__goto {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mp-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

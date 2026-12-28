@@ -174,3 +174,9 @@ export { resultingValues, unmetRequired } from './fill-pdf-form/values.js';
 // drawn and uploaded kinds are both images, arriving as a second document as a watermark's does.
 export { signPdf } from './sign-pdf/sign-pdf.js';
 export type { SignatureContent, SignatureTarget, SignPdfOptions } from './sign-pdf/sign-pdf.js';
+
+// FR-122. Safety-critical. Every page with a marked region is rebuilt as a picture of itself
+// with the regions painted black into the bitmap, and its original content, annotations and
+// form fields are removed from the file — not covered.
+export { redactPdf } from './redact-pdf/redact-pdf.js';
+export type { RedactionRegion, RedactPdfOptions } from './redact-pdf/redact-pdf.js';

@@ -38,11 +38,13 @@
 import {
   createError,
   ToolErrorException,
+  type FractionalBox,
   type ToolContext,
   type ToolError,
 } from '@misterpdf/core';
 
 import { drawPageToImage, type DrawablePage, type PageDrawer } from './canvas.js';
+import { coverRectsFor } from './covers.js';
 import { classifyRenderFailure } from './errors.js';
 import {
   checkRasterBudget,
@@ -73,6 +75,13 @@ export interface RasterRequest {
   readonly maxOutputBytes: number;
   /** The most images one run may produce, from `packages/config` (INV-4, D-17). */
   readonly maxDocuments: number;
+  /**
+   * Regions to paint out, by zero-based page index — FR-122.
+   *
+   * Absent for every tool but Redact, and a page the map does not name is drawn untouched.
+   * Fractions of the page as pdf.js shows it; see `covers.ts`.
+   */
+  readonly covers?: ReadonlyMap<number, readonly FractionalBox[]>;
 }
 
 /** One page, rendered. */
@@ -262,7 +271,8 @@ export async function rasterisePages(
           { widthPt: viewport.width / scale, heightPt: viewport.height / scale },
           request.dpi,
         );
-        encoded = await draw(page, size, scale, request.format, request.quality);
+        const covers = coverRectsFor(request.covers?.get(index) ?? [], size);
+        encoded = await draw(page, size, scale, request.format, request.quality, covers);
 
         producedBytes += encoded.length;
         // The measurement the projection could not be. A document of photographs encodes

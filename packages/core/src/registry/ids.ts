@@ -62,6 +62,10 @@ export const TOOL_IDS = [
   'edit-metadata',
   'fill-pdf-form',
   'sign-pdf',
+  // Batch F: the two tools that rewrite page content rather than add to it. Both rasterise
+  // through the Batch C page renderer, and Redact (FR-122) is the safety-critical one: it
+  // replaces a redacted page with a picture of itself, because covering text removes nothing.
+  'redact-pdf',
 ] as const;
 
 /** A tool the product ships. */

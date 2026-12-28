@@ -454,6 +454,23 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // --- Batch F: the tools that rewrite page content (FR-115, FR-122) -------------------------
+  //
+  // FR-122. 'secure' beside Protect and Unlock: what the user is protecting is the content they
+  // remove, and the route is where somebody looking to keep information out of a document they
+  // are sending will look. One document, for the reason Protect takes one: the regions are drawn
+  // on one document's pages and mean nothing on another's.
+  Object.freeze({
+    id: 'redact-pdf',
+    path: '/redact-pdf',
+    category: 'secure',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

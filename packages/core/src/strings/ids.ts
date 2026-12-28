@@ -238,6 +238,12 @@ export type UiStringId =
   | 'signature-pad.hint'
   | 'signature-pad.clear'
   | 'signature-pad.alternative'
+  // The region drawer (FR-122). Shared for the signature pad's reason: none of it names the
+  // operation. The whole-page control is UI-07's alternative to dragging, which a keyboard
+  // cannot do.
+  | 'region-drawer.label'
+  | 'region-drawer.remove'
+  | 'region-drawer.whole-page'
   // Results (UI-05, FR-504). The heading and the sentence are per tool; these are the
   // controls, which are the same controls everywhere.
   | 'result.download'
@@ -643,6 +649,20 @@ export type SignUiStringId =
   | 'tool.sign-pdf.ui.needed'
   | 'tool.sign-pdf.ui.not-digital';
 
+/** Redact PDF's own vocabulary (FR-122). Not slots: no other tool marks areas for removal. */
+export type RedactUiStringId =
+  | 'tool.redact-pdf.ui.page.label'
+  | 'tool.redact-pdf.ui.page.option'
+  | 'tool.redact-pdf.ui.draw.heading'
+  | 'tool.redact-pdf.ui.draw.hint'
+  | 'tool.redact-pdf.ui.drawing-page'
+  | 'tool.redact-pdf.ui.marked.heading'
+  | 'tool.redact-pdf.ui.marked.item'
+  | 'tool.redact-pdf.ui.marked.none'
+  | 'tool.redact-pdf.ui.needed'
+  | 'tool.redact-pdf.ui.pictures'
+  | 'tool.redact-pdf.ui.not-removed';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -667,7 +687,8 @@ export type StringId =
   | FlattenUiStringId
   | MetadataUiStringId
   | FillFormUiStringId
-  | SignUiStringId;
+  | SignUiStringId
+  | RedactUiStringId;
 
 /**
  * A complete set of strings for one language.

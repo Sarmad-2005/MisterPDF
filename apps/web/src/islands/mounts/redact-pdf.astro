@@ -1,0 +1,34 @@
+---
+/**
+ * Redact PDF's island, mounted — FR-122, INV-5, D-15.
+ *
+ * One file per tool, named for its slug, holding the two things INV-5's generated route cannot
+ * derive: which component this tool mounts, and what that component is handed.
+ *
+ * `maxOutputBytes` because every marked page is rendered to a bitmap, which makes this the same
+ * kind of run PDF to JPG is: the user's choice decides whether it fits in memory (HW-02). No
+ * document bound: one document out, whatever was marked.
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { RedactPdfTool } from '../RedactPdfTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<RedactPdfTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  thumbnailEdgePx={web.pageGrid.thumbnailEdgePx}
+  maxOutputBytes={web.output.maxOutputBytes}
+  toolId={tool.id}
+/>

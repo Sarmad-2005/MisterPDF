@@ -327,10 +327,10 @@ describe('cancellation', () => {
     const drawn: number[] = [];
     const engine: RasterEngine = {
       ...recorder.engine,
-      draw: (page, size, scale, format, quality) => {
+      draw: (page, size, scale, format, quality, covers) => {
         drawn.push(drawn.length);
         if (drawn.length === 2) controller.abort();
-        return recorder.engine.draw!(page, size, scale, format, quality);
+        return recorder.engine.draw!(page, size, scale, format, quality, covers);
       },
     };
 
@@ -361,5 +361,48 @@ describe('the engine it opens by default', () => {
 
     expect(thrown).toBeInstanceOf(ToolErrorException);
     expect((thrown as ToolErrorException).error.kind).toBe('CorruptDocument');
+  });
+});
+
+describe('covers (FR-122)', () => {
+  /** A drawer that records the covers it was handed for each page, keyed by draw order. */
+  function coverRecorder(pageCount: number): { engine: RasterEngine; seen: number[][] } {
+    const seen: number[][] = [];
+    const base = recordingEngine(pageCount).engine;
+    return {
+      seen,
+      engine: {
+        ...base,
+        draw: (_page, _size, _scale, _format, _quality, covers) => {
+          seen.push(covers.map((cover) => cover.width));
+          return Promise.resolve(new Uint8Array(10));
+        },
+      },
+    };
+  }
+
+  it("hands each page its own covers and none of another page's", async () => {
+    const recorder = coverRecorder(4);
+    const { ctx } = recordingContext();
+    const narrow = { leftFraction: 0, bottomFraction: 0, widthFraction: 0.1, heightFraction: 0.1 };
+    const wide = { leftFraction: 0, bottomFraction: 0, widthFraction: 0.5, heightFraction: 0.1 };
+    await rasterisePages(
+      requestOf({ pages: [1, 3], covers: new Map([[3, [narrow, wide]], [1, [wide]]]) }),
+      ctx,
+      () => undefined,
+      recorder.engine,
+    );
+    // Page 2 has one wide cover, page 4 a narrow and a wide one, in the order they were given.
+    expect(recorder.seen).toHaveLength(2);
+    expect(recorder.seen[0]).toHaveLength(1);
+    expect(recorder.seen[1]).toHaveLength(2);
+    expect(recorder.seen[1]?.[0]).toBeLessThan(recorder.seen[1]?.[1] ?? 0);
+  });
+
+  it('hands a page the map does not name no covers at all', async () => {
+    const recorder = coverRecorder(2);
+    const { ctx } = recordingContext();
+    await rasterisePages(requestOf({ pages: [0, 1] }), ctx, () => undefined, recorder.engine);
+    expect(recorder.seen).toEqual([[], []]);
   });
 });

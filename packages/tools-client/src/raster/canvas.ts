@@ -32,6 +32,7 @@
 
 import { createError, ToolErrorException } from '@misterpdf/core';
 
+import type { PixelRect } from './covers.js';
 import type { PageSizePx, RasterFormat } from './dpi.js';
 
 /** The media type each format is encoded as. */
@@ -62,6 +63,11 @@ export interface DrawablePage {
  * The seam. `rasterisePages` takes one of these and defaults to the implementation below, so
  * the page loop is exercised in Node against a stand-in while the real one is exercised in a
  * browser, where a canvas exists.
+ *
+ * `covers` are painted solid black over the drawn page before it is encoded — FR-122. Empty
+ * for every tool but Redact. They are painted into the bitmap rather than drawn over the
+ * finished image, because a rectangle laid over a picture still leaves the picture underneath
+ * it, and the picture is what the redacted text now is.
  */
 export type PageDrawer = (
   page: DrawablePage,
@@ -69,10 +75,11 @@ export type PageDrawer = (
   scale: number,
   format: RasterFormat,
   quality: number,
+  covers: readonly PixelRect[],
 ) => Promise<Uint8Array>;
 
 /** Draw a page onto an offscreen canvas and encode it. The real `PageDrawer`. */
-export const drawPageToImage: PageDrawer = async (page, size, scale, format, quality) => {
+export const drawPageToImage: PageDrawer = async (page, size, scale, format, quality, covers) => {
   if (typeof OffscreenCanvas === 'undefined') {
     // Not a document problem and not something the user can correct: the browser does not
     // have the surface this tool draws on. Reached only outside a browser, which in practice
@@ -103,6 +110,16 @@ export const drawPageToImage: PageDrawer = async (page, size, scale, format, qua
     viewport: page.getViewport({ scale }),
   }).promise;
 
+  // After the page and before the encoder, so the pixels under a cover never reach an encoded
+  // byte. Opaque black at full alpha, on whole pixels — `covers.ts` has already rounded every
+  // edge outward, so no edge is anti-aliased back into a partial pixel of the original.
+  context.globalAlpha = 1;
+  context.globalCompositeOperation = 'source-over';
+  context.fillStyle = BLACK;
+  for (const cover of covers) {
+    context.fillRect(cover.x, cover.y, cover.width, cover.height);
+  }
+
   const blob = await canvas.convertToBlob({ type: MEDIA_TYPE[format], quality });
   const encoded = new Uint8Array(await blob.arrayBuffer());
 
@@ -117,3 +134,6 @@ export const drawPageToImage: PageDrawer = async (page, size, scale, format, qua
 
 /** The page behind the ink. */
 const WHITE = '#ffffff'; // config-exempt: the colour of paper, not a setting
+
+/** What a redaction is painted in. */
+const BLACK = '#000000'; // config-exempt: the colour of a redaction, not a setting

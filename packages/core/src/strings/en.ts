@@ -1044,6 +1044,61 @@ export const en: StringCatalogue = Object.freeze({
   // whether what moves is a watermark, a page number or a crop window, and the heading that
   // does name the operation arrives as a prop like the page grid's.
 
+  // --- Redact PDF (FR-122) ---------------------------------------------------------------
+  //
+  // The copy has one job beyond the usual: to say plainly what makes this different from
+  // drawing a black box, because the people arriving here have usually been told to "black out"
+  // a document and many of the tools they will find next do exactly the unsafe thing. It also
+  // states the trade the safe method costs — redacted pages become pictures — and what the tool
+  // does not touch, because a redaction that leaves the name in the document title is still a
+  // leak, and the user is the only one who can check that.
+
+  'tool.redact-pdf.title': 'Redact a PDF in your browser | MisterPDF',
+  'tool.redact-pdf.meta-description':
+    'Black out names, numbers and anything else in a PDF and remove it for good, not just cover it up. Your file never leaves your device.',
+
+  'tool.redact-pdf.heading': 'Redact PDF',
+  'tool.redact-pdf.summary':
+    'Remove text and pictures from parts of a PDF for good. What you black out is deleted from the file, not hidden under a box.',
+  'tool.redact-pdf.action': 'Redact PDF',
+
+  'tool.redact-pdf.steps.heading': 'How to redact a PDF',
+  'tool.redact-pdf.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.redact-pdf.steps.2':
+    'Choose a page and drag across everything on it you want removed. Mark as many areas as you need, on as many pages as you need.',
+  'tool.redact-pdf.steps.3':
+    'Press redact PDF, download the redacted document, and look through it before you send it.',
+
+  'tool.redact-pdf.about.heading': 'About redacting a PDF',
+  'tool.redact-pdf.about.body':
+    'A lot of documents that have been "blacked out" have not been. Drawing a black box over a name or an account number hides it on the screen, but the text is still in the file underneath, and anybody can copy it out or find it with a search. This tool does not do that. Every page you mark is rebuilt as a picture of itself with the areas you chose painted solid black, and the page\'s original text, images and drawing are deleted from the file. There is nothing under the black, because nothing is left underneath. The cost is that the text on a redacted page can no longer be selected or searched; pages you do not mark are left exactly as they were. Comments, form fields and links on a redacted page are removed along with its content. What this does not change is the document\'s title, author and other properties, its bookmarks, and any files attached to it, so if any of those could mention what you are removing, check them before you send it.',
+
+  'tool.redact-pdf.privacy.heading': 'Your file never leaves your device',
+  'tool.redact-pdf.privacy.body':
+    'The work runs inside your browser and uses your own device to do it. The document you are redacting is not uploaded, not stored, and not sent to us, which matters more here than anywhere: the whole point is that nobody else sees what you are removing. You can check this for yourself: once the page has loaded, turn off your internet connection and redact a file anyway. It still works.',
+
+  'tool.redact-pdf.faq.heading': 'Questions',
+  'tool.redact-pdf.faq.1.question': 'Can the redacted text be recovered?',
+  'tool.redact-pdf.faq.1.answer':
+    'Not from the file this produces. The pages you redact are rebuilt as pictures with the marked areas painted black, and the original text, images and drawing on those pages are deleted rather than covered. Nothing under the black can be copied, searched or extracted, because nothing is there. Keep in mind that the original file you started from is unchanged, so do not send that one by mistake.',
+  'tool.redact-pdf.faq.2.question': 'Why can I no longer select the text on pages I redacted?',
+  'tool.redact-pdf.faq.2.answer':
+    'Because that text is what had to go. Removing words from a page while keeping the rest of it selectable means editing the page in ways that can quietly miss something, and a redaction that misses something is worse than none. So every page with a redaction is replaced by a picture of itself. Pages without a redaction keep their text exactly as it was.',
+  'tool.redact-pdf.faq.3.question': 'Is there anything this does not remove?',
+  'tool.redact-pdf.faq.3.answer':
+    'It removes everything inside the areas you mark, and the comments, form fields and links on those pages. It does not change the document\'s title, author or other properties, its bookmarks, or files attached to it, any of which could mention what you redacted. Edit metadata will show you the properties and can remove them all.',
+
+  // --- The region drawer (FR-122) ---------------------------------------------------------
+  //
+  // Shared, because none of it names the operation. The whole-page button is the UI-07
+  // alternative: dragging out a rectangle cannot be done from a keyboard, and marking all of a
+  // page can.
+
+  'region-drawer.label': 'Page preview. Drag across it to mark an area.',
+  'region-drawer.remove': 'Remove',
+  'region-drawer.whole-page': 'Mark the whole page',
+
   // --- The signature pad (FR-118) --------------------------------------------------------
   //
   // Shared, because none of it names the operation. The alternative sentence is UI-07's: a canvas
@@ -1221,6 +1276,13 @@ export const en: StringCatalogue = Object.freeze({
   'tool.sign-pdf.ui.result.heading': 'Your signed PDF is ready',
   'tool.sign-pdf.ui.result.summary.one': 'Signed {count} document.',
   'tool.sign-pdf.ui.result.summary.other': 'Signed {count} documents.',
+  'tool.redact-pdf.ui.selection.heading': 'File to redact',
+  'tool.redact-pdf.ui.progress.stage.process': 'Removing what you marked',
+  'tool.redact-pdf.ui.progress.stage.assemble': 'Building the redacted PDF',
+  'tool.redact-pdf.ui.result.heading': 'Your redacted PDF is ready',
+  'tool.redact-pdf.ui.result.summary.one': 'Redacted {count} page. Look through it before you send it.',
+  'tool.redact-pdf.ui.result.summary.other':
+    'Redacted {count} pages. Look through them before you send it.',
 
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
@@ -1479,6 +1541,23 @@ export const en: StringCatalogue = Object.freeze({
   'tool.sign-pdf.ui.needed': 'Add your signature to continue.',
   'tool.sign-pdf.ui.not-digital':
     'This puts a picture of your signature on the page. It is not a digital signature: it does not prove who signed, or that the document has not changed since.',
+
+  // --- Redact PDF: marking areas (FR-122) -------------------------------------------------
+
+  'tool.redact-pdf.ui.page.label': 'Page to mark',
+  'tool.redact-pdf.ui.page.option': 'Page {page}',
+  'tool.redact-pdf.ui.draw.heading': 'Mark what to remove',
+  'tool.redact-pdf.ui.draw.hint':
+    'Drag across anything you want removed. Every area you mark will be painted black and deleted from the file.',
+  'tool.redact-pdf.ui.drawing-page': 'Drawing the page.',
+  'tool.redact-pdf.ui.marked.heading': 'Marked for removal',
+  'tool.redact-pdf.ui.marked.item': 'Page {page}, area {position}',
+  'tool.redact-pdf.ui.marked.none': 'Nothing is marked yet.',
+  'tool.redact-pdf.ui.needed': 'Mark at least one area to continue.',
+  'tool.redact-pdf.ui.pictures':
+    'Pages you redact are turned into pictures, so their text can no longer be selected or searched. That is what makes the marked content gone rather than hidden. Pages you do not mark are left as they are.',
+  'tool.redact-pdf.ui.not-removed':
+    "This does not change the document's title, author or other properties, its bookmarks, or attached files. Check those separately if they could mention what you are removing.",
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',
