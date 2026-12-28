@@ -26,16 +26,20 @@
  * `vitest` without building — who gets a stale pass rather than a stale failure. Worth stating;
  * not worth a content hash of the source tree to close.
  *
- * ## Scope: this is about qpdf
+ * ## pdf-lib too, since Batch F
  *
- * Deliberately, and the limit is worth stating so that nobody reads the absence as a clean bill
- * of health. pdf-lib's equivalent is **not** asserted here, because it does not currently hold:
- * `JpgToPdfTool` and `PdfToJpgTool` value-import constants from `@misterpdf/tools-client`,
- * which pulls the package index — and therefore pdf-lib — into those two page bundles. It slips
- * past `routes.test.ts` because that file's scan matches single-line imports and both are
- * written across several lines. That is a finding about Batch C rather than about Batch D, it
- * predates this file, and fixing it means editing those islands. Recorded here because this is
- * where somebody will look for it.
+ * This file first asserted qpdf alone, and said why: pdf-lib's equivalent did not hold. Two
+ * islands value-import constants from `@misterpdf/tools-client`, and the thumbnail renderer
+ * value-imports `classifyRenderFailure` from it, and with nothing telling the bundler the
+ * package was free of side effects, each of those imports kept the whole package index — pdf-lib
+ * included — in a page chunk. Twelve routes loaded 175KB of pdf-lib, compressed, before the
+ * page was interactive: over PR-03's whole first-load budget by itself, for a library those
+ * pages never call.
+ *
+ * `"sideEffects": false` in `packages/tools-client/package.json` is the fix, and it is the true
+ * statement: no module in the package does anything when imported but define things. The last
+ * block below is what keeps it true — a module that acquires a top-level side effect, or a page
+ * that reaches pdf-lib some other way, fails here rather than in a visitor's download.
  */
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -205,5 +209,41 @@ describe('FR-501: qpdf is fetched on interaction, from its own two routes', () =
       return !reaching.has(name.slice(0, name.indexOf('.worker-')));
     });
     expect(unexpected).toEqual([]);
+  });
+});
+
+/**
+ * pdf-lib's own producer string, which it carries as a default and every chunk containing the
+ * library therefore contains. Shaped like something only pdf-lib emits, for the reason `QPDF`
+ * is: pdf.js, which pages do load lazily to draw thumbnails, has classes called `PDFDocument`
+ * too, and a marker that matched them would fail every page for the wrong engine.
+ */
+const PDF_LIB = /Hopding\/pdf-lib/;
+
+describe('PR-03, FR-501: pdf-lib is in the workers and nowhere a page loads', () => {
+  it('finds pdf-lib somewhere, or this asserts nothing', () => {
+    const carrying = builtChunks().filter((name) => PDF_LIB.test(chunkText(name)));
+    expect(carrying.length).toBeGreaterThan(0);
+    for (const chunk of carrying) {
+      // Only ever a worker: the tools run off the main thread (PR-12), and a shared chunk
+      // carrying the library is the shape the bug took.
+      expect(chunk, `${chunk} carries pdf-lib and is not a worker`).toContain('.worker-');
+    }
+  });
+
+  it('keeps pdf-lib out of every page bundle, on every route', () => {
+    for (const tool of clientTools) {
+      for (const chunk of pageChunkClosure(`${tool.id}.html`)) {
+        expect(chunkText(chunk), `${tool.id} loads ${chunk}, which carries pdf-lib`).not.toMatch(
+          PDF_LIB,
+        );
+      }
+    }
+  });
+
+  it('keeps pdf-lib out of the index', () => {
+    for (const chunk of pageChunkClosure('index.html')) {
+      expect(chunkText(chunk), `the index loads ${chunk}`).not.toMatch(PDF_LIB);
+    }
   });
 });
