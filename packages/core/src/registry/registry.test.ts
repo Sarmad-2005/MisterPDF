@@ -134,11 +134,11 @@ describe('the tool registry', () => {
   it('finds a registered tool and refuses an unregistered one', () => {
     expect(findTool('merge-pdf')?.path).toBe('/merge-pdf');
     expect(findTool('split-pdf')?.path).toBe('/split-pdf');
-    // A tool the specification lists and the registry does not: FR-115, not yet built. It
-    // used to be `remove-pages`, which Batch A built, then `crop-pdf`, which Batch B did, and
-    // then `jpg-to-pdf`, which Batch C did — the replacement has to be a tool that is
-    // genuinely still absent, or this asserts nothing.
-    expect(findTool('compress-pdf')).toBeUndefined();
+    // A tool the specification lists and the registry does not: FR-201, not yet built. It
+    // used to be `remove-pages`, which Batch A built, then `crop-pdf`, which Batch B did, then
+    // `jpg-to-pdf`, which Batch C did, and then `compress-pdf`, which Batch F did — the
+    // replacement has to be a tool that is genuinely still absent, or this asserts nothing.
+    expect(findTool('pdf-to-word')).toBeUndefined();
     expect(findTool('')).toBeUndefined();
   });
 });

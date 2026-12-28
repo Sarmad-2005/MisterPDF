@@ -132,6 +132,7 @@ export const en: StringCatalogue = Object.freeze({
 
   // --- Quantities -----------------------------------------------------------------------
   'unit.megabytes': '{value} MB',
+  'unit.kilobytes': '{value} KB',
   'unit.seconds.one': '{value} second',
   'unit.seconds.other': '{value} seconds',
   'unit.minutes.one': '{value} minute',
@@ -1044,6 +1045,48 @@ export const en: StringCatalogue = Object.freeze({
   // whether what moves is a watermark, a page number or a crop window, and the heading that
   // does name the operation arrives as a prop like the page grid's.
 
+  // --- Compress PDF (FR-115) -------------------------------------------------------------
+  //
+  // Honest about the method, because it decides who this helps: the saving comes from the
+  // pictures in a document, so a scanned contract shrinks a lot and a text-only report hardly
+  // at all. Saying so up front is better than a visitor finding out from a 2% result.
+
+  'tool.compress-pdf.title': 'Compress a PDF in your browser | MisterPDF',
+  'tool.compress-pdf.meta-description':
+    'Make a PDF smaller by shrinking the photos and scans inside it, at the quality you choose. Your file never leaves your device.',
+
+  'tool.compress-pdf.heading': 'Compress PDF',
+  'tool.compress-pdf.summary':
+    'Make a PDF smaller so it fits through an email or an upload form, and see exactly how much smaller it got.',
+  'tool.compress-pdf.action': 'Compress PDF',
+
+  'tool.compress-pdf.steps.heading': 'How to compress a PDF',
+  'tool.compress-pdf.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.compress-pdf.steps.2':
+    'Choose how much to compress it. The recommended setting suits email and most upload forms.',
+  'tool.compress-pdf.steps.3':
+    'Press compress PDF, check the new size, and download the smaller document.',
+
+  'tool.compress-pdf.about.heading': 'About compressing a PDF',
+  'tool.compress-pdf.about.body':
+    'Most large PDFs are large because of the pictures in them: scanned pages, photos taken on a phone, images pasted in at far more detail than a screen or a printer can use. This makes those pictures smaller. Each one is reduced to the detail the setting you choose allows and saved again in a more compact form, and the rest of the file is tidied without changing anything you can see. Light keeps pictures sharp enough to print. Recommended suits email, the web and most upload forms. Strong makes the smallest file and is best for reading on a screen, where softer pictures do not matter. Text, fonts and drawings are left exactly as they are, so a document that is mostly text may only get a little smaller. If the result would not be smaller at all, you get your original file back, unchanged, and are told so.',
+
+  'tool.compress-pdf.privacy.heading': 'Your file never leaves your device',
+  'tool.compress-pdf.privacy.body':
+    'The work runs inside your browser and uses your own device to do it. Your document is not uploaded, not stored, and not sent to us, so there is no copy of it anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and compress a file anyway. It still works.',
+
+  'tool.compress-pdf.faq.heading': 'Questions',
+  'tool.compress-pdf.faq.1.question': 'Will compressing my PDF make it look worse?',
+  'tool.compress-pdf.faq.1.answer':
+    'Only the pictures in it can change, and only as much as the setting you pick allows. Text, fonts and line drawings are not touched, so they stay as sharp as they were. Light is hard to tell apart from the original even on paper; Strong is noticeably softer if you zoom in on a photo.',
+  'tool.compress-pdf.faq.2.question': 'Why did my PDF hardly get smaller?',
+  'tool.compress-pdf.faq.2.answer':
+    'Because there was little in it to shrink. A document that is mostly text is usually small already, and what size it has comes from its fonts, which this does not change. Documents with scans or photos in them are where the large savings are.',
+  'tool.compress-pdf.faq.3.question': 'Is my original file changed?',
+  'tool.compress-pdf.faq.3.answer':
+    'No. You download a new, smaller copy and the original stays exactly as it was, so you can try a different setting or keep using the original if you prefer.',
+
   // --- Redact PDF (FR-122) ---------------------------------------------------------------
   //
   // The copy has one job beyond the usual: to say plainly what makes this different from
@@ -1276,6 +1319,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.sign-pdf.ui.result.heading': 'Your signed PDF is ready',
   'tool.sign-pdf.ui.result.summary.one': 'Signed {count} document.',
   'tool.sign-pdf.ui.result.summary.other': 'Signed {count} documents.',
+  'tool.compress-pdf.ui.selection.heading': 'File to compress',
+  'tool.compress-pdf.ui.progress.stage.process': 'Shrinking the pictures',
+  'tool.compress-pdf.ui.progress.stage.assemble': 'Building the smaller PDF',
+  'tool.compress-pdf.ui.result.heading': 'Your compressed PDF is ready',
+  'tool.compress-pdf.ui.result.summary.one': 'Compressed {count} document.',
+  'tool.compress-pdf.ui.result.summary.other': 'Compressed {count} documents.',
   'tool.redact-pdf.ui.selection.heading': 'File to redact',
   'tool.redact-pdf.ui.progress.stage.process': 'Removing what you marked',
   'tool.redact-pdf.ui.progress.stage.assemble': 'Building the redacted PDF',
@@ -1541,6 +1590,24 @@ export const en: StringCatalogue = Object.freeze({
   'tool.sign-pdf.ui.needed': 'Add your signature to continue.',
   'tool.sign-pdf.ui.not-digital':
     'This puts a picture of your signature on the page. It is not a digital signature: it does not prove who signed, or that the document has not changed since.',
+
+  // --- Compress PDF: levels and the size report (FR-115) ----------------------------------
+
+  'tool.compress-pdf.ui.level.heading': 'How much to compress',
+  'tool.compress-pdf.ui.level.light': 'Light',
+  'tool.compress-pdf.ui.level.light.hint': 'Pictures stay sharp enough to print.',
+  'tool.compress-pdf.ui.level.balanced': 'Recommended',
+  'tool.compress-pdf.ui.level.balanced.hint': 'For email, the web and most upload forms.',
+  'tool.compress-pdf.ui.level.strong': 'Strong',
+  'tool.compress-pdf.ui.level.strong.hint': 'The smallest file. Pictures look softer; best for reading on screen.',
+  'tool.compress-pdf.ui.note':
+    'The saving comes from the photos and scans in your PDF. A document that is mostly text may only get a little smaller.',
+  'tool.compress-pdf.ui.report.heading': 'Size',
+  'tool.compress-pdf.ui.report.original': 'Before: {size}',
+  'tool.compress-pdf.ui.report.result': 'After: {size}',
+  'tool.compress-pdf.ui.report.saved': '{percent}% smaller',
+  'tool.compress-pdf.ui.report.none':
+    "This PDF couldn't be made any smaller, so the download is your original file, unchanged.",
 
   // --- Redact PDF: marking areas (FR-122) -------------------------------------------------
 

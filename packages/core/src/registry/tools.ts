@@ -471,6 +471,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-115. The first entry in 'optimise', carried empty since the taxonomy was written. One
+  // document, because the size report is a sentence about one file: "4.2 MB to 1.1 MB" means
+  // nothing summed over three.
+  Object.freeze({
+    id: 'compress-pdf',
+    path: '/compress-pdf',
+    category: 'optimise',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

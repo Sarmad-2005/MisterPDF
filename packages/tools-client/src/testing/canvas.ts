@@ -150,3 +150,16 @@ export async function scanLikeJpeg(width: number, height: number, quality = 0.95
   context.fillRect(Math.floor(width / 10), Math.floor(height / 2), Math.floor(width / 2), Math.floor(height / 20) + 1);
   return new Uint8Array(await canvas.encode('jpeg', Math.round(quality * PERCENT)));
 }
+
+/** A PNG of the given size, patterned so it does not compress to nothing. */
+export async function patternedPng(width: number, height: number): Promise<Uint8Array> {
+  const canvas = createCanvas(width, height);
+  const context = canvas.getContext('2d');
+  for (let y = 0; y < height; y += 3) {
+    for (let x = 0; x < width; x += 3) {
+      context.fillStyle = `rgb(${(x * 7 + y) % 256},${(x + y * 3) % 256},${(x * y) % 256})`;
+      context.fillRect(x, y, 3, 3);
+    }
+  }
+  return new Uint8Array(await canvas.encode('png'));
+}

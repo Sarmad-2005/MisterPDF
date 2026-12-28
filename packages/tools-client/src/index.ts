@@ -180,3 +180,9 @@ export type { SignatureContent, SignatureTarget, SignPdfOptions } from './sign-p
 // form fields are removed from the file — not covered.
 export { redactPdf } from './redact-pdf/redact-pdf.js';
 export type { RedactionRegion, RedactPdfOptions } from './redact-pdf/redact-pdf.js';
+
+// FR-115. Image downsampling and JPEG re-encoding through the browser's own codec, plus lossless
+// structural savings — the permissively licensed route (CON-03, LIC-03); no Ghostscript, no
+// MuPDF. Never returns a larger file. The levels are exported because the island offers them.
+export { compressPdf, COMPRESSION_LEVELS, DEFAULT_LEVEL } from './compress-pdf/compress-pdf.js';
+export type { CompressionLevel, CompressPdfOptions } from './compress-pdf/compress-pdf.js';

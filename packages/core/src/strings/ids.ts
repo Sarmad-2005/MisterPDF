@@ -71,6 +71,7 @@ export type LabelStringId =
  */
 export type UnitStringId =
   | 'unit.megabytes'
+  | 'unit.kilobytes'
   | 'unit.seconds.one'
   | 'unit.seconds.other'
   | 'unit.minutes.one'
@@ -663,6 +664,22 @@ export type RedactUiStringId =
   | 'tool.redact-pdf.ui.pictures'
   | 'tool.redact-pdf.ui.not-removed';
 
+/** Compress PDF's own vocabulary (FR-115): the three levels and the size report. */
+export type CompressUiStringId =
+  | 'tool.compress-pdf.ui.level.heading'
+  | 'tool.compress-pdf.ui.level.light'
+  | 'tool.compress-pdf.ui.level.light.hint'
+  | 'tool.compress-pdf.ui.level.balanced'
+  | 'tool.compress-pdf.ui.level.balanced.hint'
+  | 'tool.compress-pdf.ui.level.strong'
+  | 'tool.compress-pdf.ui.level.strong.hint'
+  | 'tool.compress-pdf.ui.note'
+  | 'tool.compress-pdf.ui.report.heading'
+  | 'tool.compress-pdf.ui.report.original'
+  | 'tool.compress-pdf.ui.report.result'
+  | 'tool.compress-pdf.ui.report.saved'
+  | 'tool.compress-pdf.ui.report.none';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -688,7 +705,8 @@ export type StringId =
   | MetadataUiStringId
   | FillFormUiStringId
   | SignUiStringId
-  | RedactUiStringId;
+  | RedactUiStringId
+  | CompressUiStringId;
 
 /**
  * A complete set of strings for one language.

@@ -66,6 +66,7 @@ export const TOOL_IDS = [
   // through the Batch C page renderer, and Redact (FR-122) is the safety-critical one: it
   // replaces a redacted page with a picture of itself, because covering text removes nothing.
   'redact-pdf',
+  'compress-pdf',
 ] as const;
 
 /** A tool the product ships. */
