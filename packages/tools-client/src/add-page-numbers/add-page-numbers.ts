@@ -19,15 +19,8 @@
  *
  * ## Numbering counts the pages it stamps, not the pages of the document
  *
- * Stamp pages 5 to 12 with a starting value of 1 and page 5 gets "1". The alternative —
- * numbering by position in the document, so page 5 gets "5" — makes `startAt` meaningless,
- * since that is exactly what a starting value is for: a document whose first two pages are a
- * cover and a contents page, numbered from 1 at the third.
- *
- * `{total}` follows from the same decision. It is the highest number in the run,
- * `startAt + count - 1`, so starting at 5 over eight pages reads "5 of 12" and the last page
- * reads "12 of 12". `{pages}` is there for anybody who genuinely wants the document's own
- * length, which is a different question and gets a different token.
+ * Which is `../overlay/numbering.ts`, shared with FR-110 — both tools substitute `{n}` and
+ * `{total}` and both have to answer "what number does this page get" the same way.
  *
  * ## Why this rebuilds nothing
  *
@@ -44,7 +37,6 @@ import {
   asFileContent,
   checkOverlayPlacement,
   checkPageSelection,
-  createError,
   defineTool,
   expandTokens,
   derivedName,
@@ -67,16 +59,7 @@ import {
   drawPlacedText,
   embedOverlayFont,
 } from '../overlay/text.js';
-
-/**
- * The largest starting value.
- *
- * Not arbitrary: beyond `Number.MAX_SAFE_INTEGER` a count stops being exact, and a value
- * this large is a caller's bug rather than a document with that many pages. It is checked so
- * that FR-601's callers get `invalid_input` rather than a document stamped with
- * `1e+21`.
- */
-const START_BOUNDS = Object.freeze({ min: -1_000_000, max: 1_000_000 });
+import { checkStartValue, tokenValuesFor } from '../overlay/numbering.js';
 
 /** What numbering can be told. */
 export interface AddPageNumbersOptions {
@@ -86,9 +69,8 @@ export interface AddPageNumbersOptions {
   /**
    * The number the first stamped page gets.
    *
-   * FR-108's "starting value". Negative values are permitted and are not a mistake: a
-   * document whose front matter is numbered separately may legitimately want the body to
-   * start at 1 while the run begins earlier.
+   * FR-108's "starting value". What it means for the rest of the run, and why a negative
+   * one is permitted, is in `../overlay/numbering.ts`.
    */
   readonly startAt: number;
   /**
@@ -115,13 +97,8 @@ export const addPageNumbers: ToolModule<AddPageNumbersOptions> =
       const badPlacement = checkOverlayPlacement(options.placement);
       if (badPlacement !== undefined) throwToolError(badPlacement);
 
-      if (
-        !Number.isSafeInteger(options.startAt) ||
-        options.startAt < START_BOUNDS.min ||
-        options.startAt > START_BOUNDS.max
-      ) {
-        throwToolError(createError('InvalidInput', { expectation: 'numeric-value' }));
-      }
+      const badStart = checkStartValue(options.startAt);
+      if (badStart !== undefined) throwToolError(badStart);
 
       const badSize = checkFontSize(options.fontSizePt);
       if (badSize !== undefined) throwToolError(badSize);
@@ -142,11 +119,6 @@ export const addPageNumbers: ToolModule<AddPageNumbersOptions> =
       const badTemplate = checkDrawableText(font, options.template);
       if (badTemplate !== undefined) throwToolError(badTemplate);
 
-      // The highest number in the run, which is what `{total}` stands for. See the heading:
-      // it follows the stamped pages rather than the document's length, because that is what
-      // makes a starting value mean anything.
-      const total = options.startAt + numbering.length - 1;
-
       ctx.onProgress({
         determinacy: 'determinate',
         stage: 'process',
@@ -158,16 +130,20 @@ export const addPageNumbers: ToolModule<AddPageNumbersOptions> =
         for (const [index, pageIndex] of numbering.entries()) {
           ctx.signal.throwIfAborted();
 
-          const text = expandTokens(options.template, {
-            n: options.startAt + index,
-            total,
-            pages: pageCount,
-            // No clock: `ToolContext` is a progress callback and an abort signal, so a date
-            // token in this tool's template expands to nothing it can know. The header and
-            // footer tool is the one that takes a date, as an option, from whoever knows
-            // what language the user is in.
-            date: '',
-          });
+          const text = expandTokens(
+            options.template,
+            tokenValuesFor({
+              startAt: options.startAt,
+              index,
+              count: numbering.length,
+              pageCount,
+              // No clock: `ToolContext` is a progress callback and an abort signal, so a
+              // date token in this tool's template expands to nothing it can know. The
+              // header and footer tool is the one that takes a date, as an option, from
+              // whoever knows what language the user is in.
+              date: '',
+            }),
+          );
 
           const page = document.getPage(pageIndex);
           drawPlacedText(page, {

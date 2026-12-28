@@ -42,3 +42,9 @@ export type {
   WatermarkContent,
   WatermarkTiling,
 } from './add-watermark/add-watermark.js';
+
+export { addHeaderFooter, BAND_BOUNDS } from './add-header-footer/add-header-footer.js';
+export type {
+  AddHeaderFooterOptions,
+  HeaderFooterBand,
+} from './add-header-footer/add-header-footer.js';

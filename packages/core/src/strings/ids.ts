@@ -397,6 +397,43 @@ export type WatermarkUiStringId =
   | 'tool.add-watermark.ui.tiling.rows'
   | 'tool.add-watermark.ui.not-security';
 
+/**
+ * Add header and footer's own form — FR-110, D-16.
+ *
+ * Its own group because a header and a footer are this tool's vocabulary and nothing else's.
+ * Two bands, each with its own text, its own position and nothing shared but a size.
+ *
+ * `tokens.*` is the help beside the text boxes, and the token names are **not** in those
+ * sentences: each takes a `{token}` parameter the component fills from `TOKEN_NAMES`. A
+ * catalogue that spelled `{n}` out would be a catalogue a translator could mistype into a
+ * token the expander does not know — which is drawn onto the user's page with the braces
+ * still in it.
+ *
+ * `footer.template` is the one entry here that is not read by a component at all. It is the
+ * default footer text, handed to the tool and drawn into the document, which is why "Page"
+ * and "of" are in the catalogue rather than in the tool (UI-11).
+ */
+export type HeaderFooterUiStringId =
+  | 'tool.add-header-footer.ui.header.heading'
+  | 'tool.add-header-footer.ui.header.enabled'
+  | 'tool.add-header-footer.ui.header.label'
+  | 'tool.add-header-footer.ui.header.placeholder'
+  | 'tool.add-header-footer.ui.header.position'
+  | 'tool.add-header-footer.ui.footer.heading'
+  | 'tool.add-header-footer.ui.footer.enabled'
+  | 'tool.add-header-footer.ui.footer.label'
+  | 'tool.add-header-footer.ui.footer.position'
+  | 'tool.add-header-footer.ui.footer.template'
+  | 'tool.add-header-footer.ui.font-size'
+  | 'tool.add-header-footer.ui.start-at'
+  | 'tool.add-header-footer.ui.date.label'
+  | 'tool.add-header-footer.ui.tokens.heading'
+  | 'tool.add-header-footer.ui.tokens.n'
+  | 'tool.add-header-footer.ui.tokens.total'
+  | 'tool.add-header-footer.ui.tokens.pages'
+  | 'tool.add-header-footer.ui.tokens.date'
+  | 'tool.add-header-footer.ui.none';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -412,7 +449,8 @@ export type StringId =
   | RotateUiStringId
   | CropUiStringId
   | PageNumbersUiStringId
-  | WatermarkUiStringId;
+  | WatermarkUiStringId
+  | HeaderFooterUiStringId;
 
 /**
  * A complete set of strings for one language.

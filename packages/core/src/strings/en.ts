@@ -670,6 +670,44 @@ export const en: StringCatalogue = Object.freeze({
   'tool.add-watermark.faq.3.answer':
     'The built-in font this tool uses covers the Latin alphabet and no other script, so Urdu, Arabic, Chinese and others cannot be drawn with it. Rather than stamping empty boxes onto your pages, the tool refuses and tells you. An image watermark has no such limit: text set in any script can be saved as a PNG and used that way.',
 
+  // --- Add header and footer (FR-110) -----------------------------------------------------
+
+  'tool.add-header-footer.title': 'Add a header and footer to a PDF | MisterPDF',
+  'tool.add-header-footer.meta-description':
+    'Put a line of text at the top or bottom of every page of a PDF, with page numbers and the date. Your file never leaves your device. Free, no sign-up.',
+
+  'tool.add-header-footer.heading': 'Add header and footer',
+  'tool.add-header-footer.summary':
+    'Put a line of text along the top or the bottom of your pages. Include the page number, the total and the date by typing a token.',
+  'tool.add-header-footer.action': 'Add header and footer',
+
+  'tool.add-header-footer.steps.heading': 'How to add a header and footer to a PDF',
+  'tool.add-header-footer.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.add-header-footer.steps.2':
+    'Type the text you want at the top, the bottom, or both, and position each one on the preview.',
+  'tool.add-header-footer.steps.3':
+    'Press add header and footer, then download the finished PDF.',
+
+  'tool.add-header-footer.about.heading': 'About headers and footers',
+  'tool.add-header-footer.about.body':
+    'A header and a footer are a line of text along the top and the bottom of each page, and this tool draws them as real text in a standard font that every PDF reader already has, so nothing is rendered to an image and the file barely grows. You can have one or both, and each is positioned independently on the preview, so a footer can sit to the left while the page number sits to the right. Anything you type is drawn exactly as typed, with four exceptions: type a token and the tool fills it in per page. The date is one you supply rather than one the tool reads from a clock, because the tool has no way of knowing which language you want it written in. Pages you did not choose are left completely untouched, which is how you keep a cover page clean.',
+
+  'tool.add-header-footer.privacy.heading': 'Your file never leaves your device',
+  'tool.add-header-footer.privacy.body':
+    'The work runs inside your browser and uses your own device to do it. Your document is not uploaded, not stored, and not sent to us, so there is no copy of it anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and add a footer anyway. It still works.',
+
+  'tool.add-header-footer.faq.heading': 'Questions',
+  'tool.add-header-footer.faq.1.question': 'How do I put the page number in the footer?',
+  'tool.add-header-footer.faq.1.answer':
+    'Type the page-number token where you want the number to appear, and the tool fills it in on each page. The tokens are listed beside the text box, and you can mix them with your own words, so a footer can read "Page 3 of 10" or just "3" depending on what you type around them.',
+  'tool.add-header-footer.faq.2.question': 'Why do I have to type the date myself?',
+  'tool.add-header-footer.faq.2.answer':
+    'Because the tool cannot know how you want it written. The third of April is 3/4 in most of the world and 4/3 in the United States, and a tool that guessed would be wrong for half the people using it and wrong in a way they would not spot. The field starts with today\u2019s date already in it, so in the usual case there is nothing to do.',
+  'tool.add-header-footer.faq.3.question': 'Can I have a different footer on different pages?',
+  'tool.add-header-footer.faq.3.answer':
+    'Not in one pass, but you can do it in two. Choose the first set of pages, add that footer and download; then add the result back and do the second set. Each run only touches the pages you chose, so the two do not interfere.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -779,6 +817,13 @@ export const en: StringCatalogue = Object.freeze({
   'tool.add-watermark.ui.result.summary.one': 'Watermarked {count} page.',
   'tool.add-watermark.ui.result.summary.other': 'Watermarked {count} pages.',
 
+  'tool.add-header-footer.ui.selection.heading': 'Choose pages to stamp',
+  'tool.add-header-footer.ui.progress.stage.process': 'Adding the text',
+  'tool.add-header-footer.ui.progress.stage.assemble': 'Building the finished PDF',
+  'tool.add-header-footer.ui.result.heading': 'Your PDF is ready',
+  'tool.add-header-footer.ui.result.summary.one': 'Stamped {count} page.',
+  'tool.add-header-footer.ui.result.summary.other': 'Stamped {count} pages.',
+
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
   'tool.rotate-pages.ui.turn.heading': 'Which way to turn',
@@ -840,6 +885,38 @@ export const en: StringCatalogue = Object.freeze({
 
   'tool.add-watermark.ui.not-security':
     'A watermark sits on top of the page and can be removed by anybody with a PDF editor. It marks a copy; it does not protect one.',
+
+  // --- Add header and footer: its own form (FR-110) -------------------------------------
+
+  'tool.add-header-footer.ui.header.heading': 'Header',
+  'tool.add-header-footer.ui.header.enabled': 'Add a header',
+  'tool.add-header-footer.ui.header.label': 'Header text',
+  'tool.add-header-footer.ui.header.placeholder': 'Quarterly report',
+  'tool.add-header-footer.ui.header.position': 'Where the header goes',
+
+  'tool.add-header-footer.ui.footer.heading': 'Footer',
+  'tool.add-header-footer.ui.footer.enabled': 'Add a footer',
+  'tool.add-header-footer.ui.footer.label': 'Footer text',
+  'tool.add-header-footer.ui.footer.position': 'Where the footer goes',
+  // A real template, drawn into the document, which is why the words are here and not in the
+  // tool: a footer reading "Page" is English inside somebody's file (UI-11).
+  'tool.add-header-footer.ui.footer.template': 'Page {n} of {total}',
+
+  'tool.add-header-footer.ui.font-size': 'Text size (points)',
+  'tool.add-header-footer.ui.start-at': 'First page is numbered',
+
+  'tool.add-header-footer.ui.date.label': 'Date to insert',
+
+  // The token names themselves are passed in as {token}, not written out here. They are
+  // syntax the tool matches on rather than words, so a translator must not be able to
+  // mistype one — and the sentence around them is theirs to order as their language needs.
+  'tool.add-header-footer.ui.tokens.heading': 'Type these to fill them in per page',
+  'tool.add-header-footer.ui.tokens.n': 'Type {token} for the page number.',
+  'tool.add-header-footer.ui.tokens.total': 'Type {token} for the last number in the run.',
+  'tool.add-header-footer.ui.tokens.pages': 'Type {token} for how many pages the document has.',
+  'tool.add-header-footer.ui.tokens.date': 'Type {token} for the date you set below.',
+
+  'tool.add-header-footer.ui.none': 'Switch on a header or a footer to continue.',
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',

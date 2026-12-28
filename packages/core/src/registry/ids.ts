@@ -45,6 +45,7 @@ export const TOOL_IDS = [
   'crop-pdf',
   'add-page-numbers',
   'add-watermark',
+  'add-header-footer',
 ] as const;
 
 /** A tool the product ships. */

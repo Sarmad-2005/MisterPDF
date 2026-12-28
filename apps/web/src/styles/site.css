@@ -890,3 +890,14 @@ body {
   color: var(--mp-ink-soft);
   font-size: 0.9375rem;
 }
+
+/* The token list beside the header and footer text boxes (FR-110). A list rather than a
+   paragraph because each line is one thing the user can type, and a reader skimming for the
+   page-number token should find it without reading a sentence about the others. */
+.mp-overlay__tokens {
+  margin: 0 0 0.75rem;
+  padding-left: 1.25rem;
+  color: var(--mp-ink-soft);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}

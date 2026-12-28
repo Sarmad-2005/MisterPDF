@@ -89,9 +89,23 @@ function decodedStream(stream: PDFRawStream): string {
   const filter = stream.dict.get(PDFName.of('Filter'));
   const compressed = filter !== undefined && String(filter).includes('FlateDecode');
   const raw = compressed ? unzlibSync(stream.contents) : stream.contents;
-  // Latin-1, because a content stream's literal strings are bytes and WinAnsi is a superset
-  // of Latin-1 for the range these tools can draw. Decoding as UTF-8 would mangle them.
-  return new TextDecoder('latin1').decode(raw);
+  return decodeWinAnsi(raw);
+}
+
+/**
+ * Bytes as WinAnsi, which is what pdf-lib encodes a standard font's text in.
+ *
+ * `TextDecoder` knows it as `windows-1252`. **Not `latin1`**, which is the near-miss that
+ * cost an afternoon: the two agree below 0x80 and disagree exactly where typography lives —
+ * an em dash is 0x97 in WinAnsi and a control character in Latin-1 — so a footer reading
+ * "1 \u2014 2026-12-28" came back as "1 \u0097 2026-12-28" and the assertion about it looked
+ * like a bug in the tool. Not UTF-8 either, which would mangle the bytes outright.
+ *
+ * Used by both paths. The hexadecimal form rebuilds bytes of its own and decoding those with
+ * `String.fromCharCode` would reintroduce Latin-1 one layer down, where it is harder to see.
+ */
+function decodeWinAnsi(bytes: Uint8Array): string {
+  return new TextDecoder('windows-1252').decode(bytes);
 }
 
 /**
@@ -179,12 +193,12 @@ function readHexadecimal(stream: string, start: number): [string, number] {
   }
 
   const padded = digits.length % 2 === 0 ? digits : `${digits}0`;
-  let value = '';
-  for (let at = 0; at < padded.length; at += 2) {
-    value += String.fromCharCode(Number.parseInt(padded.slice(at, at + 2), 16));
+  const bytes = new Uint8Array(padded.length / 2);
+  for (let at = 0; at < bytes.length; at += 1) {
+    bytes[at] = Number.parseInt(padded.slice(at * 2, at * 2 + 2), 16);
   }
 
-  return [value, index + 1];
+  return [decodeWinAnsi(bytes), index + 1];
 }
 
 /** One escape from a PDF literal string (ISO 32000-1, 7.3.4.2). */

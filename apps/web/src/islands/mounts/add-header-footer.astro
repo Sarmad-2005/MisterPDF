@@ -1,0 +1,37 @@
+---
+/**
+ * Add header and footer's island, mounted — FR-110, INV-5, D-15.
+ *
+ * One file per tool, named for its slug, holding the two things INV-5's generated route cannot
+ * derive: which component this tool mounts, and what that component is handed. The route finds
+ * it by name and never learns which tool it is looking at — see `../registry.ts` for why this
+ * is a directory rather than a lookup table in TypeScript.
+ *
+ * No output bound: a header and a footer produce one document and there is nothing to bound.
+ *
+ * `thumbnailEdgePx` does double duty here as on the other three Batch B routes. The page grid
+ * rasterises every page to decide which to stamp, and the two overlay positioners preview the
+ * first of them — one rasterisation serving all three (HW-02, PR-12).
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { AddHeaderFooterTool } from '../AddHeaderFooterTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<AddHeaderFooterTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  thumbnailEdgePx={web.pageGrid.thumbnailEdgePx}
+  toolId={tool.id}
+/>

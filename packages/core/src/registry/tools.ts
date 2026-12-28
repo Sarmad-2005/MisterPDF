@@ -307,6 +307,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-110. One document and one output, like page numbers: the bands are text the caller
+  // supplies rather than a file, so nothing else has to arrive. `edit` rather than `organise`
+  // because it changes what a page says rather than which pages there are.
+  Object.freeze({
+    id: 'add-header-footer',
+    path: '/add-header-footer',
+    category: 'edit',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

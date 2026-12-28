@@ -51,6 +51,10 @@ describe('the English catalogue', () => {
     // before the number cannot be translated by a catalogue that owns only the label.
     'percent',
     'degrees',
+    // The token help beside FR-110's text boxes. The component supplies the token's own
+    // spelling from `TOKEN_NAMES`, so a translator cannot mistype `{n}` into a token the
+    // expander does not know — see `HeaderFooterUiStringId`.
+    'token',
   ];
 
   it('uses only placeholders the error renderer supplies', () => {
