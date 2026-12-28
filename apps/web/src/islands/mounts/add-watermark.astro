@@ -1,0 +1,36 @@
+---
+/**
+ * Add watermark's island, mounted — FR-109, INV-5, D-15.
+ *
+ * One file per tool, named for its slug, holding the two things INV-5's generated route cannot
+ * derive: which component this tool mounts, and what that component is handed.
+ *
+ * `maximumDocuments` is 2 on this route and 1 on the other three, which is the registry doing
+ * work rather than recording a fact: the watermark image is a second input document, because
+ * options must be plain data and `PlainOptions` rejects a `Uint8Array`. Intake takes both from
+ * one drop and the island sorts them by format.
+ *
+ * No output bound: watermarking produces one document and has nothing to bound.
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { AddWatermarkTool } from '../AddWatermarkTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<AddWatermarkTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  thumbnailEdgePx={web.pageGrid.thumbnailEdgePx}
+  toolId={tool.id}
+/>

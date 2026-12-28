@@ -287,6 +287,26 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-109, and the one entry in either batch that accepts more than one document — because
+  // the contract leaves it nowhere else to put the image. Options must be plain data, since
+  // they cross a `postMessage` boundary (DC-06) and must serialise to a request body
+  // (FR-601), and `PlainOptions` rejects a `Uint8Array`: a watermark image in the options does
+  // not compile. So it arrives as a second `InputDocument`, which is transferred rather than
+  // copied and therefore costs the main thread nothing (PR-12).
+  //
+  // Three accepted formats and `maximumDocuments: 2` follow from that. The tool sorts them by
+  // format rather than by position, so intake can accept a drop of two files in either order.
+  Object.freeze({
+    id: 'add-watermark',
+    path: '/add-watermark',
+    category: 'edit',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf', 'png', 'jpg']),
+    minimumDocuments: 1,
+    maximumDocuments: 2,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

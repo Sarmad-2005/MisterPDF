@@ -35,3 +35,10 @@ export type { CropPdfOptions } from './crop-pdf/crop-pdf.js';
 
 export { addPageNumbers } from './add-page-numbers/add-page-numbers.js';
 export type { AddPageNumbersOptions } from './add-page-numbers/add-page-numbers.js';
+
+export { addWatermark } from './add-watermark/add-watermark.js';
+export type {
+  AddWatermarkOptions,
+  WatermarkContent,
+  WatermarkTiling,
+} from './add-watermark/add-watermark.js';

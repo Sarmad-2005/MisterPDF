@@ -883,3 +883,10 @@ body {
   margin-top: 0.5rem;
   cursor: pointer;
 }
+
+/* A short explanatory line inside the positioner's control column (FR-109). */
+.mp-overlay__note {
+  margin: 0.5rem 0 0;
+  color: var(--mp-ink-soft);
+  font-size: 0.9375rem;
+}

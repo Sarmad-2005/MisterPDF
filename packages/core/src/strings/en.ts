@@ -630,6 +630,46 @@ export const en: StringCatalogue = Object.freeze({
   'tool.add-page-numbers.faq.3.answer':
     'Any language written in the Latin alphabet, including the words around the number such as "Page" and "of". Scripts outside it, Urdu and Arabic among them, cannot be drawn with the built-in font this tool uses and are refused rather than drawn as empty boxes. Plain digits work everywhere.',
 
+  // --- Add watermark (FR-109) -------------------------------------------------------------
+
+  'tool.add-watermark.title': 'Add a watermark to a PDF | MisterPDF',
+  'tool.add-watermark.meta-description':
+    'Stamp text or a logo across the pages of a PDF, at any angle and opacity, tiled or once. Your file never leaves your device. Free, no sign-up.',
+
+  'tool.add-watermark.heading': 'Add watermark',
+  'tool.add-watermark.summary':
+    'Stamp text or an image across your pages. Set the position, how faint it is, which way it leans, how large it is, and whether it repeats.',
+  'tool.add-watermark.action': 'Add watermark',
+
+  'tool.add-watermark.steps.heading': 'How to watermark a PDF',
+  'tool.add-watermark.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.add-watermark.steps.2':
+    'Type your text or add an image, then set where it goes, how faint it is and whether it repeats.',
+  'tool.add-watermark.steps.3': 'Press add watermark, then download the marked PDF.',
+
+  'tool.add-watermark.about.heading': 'About watermarks',
+  'tool.add-watermark.about.body':
+    'A watermark is drawn on top of the page, over whatever is already there. Text is drawn as real text in a standard font, so it stays crisp at any zoom and adds almost nothing to the file size; an image is embedded once for the whole document and referenced from each page, so marking a long report with a logo does not multiply its weight. Opacity is what makes a watermark readable through rather than over the content, and a faint diagonal across the middle is the arrangement most people are reaching for. Tiling repeats the mark in a grid, which is harder to crop out of a screenshot and is the reason to use it. Everything is measured against each page in turn, so a document mixing page sizes gets a proportionally placed mark on every one rather than one positioned for whichever page came first.',
+
+  'tool.add-watermark.privacy.heading': 'Your file never leaves your device',
+  'tool.add-watermark.privacy.body':
+    'Watermarking runs inside your browser and uses your own device to do the work. Your document and your logo are not uploaded, not stored, and not sent to us, so there is no copy of either anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and add a watermark anyway. It still works.',
+
+  'tool.add-watermark.faq.heading': 'Questions',
+  'tool.add-watermark.faq.1.question': 'Can the watermark be removed by someone else?',
+  // The honest answer. A watermark deters reuse; it does not prevent it, and a tool that let
+  // somebody believe otherwise about a document they are about to send out would be doing
+  // them harm.
+  'tool.add-watermark.faq.1.answer':
+    'Yes, by anybody with a PDF editor. The mark sits on top of the page and the original content is untouched underneath it, so removing the mark restores what was there. A watermark discourages casual reuse and marks a copy as a draft; it is not a security measure and should not be relied on as one.',
+  'tool.add-watermark.faq.2.question': 'What image formats can I use?',
+  'tool.add-watermark.faq.2.answer':
+    'PNG and JPEG. A PNG with a transparent background is usually what you want for a logo, because the transparency is preserved and the page shows through it. The image is scaled to fit the page and then reduced by the size control, so a large file is no problem.',
+  'tool.add-watermark.faq.3.question': 'Why does my text come out as nothing in some languages?',
+  'tool.add-watermark.faq.3.answer':
+    'The built-in font this tool uses covers the Latin alphabet and no other script, so Urdu, Arabic, Chinese and others cannot be drawn with it. Rather than stamping empty boxes onto your pages, the tool refuses and tells you. An image watermark has no such limit: text set in any script can be saved as a PNG and used that way.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -732,6 +772,13 @@ export const en: StringCatalogue = Object.freeze({
   'tool.add-page-numbers.ui.result.summary.one': 'Numbered {count} page.',
   'tool.add-page-numbers.ui.result.summary.other': 'Numbered {count} pages.',
 
+  'tool.add-watermark.ui.selection.heading': 'Choose pages to watermark',
+  'tool.add-watermark.ui.progress.stage.process': 'Marking the pages',
+  'tool.add-watermark.ui.progress.stage.assemble': 'Building the marked PDF',
+  'tool.add-watermark.ui.result.heading': 'Your watermarked PDF is ready',
+  'tool.add-watermark.ui.result.summary.one': 'Watermarked {count} page.',
+  'tool.add-watermark.ui.result.summary.other': 'Watermarked {count} pages.',
+
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
   'tool.rotate-pages.ui.turn.heading': 'Which way to turn',
@@ -769,6 +816,30 @@ export const en: StringCatalogue = Object.freeze({
 
   'tool.add-page-numbers.ui.start-at': 'First page is numbered',
   'tool.add-page-numbers.ui.font-size': 'Text size (points)',
+
+  // --- Add watermark: its own form (FR-109) ---------------------------------------------
+
+  'tool.add-watermark.ui.position.heading': 'Where the watermark goes',
+  'tool.add-watermark.ui.kind.heading': 'What to stamp',
+  'tool.add-watermark.ui.kind.text': 'Text',
+  'tool.add-watermark.ui.kind.image': 'An image',
+
+  'tool.add-watermark.ui.text.label': 'Watermark text',
+  'tool.add-watermark.ui.text.placeholder': 'DRAFT',
+  'tool.add-watermark.ui.font-size': 'Text size (points)',
+
+  'tool.add-watermark.ui.image.heading': 'Watermark image',
+  'tool.add-watermark.ui.image.prompt': 'Add a PNG or JPEG to stamp on the pages.',
+  'tool.add-watermark.ui.image.chosen': 'Image added.',
+  'tool.add-watermark.ui.image.needed': 'Add an image to continue, or stamp text instead.',
+
+  'tool.add-watermark.ui.tiling.heading': 'Repeat across the page',
+  'tool.add-watermark.ui.tiling.enabled': 'Repeat the watermark in a grid',
+  'tool.add-watermark.ui.tiling.columns': 'How many across',
+  'tool.add-watermark.ui.tiling.rows': 'How many down',
+
+  'tool.add-watermark.ui.not-security':
+    'A watermark sits on top of the page and can be removed by anybody with a PDF editor. It marks a copy; it does not protect one.',
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',

@@ -99,8 +99,12 @@ export interface OverlayPositionerProps {
    * The user's own typing — a watermark's text, a sample page number — so a `string` rather
    * than a `StringId`, exactly as `SelectionList` takes a file name. It is rendered inside
    * the preview and nowhere else, never logged, and never put into an error (INV-6).
+   *
+   * `| undefined` is written out because `exactOptionalPropertyTypes` is on: a caller that
+   * computes the value and may legitimately have none — the watermark island, where an image
+   * watermark has no sample text — cannot pass `undefined` to a bare optional property.
    */
-  readonly sampleText?: string;
+  readonly sampleText?: string | undefined;
   readonly controls: readonly OverlayControl[];
   /** Extra controls the tool contributes, rendered under the shared ones. */
   readonly children?: ComponentChildren;

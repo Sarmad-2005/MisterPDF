@@ -191,3 +191,59 @@ export async function mediaBoxesOf(
   return document.getPages().map((page) => page.getMediaBox());
 }
 
+
+/**
+ * The smallest valid PNG there is: one opaque pixel — FR-109.
+ *
+ * A watermark image has to be a real encoded image, because the engine decodes it rather than
+ * taking our word for it, and the smallest real one keeps the fixture honest without putting
+ * a picture in a repository that must hold no file content (INV-6). One pixel is enough: what
+ * the tool does with an image is scale and place it, and neither depends on how many pixels
+ * there are.
+ *
+ * Written as base64 because PNG is a binary format with a CRC per chunk, and bytes assembled
+ * by hand in TypeScript would be a checksum nobody can check by reading it.
+ */
+const ONE_PIXEL_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+/**
+ * The smallest valid JPEG: one pixel, baseline encoded — FR-109.
+ *
+ * The second of the two formats FR-109 accepts, and worth having separately rather than
+ * trusting that a tool which handles PNG handles JPEG: they are decoded by different code
+ * paths in the engine and chosen between by the format the registry established, so a tool
+ * that embedded every image as a PNG would work perfectly on half its inputs.
+ */
+const ONE_PIXEL_JPG =
+  '/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
+
+/** One opaque pixel, as PNG. */
+export function onePixelPng(): Uint8Array {
+  return bytesOfBase64(ONE_PIXEL_PNG);
+}
+
+/** One pixel, as JPEG. */
+export function onePixelJpg(): Uint8Array {
+  return bytesOfBase64(ONE_PIXEL_JPG);
+}
+
+/**
+ * Bytes that claim to be a PNG and are not — FR-109.
+ *
+ * The signature and nothing behind it, which is the image equivalent of `headerOnly`: it
+ * passes a format sniff and fails when the engine tries to decode it. A watermark tool has to
+ * report that as a damaged file rather than as its own fault.
+ */
+export function truncatedPng(): Uint8Array {
+  return onePixelPng().slice(0, 20);
+}
+
+function bytesOfBase64(encoded: string): Uint8Array {
+  const binary = atob(encoded);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}

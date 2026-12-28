@@ -367,6 +367,36 @@ export type PageNumbersUiStringId =
   | 'tool.add-page-numbers.ui.start-at'
   | 'tool.add-page-numbers.ui.font-size';
 
+/**
+ * Add watermark's own form — FR-109, D-16.
+ *
+ * Its own group because none of it has a counterpart elsewhere: a choice between words and a
+ * picture, the picture itself, and a grid. Forcing `tool.crop-pdf.ui.tiling.columns` into
+ * existence to make the shape uniform would be inventing a sentence to satisfy a type.
+ *
+ * `not-security` is the honest note, and it is the watermark equivalent of crop's: a mark
+ * drawn on top of a page can be taken off again by anybody with an editor, because the content
+ * underneath is untouched. Somebody marking a document DRAFT before sending it out should know
+ * that it deters reuse and does not prevent it.
+ */
+export type WatermarkUiStringId =
+  | 'tool.add-watermark.ui.position.heading'
+  | 'tool.add-watermark.ui.kind.heading'
+  | 'tool.add-watermark.ui.kind.text'
+  | 'tool.add-watermark.ui.kind.image'
+  | 'tool.add-watermark.ui.text.label'
+  | 'tool.add-watermark.ui.text.placeholder'
+  | 'tool.add-watermark.ui.font-size'
+  | 'tool.add-watermark.ui.image.heading'
+  | 'tool.add-watermark.ui.image.prompt'
+  | 'tool.add-watermark.ui.image.chosen'
+  | 'tool.add-watermark.ui.image.needed'
+  | 'tool.add-watermark.ui.tiling.heading'
+  | 'tool.add-watermark.ui.tiling.enabled'
+  | 'tool.add-watermark.ui.tiling.columns'
+  | 'tool.add-watermark.ui.tiling.rows'
+  | 'tool.add-watermark.ui.not-security';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -381,7 +411,8 @@ export type StringId =
   | ExtractUiStringId
   | RotateUiStringId
   | CropUiStringId
-  | PageNumbersUiStringId;
+  | PageNumbersUiStringId
+  | WatermarkUiStringId;
 
 /**
  * A complete set of strings for one language.

@@ -44,6 +44,7 @@ export const TOOL_IDS = [
   // with Batch A's category because it is a page operation; the other three are `edit`.
   'crop-pdf',
   'add-page-numbers',
+  'add-watermark',
 ] as const;
 
 /** A tool the product ships. */
