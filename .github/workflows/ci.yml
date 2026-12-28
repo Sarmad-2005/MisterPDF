@@ -30,9 +30,23 @@ jobs:
       - name: Install
         run: make install
 
-      # typecheck, lint, test, licence — in that order. The licence gate (LIC-05)
-      # runs here on the installed tree, so a transitive AGPL dependency fails the
-      # build rather than reaching production.
+      # `make verify` builds, and the build reads its limits through `packages/config`,
+      # which reads the environment and nothing else (INV-4). A developer's machine has a
+      # `.env`; a runner has nothing, so the build failed on the first variable it asked
+      # for. CI takes the documented configuration instead: `.env.example` is the register
+      # of every variable the system reads and holds the defaults the product ships with.
+      #
+      # Copied rather than listed as `env:` entries here, deliberately. A variable added to
+      # the register then reaches CI in the same commit that adds it, instead of breaking
+      # the build one commit later — which is how this step came to exist.
+      - name: Configuration
+        run: cp .env.example .env
+
+      # typecheck, lint, build, test, licence — in that order. The build is in the gate for
+      # one test: `apps/web/src/bundle.test.ts` reads `dist` to assert that qpdf is fetched
+      # when a run starts rather than shipped in a page bundle (FR-501), which no arrangement
+      # of source can answer. The licence gate (LIC-05) runs here on the installed tree, so a
+      # transitive AGPL dependency fails the build rather than reaching production.
       - name: Verify
         run: make verify
 
