@@ -512,6 +512,29 @@ export type ProtectUiStringId =
   | 'tool.protect-pdf.ui.permissions.annotating'
   | 'tool.protect-pdf.ui.encryption.note';
 
+/**
+ * Unlock PDF's own form — FR-117, LEG-04.
+ *
+ * One field and four sentences, and the sentences are the requirement. LEG-04 says the route
+ * "shall state that the user must supply the document password and must be authorized to remove
+ * protection", which is a statement rather than a control — so it is keyed here, rendered by the
+ * island, and `StringCatalogue` makes it impossible for a translation to omit.
+ *
+ * `no-recovery` is the other half of the same honesty, and it is the one people arrive looking
+ * for: somebody who has forgotten the password to their own document will try this tool first,
+ * and the kindest thing it can do is say plainly that nothing here can help. Leaving it unsaid
+ * would not make the tool more capable; it would make a stranger spend an afternoon on it.
+ */
+export type UnlockUiStringId =
+  | 'tool.unlock-pdf.ui.password.heading'
+  | 'tool.unlock-pdf.ui.password.label'
+  | 'tool.unlock-pdf.ui.password.hint'
+  | 'tool.unlock-pdf.ui.password.needed'
+  // LEG-04, in the interface rather than only in the page copy. Both are rendered: the route
+  // states it in prose a search engine indexes, and the island states it beside the field.
+  | 'tool.unlock-pdf.ui.authorisation'
+  | 'tool.unlock-pdf.ui.no-recovery';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -531,7 +554,8 @@ export type StringId =
   | HeaderFooterUiStringId
   | JpgToPdfUiStringId
   | PdfToJpgUiStringId
-  | ProtectUiStringId;
+  | ProtectUiStringId
+  | UnlockUiStringId;
 
 /**
  * A complete set of strings for one language.

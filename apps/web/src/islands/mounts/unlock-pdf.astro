@@ -1,0 +1,37 @@
+---
+/**
+ * Unlock PDF's island, mounted — FR-117, LEG-04, INV-5, D-15.
+ *
+ * One file per tool, named for its slug, holding the two things INV-5's generated route cannot
+ * derive: which component this tool mounts, and what that component is handed. The route finds
+ * it by name and never learns which tool it is looking at — see `../registry.ts`.
+ *
+ * The same prop set as Protect's, and for the same reasons: one document in, one out, so no
+ * output bound (D-17); no minimum, because one file is the operation; and no page grid, so no
+ * `thumbnailEdgePx` and no rasteriser on this route.
+ *
+ * LEG-04's statements are not props. They are catalogue keys the island renders, so that a
+ * translation cannot ship without them and a mount cannot ship without the island — see
+ * `tool.unlock-pdf.ui.authorisation` and `tool.unlock-pdf.ui.no-recovery`.
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { UnlockPdfTool } from '../UnlockPdfTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<UnlockPdfTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  toolId={tool.id}
+/>

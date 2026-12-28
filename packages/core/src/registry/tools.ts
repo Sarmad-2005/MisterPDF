@@ -379,6 +379,23 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-117, and LEG-04 is why the entry looks identical to the one above and the route does
+  // not. Everything structural is the same — one PDF in, one PDF out, `secure` — and what the
+  // route has to carry is prose: that the user must supply the password and must be authorised
+  // to remove the protection. The registry holds no prose (INV-5, UI-11), so that lives in the
+  // catalogue under `tool.unlock-pdf.*`, where a translation cannot drop it without failing to
+  // compile.
+  Object.freeze({
+    id: 'unlock-pdf',
+    path: '/unlock-pdf',
+    category: 'secure',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

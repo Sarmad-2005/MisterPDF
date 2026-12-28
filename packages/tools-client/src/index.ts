@@ -105,3 +105,10 @@ export {
 // loader could supply one that uploads — the same reason `runPdfToJpg` stays inside its module.
 export { protectPdf, passwordIsUsable, ALL_PERMITTED } from './protect-pdf/protect-pdf.js';
 export type { DocumentPermissions, ProtectPdfOptions } from './protect-pdf/protect-pdf.js';
+
+// FR-117, LEG-04. The tool removes protection from a document whose password the caller
+// supplies, and does nothing that would work without it: one password, one invocation, no
+// recovery, no guessing, no list. `unlock-pdf.ts` sets out why that is the shape of the code
+// rather than a line in a policy, and the suite counts the invocations.
+export { unlockPdf } from './unlock-pdf/unlock-pdf.js';
+export type { UnlockPdfOptions } from './unlock-pdf/unlock-pdf.js';

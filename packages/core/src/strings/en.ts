@@ -817,6 +817,50 @@ export const en: StringCatalogue = Object.freeze({
   'tool.protect-pdf.faq.3.answer':
     'You do not have to. If you leave the owner password empty it is set to the same thing as your password, which is what most people want. Give a different one only if you want some people to open the document with full rights and others to open it with the restrictions applied.',
 
+  // --- Unlock PDF (FR-117, LEG-04) ---------------------------------------------------------
+  //
+  // The one route in the product whose copy is a legal requirement rather than only a content
+  // one. LEG-04 asks it to state that the user must supply the password and must be authorised
+  // to remove the protection, and the first answered question says what nothing else on the
+  // site has to: that a forgotten password cannot be recovered here or anywhere.
+
+  'tool.unlock-pdf.title': 'Remove a PDF password in your browser | MisterPDF',
+  'tool.unlock-pdf.meta-description':
+    'Remove the password from a PDF you have the password for, so it opens without one. Your file never leaves your device. Free, no sign-up.',
+
+  'tool.unlock-pdf.heading': 'Unlock PDF',
+  'tool.unlock-pdf.summary':
+    'Remove the password from a PDF you can already open, so it opens without one. You need the password, and you need to be allowed to take it off.',
+  'tool.unlock-pdf.action': 'Unlock PDF',
+
+  'tool.unlock-pdf.steps.heading': 'How to remove a password from a PDF',
+  'tool.unlock-pdf.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.unlock-pdf.steps.2':
+    'Type the password the document opens with. The owner password works here too.',
+  'tool.unlock-pdf.steps.3': 'Press unlock PDF, then download the file with no password on it.',
+
+  'tool.unlock-pdf.about.heading': 'About removing a password',
+  // LEG-04's statement, in the page copy as well as beside the field. Both are deliberate: the
+  // route is what a search engine indexes and what somebody reads before they start.
+  'tool.unlock-pdf.about.body':
+    'This removes encryption from a document you can already open. It needs the password, and it will not work without it: type the wrong one and nothing happens except a message saying so. There is no recovery here, no guessing and no attempt to work a password out, and there is nothing of the sort anywhere else on this site either. You also need to be allowed to do it. A password on a document is somebody saying who may read it, and removing it from a file you were sent in confidence is not something a tool can make acceptable. If the document is not yours, ask whoever it belongs to first. What comes back is the same document with the encryption taken off, so it opens without a password and whatever printing and copying restrictions it carried are gone with it. Either password works, since a PDF owner password opens a document as well as its user password does.',
+
+  'tool.unlock-pdf.privacy.heading': 'Your file never leaves your device',
+  'tool.unlock-pdf.privacy.body':
+    'The work runs inside your browser and uses your own device to do it. Your document and your password are not uploaded, not stored, and not sent to us, so there is no copy of either anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and unlock a file anyway. It still works.',
+
+  'tool.unlock-pdf.faq.heading': 'Questions',
+  'tool.unlock-pdf.faq.1.question': 'I have forgotten the password. Can you open it anyway?',
+  'tool.unlock-pdf.faq.1.answer':
+    'No, and neither can anybody else. The document is encrypted with the password as part of the key, so without it there is nothing to open: it is not a lock that can be picked but a file that cannot be read. We do not guess passwords, try lists of common ones, or offer a recovery service, and a site that offers you one is either taking your money or taking your document.',
+  'tool.unlock-pdf.faq.2.question': 'Which password do I type if the document has two?',
+  'tool.unlock-pdf.faq.2.answer':
+    'Either. The password you open the document with is the usual one, and the owner password, which lifts the printing and copying restrictions, opens it as well. Whichever you have is the one to type.',
+  'tool.unlock-pdf.faq.3.question': 'Does the unlocked file still have the printing restrictions?',
+  'tool.unlock-pdf.faq.3.answer':
+    'No. The restrictions live in the encryption, so taking the encryption off takes them with it. The result opens without a password and can be printed, copied and edited by anything that reads a PDF, which is worth knowing before you pass it on to somebody.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -956,6 +1000,13 @@ export const en: StringCatalogue = Object.freeze({
   // once by a translator rather than missing on somebody's phone.
   'tool.protect-pdf.ui.result.summary.one': 'Protected {count} document.',
   'tool.protect-pdf.ui.result.summary.other': 'Protected {count} documents.',
+
+  'tool.unlock-pdf.ui.selection.heading': 'File to unlock',
+  'tool.unlock-pdf.ui.progress.stage.process': 'Removing the encryption',
+  'tool.unlock-pdf.ui.progress.stage.assemble': 'Building the unlocked PDF',
+  'tool.unlock-pdf.ui.result.heading': 'Your unlocked PDF is ready',
+  'tool.unlock-pdf.ui.result.summary.one': 'Unlocked {count} document.',
+  'tool.unlock-pdf.ui.result.summary.other': 'Unlocked {count} documents.',
 
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
@@ -1117,6 +1168,22 @@ export const en: StringCatalogue = Object.freeze({
   'tool.protect-pdf.ui.permissions.annotating': 'Add comments and mark-up',
   'tool.protect-pdf.ui.encryption.note':
     'Encrypted with AES-256, the strongest the PDF format defines. Reading the document aloud is never restricted, so a screen reader always works.',
+
+  // --- Unlock PDF: its own form (FR-117, LEG-04) ----------------------------------------
+  //
+  // One field and the two statements LEG-04 is about. They are beside the field rather than only
+  // in the page copy because somebody who scrolled straight to the form is exactly the person
+  // they are for.
+
+  'tool.unlock-pdf.ui.password.heading': 'Password',
+  'tool.unlock-pdf.ui.password.label': 'The password this document opens with',
+  'tool.unlock-pdf.ui.password.hint':
+    'The owner password works here too, if that is the one you have.',
+  'tool.unlock-pdf.ui.password.needed': 'Type the password to continue.',
+  'tool.unlock-pdf.ui.authorisation':
+    'You need the password, and you need to be allowed to remove it. If this document is not yours, ask whoever it belongs to first.',
+  'tool.unlock-pdf.ui.no-recovery':
+    'A forgotten password cannot be recovered, here or anywhere. Nothing on this site guesses passwords or tries lists of them.',
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',

@@ -55,6 +55,7 @@ export const TOOL_IDS = [
   // one dynamic import, which is what keeps 355KB of WebAssembly off every other route
   // (FR-501).
   'protect-pdf',
+  'unlock-pdf',
 ] as const;
 
 /** A tool the product ships. */
