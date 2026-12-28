@@ -52,7 +52,6 @@ import {
   stemOf,
   throwToolError,
   type FormatId,
-  type NoOptions,
   type ToolContext,
   type ToolInput,
   type ToolModule,
@@ -74,25 +73,64 @@ import { loadDocument, saveDocument } from '../pdf-lib/document.js';
 const ACCEPTED_FORMATS: readonly FormatId[] = Object.freeze<FormatId[]>(['pdf']);
 
 /**
- * Merge PDF.
+ * The fewest documents merging is defined for.
  *
- * `NoOptions` rather than an empty interface of its own: `defineTool` checks the options
- * type with `PlainOptions`, and the alias is what the contract names for a tool that takes
- * none.
+ * One, and it is the operation's own definition rather than a policy: a single document
+ * merges to a copy of itself, which is a perfectly well-formed thing for a programmatic
+ * caller to ask for (FR-601). Zero is not — there is no merging of nothing — so this is the
+ * floor a caller's own bound is raised to rather than a default it replaces.
  */
-export const mergePdf: ToolModule<NoOptions> = defineTool<NoOptions>({
+const CONTRACT_MINIMUM = 1; // config-exempt: the operation's definition, not a tunable limit
+
+/**
+ * What merging can be told about the selection it is given — D-17.
+ *
+ * One option, and it exists because two bounds used to travel by two different routes.
+ * Split's output bound reached the tool as an option, assembled by the route from
+ * configuration; merge's input bound reached the *island* as a prop, was read by the
+ * affordance that greys out the action, and never reached the tool at all — which left
+ * FR-101's "two or more" stated in the interface and nowhere else. The registry declares it,
+ * the mount passes it, the tool enforces it.
+ *
+ * ## Why it is optional when the registry's field is not
+ *
+ * Because an omission means opposite things in the two places, and this is the one piece of
+ * reasoning worth keeping straight between them. On a registry entry, `maximumDocuments` is
+ * the declaration: a missing one would mean "accept anything", which is the unsafe reading,
+ * so the type makes saying it compulsory. Here, a missing one means "the caller has no bound
+ * of its own", and what the tool falls back to is `CONTRACT_MINIMUM` — the safest answer
+ * there is. A programmatic caller has no route policy to express and should not have to
+ * invent one.
+ */
+export interface MergePdfOptions {
+  /**
+   * The fewest documents the caller will accept, where it has an opinion.
+   *
+   * The web route passes `2` from its registry entry (FR-101). Never *below* the contract
+   * minimum: a caller asking for zero is asking for something the operation does not have,
+   * and is raised to the floor rather than refused, because the refusal they would then get
+   * for sending no documents is the same one and says the same thing.
+   */
+  readonly minimumDocuments?: number;
+}
+
+/** Merge PDF. */
+export const mergePdf: ToolModule<MergePdfOptions> = defineTool<MergePdfOptions>({
   id: 'merge-pdf',
-  run: async (input: ToolInput, _options: NoOptions, ctx: ToolContext): Promise<ToolOutput> => {
+  run: async (input: ToolInput, options: MergePdfOptions, ctx: ToolContext): Promise<ToolOutput> => {
     const sources = input.documents;
 
-    // Nothing to merge. The interface cannot produce this — `minimumDocuments` in the
-    // registry keeps the action unavailable until there are two files — but FR-601's two
-    // callers can, and they are better served by `invalid_input` than by the
-    // `internal_error` an unguarded run would eventually produce. One document is not an
-    // error: it merges to a copy of itself, which is what the operation means. "Two or
-    // more" is FR-101's description of the *interface*, stated there as an affordance
-    // rather than here as a failure (UI-10). So there is no maximum either.
-    const wrongCount = checkDocumentCount(sources, { min: 1 });
+    // The wrong number of documents, against the caller's bound where it declared one and the
+    // operation's own floor otherwise. The interface cannot produce either refusal —
+    // `minimumDocuments` keeps the action unavailable until the selection is long enough, and
+    // intake refuses the files past `maximumDocuments` — but FR-601's two callers can, and
+    // they are better served by `invalid_input` than by the `internal_error` an unguarded run
+    // would eventually produce. There is still no maximum: merge's ceiling is what the device
+    // can hold, which is bytes rather than files (HW-02).
+    const declaredMinimum = options.minimumDocuments ?? CONTRACT_MINIMUM;
+    const wrongCount = checkDocumentCount(sources, {
+      min: Math.max(CONTRACT_MINIMUM, declaredMinimum),
+    });
     if (wrongCount !== undefined) throwToolError(wrongCount);
 
     const wrongFormat = checkAcceptedFormats(sources, ACCEPTED_FORMATS);

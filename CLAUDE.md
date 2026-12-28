@@ -162,6 +162,10 @@ entry says rather than something it forgot — the default would otherwise be th
 answer for every single-document tool. Intake enforces it before reading a byte; a bound that
 only the tool checked is a bound the user meets after the upload rather than at the drop.
 
+Both kinds of limit reach a tool the same way, as options the mount assembles: the input
+bound from the registry entry, the output bound from `packages/config` (D-17). A limit that
+reaches only the interface is a greyed-out button and nothing else.
+
 Enforced by tests that fail on a mismatch in every direction there is one: a registry
 entry with no route, a route with no registry entry, a client-tier entry with no island
 mount, a client-tier entry whose tool module the package does not export, and two entries

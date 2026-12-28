@@ -42,11 +42,23 @@ import {
   truncatedPdf,
 } from '../pdf-lib/fixtures.js';
 import { document_, inputOf, recordingContext, refusalOf } from '../testing/harness.js';
+import type { MergePdfOptions } from './merge-pdf.js';
 import { describeToolInvariants } from '../testing/invariants.js';
 
-/** Merge takes no options, so every call passes the same empty object. */
-async function refusal(input: Parameters<typeof mergePdf.run>[0], signal?: AbortSignal): Promise<ToolError> {
-  const error = await refusalOf(mergePdf, input, {}, signal);
+/**
+ * A refusal, with no caller bound declared.
+ *
+ * `{}` rather than `{ minimumDocuments: 1 }`, deliberately: the option is optional precisely
+ * so that a caller with no route policy need not invent one, and every call here that passes
+ * `{}` is a test of that path as well as of whatever it is asserting. The cases that *do*
+ * declare a bound say so at the call site.
+ */
+async function refusal(
+  input: Parameters<typeof mergePdf.run>[0],
+  signal?: AbortSignal,
+  options: MergePdfOptions = {},
+): Promise<ToolError> {
+  const error = await refusalOf(mergePdf, input, options, signal);
   if (error === undefined) {
     return expect.unreachable('expected a refusal from the taxonomy');
   }
@@ -420,6 +432,67 @@ describe('cancellation', () => {
 });
 
 // --- The invariants every client tool proves (INV-1, INV-6) -----------------------------
+
+// --- The caller's own bound (D-17) ---------------------------------------------------
+
+/**
+ * The route's "two or more" (FR-101), enforced rather than merely displayed.
+ *
+ * Before D-17 this bound lived on the registry entry, reached the island as a prop, and was
+ * read by the affordance that greys out the action — so the only thing standing between a
+ * one-document merge and a run was a disabled button. The registry declares it, the mount
+ * passes it, and these are the assertions that it arrives.
+ */
+describe("the caller's declared minimum", () => {
+  it('refuses a selection the caller said was too short', async () => {
+    const only = await pdfWithPageWidths([210]);
+    const error = await refusal(inputOf([document_(only, 'only.pdf')]), undefined, {
+      minimumDocuments: 2,
+    });
+
+    expect(error.kind).toBe('InvalidInput');
+    expect(error.detail).toEqual({ expectation: 'file-selection' });
+  });
+
+  it('accepts the selection at the bound', async () => {
+    const first = await pdfWithPageWidths([210]);
+    const second = await pdfWithPageWidths([310]);
+
+    const output = await mergePdf.run(
+      inputOf([document_(first, 'a.pdf'), document_(second, 'b.pdf')]),
+      { minimumDocuments: 2 },
+      recordingContext().ctx,
+    );
+
+    expect(output.documents).toHaveLength(1);
+  });
+
+  it('still merges one document when no bound is declared', async () => {
+    // The contract floor, and the reason the option is optional. One document merges to a
+    // copy of itself, which FR-601's callers may legitimately ask for — the "two or more" is
+    // the web route's product decision, not the operation's definition.
+    const only = await pdfWithPageWidths([210, 211]);
+
+    const output = await mergePdf.run(
+      inputOf([document_(only, 'only.pdf')]),
+      {},
+      recordingContext().ctx,
+    );
+
+    expect(output.documents).toHaveLength(1);
+    expect(await pageWidthsOf(output.documents[0]?.bytes ?? new Uint8Array())).toEqual([210, 211]);
+  });
+
+  it('refuses nothing to merge whatever the caller declared', async () => {
+    // A caller asking for a floor below the operation's own is raised to it rather than
+    // refused: the refusal they then get for sending no documents is the same kind and says
+    // the same thing, so there is nothing to tell them twice.
+    expect((await refusal(inputOf([]), undefined, { minimumDocuments: 0 })).kind).toBe(
+      'InvalidInput',
+    );
+    expect((await refusal(inputOf([]))).kind).toBe('InvalidInput');
+  });
+});
 
 describeToolInvariants({
   directory: 'merge-pdf',

@@ -247,6 +247,19 @@ describe('every client-tier tool has an island, and every island has a tool', ()
     expect(source).toContain('maximumDocuments={tool.maximumDocuments}');
   });
 
+  it.each(clientTools.filter((tool) => tool.minimumDocuments > 1))(
+    '$id is given the minimum its entry declares — D-17',
+    ({ id }) => {
+      // Only where there is one worth stating: a route whose minimum is one has no
+      // affordance to drive and no bound to enforce, and passing it would be passing the
+      // absence of a decision. Where there is one it travels twice over — to the affordance
+      // that greys out the action, and onward to the tool as an option, which is the half
+      // D-17 was still missing. The tool's own test asserts the second hop.
+      const source = readFileSync(join(mountsRoot, `${id}.astro`), 'utf8');
+      expect(source).toContain('minimumDocuments={tool.minimumDocuments}');
+    },
+  );
+
   it.each(clientTools)('$id hands its island configuration as props, never the module', ({ id }) => {
     // INV-4: a browser bundle has only the `PUBLIC_` part of the environment, so an island
     // that imported the config module would build and then fail on a visitor's phone. The

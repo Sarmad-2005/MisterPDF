@@ -40,6 +40,7 @@ import type {
   ToolRunDeadlines,
   WorkerHostPort,
 } from '@misterpdf/core';
+import type { MergePdfOptions } from '@misterpdf/tools-client';
 import {
   ErrorNotice,
   FileIntake,
@@ -60,6 +61,15 @@ import {
 
 export interface MergePdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
+  /**
+   * The fewest documents the route offers the operation for — FR-101, D-17.
+   *
+   * Read twice, deliberately: by the affordance that keeps the action unavailable until the
+   * selection is long enough, and by the tool, as an option. The second is what makes the
+   * bound the registry declares the bound that is actually enforced — before D-17 it reached
+   * the interface and stopped there, so "two or more" was a greyed-out button and nothing
+   * else.
+   */
   readonly minimumDocuments: number;
   /** The most documents the route accepts (D-6). Unbounded here: the ceiling is bytes. */
   readonly maximumDocuments: MaximumDocuments;
@@ -108,7 +118,7 @@ export function MergePdfTool({
   const t = useText();
   const [selected, setSelected] = useState<readonly AcceptedFile[]>([]);
   const [rejections, setRejections] = useState<readonly Rejection[]>([]);
-  const run = useToolRun<Record<string, never>>({
+  const run = useToolRun<MergePdfOptions>({
     tool: 'merge-pdf',
     createWorker: createMergeWorker,
     deadlines,
@@ -136,9 +146,12 @@ export function MergePdfTool({
   const start = (): void => {
     if (!canStart) return;
     setRejections([]);
-    // Merge has no options at all: the user's one choice is the order of the input, and it
-    // is expressed as the order of `selected` rather than as a permutation in the options.
-    run.start(selected, {});
+    // The user's one choice is the order of the input, and it is expressed as the order of
+    // `selected` rather than as a permutation in the options. What the options carry is the
+    // route's bound (D-17): the same number the button above obeys, so a run that somehow
+    // started with too few documents is refused by the tool with the kind the interface
+    // renders rather than producing a merge nobody asked for.
+    run.start(selected, { minimumDocuments });
   };
 
   if (run.phase === 'done' && run.output !== undefined) {
