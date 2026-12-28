@@ -69,15 +69,28 @@ async function reopen(bytes: Uint8Array): Promise<PDFDocument> {
   return PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
 }
 
-/** A document with every `/Info` field pdf-lib will write, plus an XMP packet. */
+/** A date the fixture states rather than inherits, so a rewritten one is visible. */
+const ORIGINAL_DATE = new Date('2001-02-03T04:05:06Z');
+
+/**
+ * A document with every `/Info` entry filled in, plus an XMP packet.
+ *
+ * Every value is set here, including the four the user is offered no field for. Nothing is
+ * inherited from pdf-lib: the library's stamping is off throughout this repository, so a fixture
+ * that wanted a `/Producer` or a `/CreationDate` has to say so — which is better anyway, because
+ * a stamped date is "now" and a test cannot tell "preserved" from "rewritten" when both are now.
+ */
 async function documented(withXmp = true): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
+  const document = await PDFDocument.create({ updateMetadata: false });
   document.addPage([200, 200]);
   document.setTitle('the original title');
   document.setAuthor('the original author');
   document.setSubject('the original subject');
   document.setKeywords(['alpha', 'beta']);
   document.setCreator('the producing software');
+  document.setProducer('another program');
+  document.setCreationDate(ORIGINAL_DATE);
+  document.setModificationDate(ORIGINAL_DATE);
 
   if (withXmp) {
     const packet = document.context.stream(
@@ -123,33 +136,19 @@ describe('writing the four fields', () => {
     expect(readMetadata(after).title).toBe(FILLED.title);
   });
 
-  it('leaves the producing software and the dates alone', async () => {
+  it('leaves the producing software and both dates exactly as it found them', async () => {
     // Writing four fields is writing four fields. The dates in particular are the part of a
-    // document people rely on being automatic.
-    const before = await reopen(await documented());
-    const after = await reopen(bytesOf(await edit(await documented(), { action: 'write', metadata: FILLED })));
-
-    expect(infoKeys(after)).toContain('/Creator');
-    expect(after.getCreator()).toBe(before.getCreator());
-    expect(infoKeys(after)).toContain('/CreationDate');
-  });
-
-  it('leaves the producing software and the modification date exactly as it found them', async () => {
-    // The reason this tool loads with `updateMetadata: false`. With it on, pdf-lib rewrites
-    // `/Producer` and `/ModDate` at load time, so every output would report pdf-lib and the
-    // moment the user pressed the button, whatever they had asked for. The fixture is given a
-    // producer and a date of its own, because every fixture in this repository is written by
-    // pdf-lib and would otherwise agree with the stamp by accident.
-    const original = await reopen(await documented());
-    original.setProducer('another program');
-    original.setModificationDate(new Date('2001-02-03T04:05:06Z'));
-
+    // document people rely on being automatic, and `/ModDate` is what pdf-lib would otherwise
+    // rewrite to the moment the button was pressed — the defect this tool found and
+    // `pdf-lib/document.ts` now prevents for every tool.
     const after = await reopen(
-      bytesOf(await edit(await original.save(), { action: 'write', metadata: FILLED })),
+      bytesOf(await edit(await documented(), { action: 'write', metadata: FILLED })),
     );
 
+    expect(after.getCreator()).toBe('the producing software');
     expect(after.getProducer()).toBe('another program');
-    expect(after.getModificationDate()?.toISOString()).toBe('2001-02-03T04:05:06.000Z');
+    expect(after.getCreationDate()?.toISOString()).toBe(ORIGINAL_DATE.toISOString());
+    expect(after.getModificationDate()?.toISOString()).toBe(ORIGINAL_DATE.toISOString());
   });
 
   it('adds an information dictionary to a document that had none', async () => {

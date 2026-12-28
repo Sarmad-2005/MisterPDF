@@ -18,6 +18,19 @@
  * FR-124 plausibly will — because a fixture nobody else uses is a fixture that cannot
  * drift.
  *
+ * ## Every fixture is a document with no metadata
+ *
+ * `updateMetadata: false`, everywhere a fixture is created or reopened. pdf-lib otherwise writes
+ * `/Producer`, `/Creator` and two dates into anything it makes, which would mean every fixture in
+ * this repository arrives pre-stamped — and a tool that stamped the user's document would then be
+ * indistinguishable from one that did not, because the stamp was there before the tool ran. The
+ * generated assertion in `testing/invariants.ts` depends on this: a fixture carrying no metadata
+ * is what makes "the output carries none either" mean something.
+ *
+ * Reopening matters as much as creating. `PDFDocument.load` stamps too, so a fixture helper that
+ * reads a document back to check its page widths would write the stamp into its own copy and
+ * report a document the tool never produced.
+ *
  * Test-only, and reachable only from test files.
  */
 
@@ -31,7 +44,7 @@ import { PDFDocument, PDFHexString, degrees } from 'pdf-lib';
  * how "pages 4 to 6" is proved to mean pages 4 to 6 rather than three pages of something.
  */
 export async function pdfWithPageWidths(widths: readonly number[]): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
+  const document = await PDFDocument.create({ updateMetadata: false });
   for (const width of widths) {
     document.addPage([width, 200]);
   }
@@ -62,7 +75,7 @@ export async function onePagePdf(width = 300): Promise<Uint8Array> {
  * the cipher.
  */
 export async function encryptedPdf(): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
+  const document = await PDFDocument.create({ updateMetadata: false });
   document.addPage([200, 200]);
   const encryptionDictionary = document.context.obj({
     Filter: 'Standard',
@@ -100,17 +113,50 @@ export function headerOnly(): Uint8Array {
 /**
  * A valid PDF cut short.
  *
- * The common real-world damage: an interrupted download or a copy that stopped. The
- * cross-reference table still describes objects that are no longer there.
+ * The common real-world damage: an interrupted download or a copy that stopped. The body is
+ * intact and the cross-reference stream — the index saying where every object is — is cut off
+ * part of the way through, so the document describes objects that are no longer all there.
+ *
+ * ## Why the cut is measured against the cross-reference stream, not the file
+ *
+ * This took a fraction of the *file* and happened to work. It was a lottery: a cut at 60% of a
+ * 598-byte document lands inside the cross-reference stream, and at 60% of a 456-byte document it
+ * lands in the body, where pdf-lib recovers and loads the file without complaint. Removing four
+ * entries from the test documents' metadata changed their length by 142 bytes and silently turned
+ * eleven damage tests into tests of a perfectly good document, each of which then failed with
+ * "expected undefined to be CorruptDocument" — which is how the coincidence was found.
+ *
+ * So the cut is now structural. `startxref` gives the offset of the cross-reference stream, and
+ * `kept` is how much of that stream survives. Anything from a tenth to nine tenths of it produces
+ * the same classification, measured, at every document size the fixtures use — the damage is a
+ * property of where the cut lands rather than of how long the file happens to be.
+ *
+ * `kept` is a parameter because two suites distinguish a document cut early from one "cut just
+ * short", and with this definition that distinction is real: at 0.9 the document is complete
+ * except for the tail of its index.
  */
-export async function truncatedPdf(fraction = 0.6): Promise<Uint8Array> {
+export async function truncatedPdf(kept = 0.6): Promise<Uint8Array> {
   const complete = await pdfWithPageWidths([200, 300, 400]);
-  return complete.slice(0, Math.floor(complete.length * fraction));
+
+  // latin1 rather than utf8: the body is binary, and a decoder that replaces invalid sequences
+  // would shift every offset after the first stream.
+  const text = new TextDecoder('latin1').decode(complete);
+
+  const marker = text.lastIndexOf('startxref');
+  const offset = Number.parseInt(text.slice(marker + 'startxref'.length).trim(), 10);
+
+  // No guard, deliberately. `pdfWithPageWidths` always writes a cross-reference stream, so both
+  // of these are found; and if a future pdf-lib stops writing one, the arithmetic goes to `NaN`,
+  // the slice comes back empty, and `fixtures.test.ts` fails on the claim that matters — that
+  // this is a document damaged in its cross-reference table. A fixture that quietly returned
+  // something undamaged is the failure this whole comment is about, and the assertion catching it
+  // belongs in a test rather than in a branch nothing exercises.
+  return complete.slice(0, offset + Math.floor((marker - offset) * kept));
 }
 
 /** Read a result back, as a reader would, to check what it actually contains. */
 export async function pageWidthsOf(bytes: Uint8Array): Promise<number[]> {
-  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
   return document.getPages().map((page) => Math.round(page.getSize().width));
 }
 
@@ -123,7 +169,7 @@ export async function pageWidthsOf(bytes: Uint8Array): Promise<number[]> {
  * `setRotation` pass every test and then turn users' pages the wrong way.
  */
 export async function rotatedPdf(angles: readonly number[]): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
+  const document = await PDFDocument.create({ updateMetadata: false });
   for (const [index, angle] of angles.entries()) {
     const page = document.addPage([100 + index, 200]);
     page.setRotation(degrees(angle));
@@ -133,7 +179,7 @@ export async function rotatedPdf(angles: readonly number[]): Promise<Uint8Array>
 
 /** Read the rotations back, as a reader would. */
 export async function pageRotationsOf(bytes: Uint8Array): Promise<number[]> {
-  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
   return document.getPages().map((page) => page.getRotation().angle);
 }
 
@@ -155,7 +201,7 @@ export async function pageRotationsOf(bytes: Uint8Array): Promise<number[]> {
 export async function pdfWithPageSizes(
   sizes: readonly (readonly [number, number])[],
 ): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
+  const document = await PDFDocument.create({ updateMetadata: false });
   for (const [width, height] of sizes) {
     document.addPage([width, height]);
   }
@@ -173,7 +219,7 @@ export async function pdfWithPageSizes(
 export async function cropBoxesOf(
   bytes: Uint8Array,
 ): Promise<{ x: number; y: number; width: number; height: number }[]> {
-  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
   return document.getPages().map((page) => page.getCropBox());
 }
 
@@ -187,7 +233,7 @@ export async function cropBoxesOf(
 export async function mediaBoxesOf(
   bytes: Uint8Array,
 ): Promise<{ x: number; y: number; width: number; height: number }[]> {
-  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
   return document.getPages().map((page) => page.getMediaBox());
 }
 

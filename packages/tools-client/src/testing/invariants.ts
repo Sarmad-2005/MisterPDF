@@ -1,5 +1,5 @@
 /**
- * The two proofs every client tool owes — D-13, INV-1, INV-6.
+ * The three proofs every client tool owes — D-13, INV-1, INV-6, FR-121.
  *
  * Items 6 and 8 of the definition of done require, of **every** tool under FR-100, a test
  * that it imports nothing outside its allowance and a test that nothing about the user's
@@ -8,9 +8,22 @@
  * hand** — a scan that someone narrowed to make their own tool pass is a scan that reports
  * success on the day it matters.
  *
- * So it is generated. `describeToolInvariants` is called once per tool and produces both
+ * So it is generated. `describeToolInvariants` is called once per tool and produces all three
  * blocks, and a tool that is exempt from one of them has to say so at the call site where
  * review can see it.
+ *
+ * ## The third block, and why it was added after the fact
+ *
+ * Nothing leaving the device is half of the claim. The other half is that nothing *arrives* in
+ * the user's document that they did not ask for, and for a year of this repository's life every
+ * pdf-lib tool failed it: the library stamps `/Producer`, `/Creator` and two dates onto any
+ * document it opens or creates, so a user who rotated one page got back a file announcing which
+ * library had touched it and reporting its modification date as today. Twelve tools did it, no
+ * test noticed, and it was found only because FR-121 made it impossible to ignore.
+ *
+ * The fix is one option in `pdf-lib/document.ts`. This block is what stops it coming back, which
+ * matters more: the option is easy to reinstate by accident, since `PDFDocument.create()` reads
+ * as complete and is not.
  *
  * ## Why the import scan is a regex and not a parser
  *
@@ -40,6 +53,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PDFDict, PDFDocument } from 'pdf-lib';
 
 /**
  * INV-1's internal-import allowance, as it currently stands.
@@ -97,6 +111,18 @@ export interface ToolInvariantOptions {
    * generated test, so this may throw.
    */
   readonly refuse: () => Promise<unknown>;
+  /**
+   * The tool's output is encrypted, so it cannot be read back here.
+   *
+   * One tool: Protect PDF (FR-116), whose whole purpose is that the result does not open without
+   * a password. The stamp block therefore cannot inspect it, and saying so at the call site is
+   * the convention this file is built on — an exemption nobody can see is an exemption nobody
+   * evaluated.
+   *
+   * The claim is not waived, only moved: Protect's own suite decrypts its output with qpdf and
+   * asserts the document information dictionary there, where the password is available.
+   */
+  readonly encryptedOutput?: true;
 }
 
 /** The source with its comments removed. Approximate by design — see the heading. */
@@ -249,6 +275,120 @@ export function describeToolInvariants(options: ToolInvariantOptions): void {
     it('makes no network request while refusing', async () => {
       await options.refuse().catch(() => undefined);
       expect(calls).toEqual([]);
+    });
+  });
+
+  describeNoStamp(options);
+}
+
+/**
+ * The marker, as pdf-lib writes it.
+ *
+ * Matched as a substring of the two string entries rather than compared whole, because the URL in
+ * it is pdf-lib's to change and the assertion is about the name being there at all.
+ */
+const PDF_LIB = 'pdf-lib';
+
+/** The `/Info` entries pdf-lib's stamp writes, in the order it writes them. */
+const STAMPED_KEYS = ['Producer', 'Creator', 'ModDate', 'CreationDate'] as const;
+
+/**
+ * What a tool's output has to look like for this block to be able to say anything.
+ *
+ * Narrowed structurally rather than by importing `ToolOutput`, because `run` is typed
+ * `() => Promise<unknown>` — it was only ever awaited before — and widening that type would make
+ * every existing call site state a return type it already has.
+ */
+interface OutputLike {
+  readonly documents: readonly { readonly bytes: Uint8Array; readonly format: string }[];
+}
+
+function isOutputLike(value: unknown): value is OutputLike {
+  if (typeof value !== 'object' || value === null || !('documents' in value)) return false;
+  const { documents } = value as { readonly documents: unknown };
+  return (
+    Array.isArray(documents) &&
+    documents.every(
+      (entry: unknown) =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        'bytes' in entry &&
+        'format' in entry &&
+        (entry as { readonly bytes: unknown }).bytes instanceof Uint8Array,
+    )
+  );
+}
+
+/**
+ * Generate the block that asserts the tool did not sign the user's document.
+ *
+ * ## Why this reloads rather than searching the bytes
+ *
+ * Because searching the bytes would pass no matter what. pdf-lib writes with object streams by
+ * default, so the information dictionary is inside a compressed object — a stamped document
+ * contains neither the string `pdf-lib` nor even `/Producer` anywhere a `grep` can see. An
+ * assertion over the raw bytes is vacuous here, and a vacuous assertion is worse than none,
+ * because it reads like a proof. (Stream *contents* are a different matter and are not
+ * compressed by that mechanism, which is why Edit metadata's XMP assertion does search the
+ * bytes and does catch a real leak.)
+ *
+ * ## What it does not claim
+ *
+ * That the output has no metadata. A tool is given a document and hands it back, so whatever the
+ * input said about itself the output should still say — preserving it is correct and removing it
+ * is FR-121's job. The fixtures are created with the stamp off precisely so that this block can
+ * tell the difference: a fixture carries nothing, so anything in the output arrived during the
+ * run.
+ *
+ * ## Why only PDF outputs
+ *
+ * A JPEG has no information dictionary and a ZIP cannot be inspected without unpacking it. The
+ * block asserts it had at least one document to look at, so a tool whose outputs are all images
+ * does not pass by having nothing to check — it reports that it checked nothing, which is
+ * accurate and visible.
+ */
+function describeNoStamp(options: ToolInvariantOptions): void {
+  describe(`the user’s document is not signed (${options.directory})`, () => {
+    if (options.encryptedOutput === true) {
+      it('is exempt, because its output is encrypted — see the call site', () => {
+        expect(options.encryptedOutput).toBe(true);
+      });
+      return;
+    }
+
+    it('produced documents to look at, so the assertions below mean something', async () => {
+      const output = await options.run();
+      expect(isOutputLike(output), 'run() must resolve to the tool output').toBe(true);
+      expect(isOutputLike(output) ? output.documents.length : 0).toBeGreaterThan(0);
+    });
+
+    it('writes no pdf-lib stamp into what it hands back', async () => {
+      const output = await options.run();
+      if (!isOutputLike(output)) {
+        expect.unreachable('run() must resolve to the tool output');
+      }
+
+      const pdfs = output.documents.filter((entry) => entry.format === 'pdf');
+      for (const document of pdfs) {
+        const reopened = await PDFDocument.load(document.bytes, {
+          throwOnInvalidObject: true,
+          updateMetadata: false,
+        });
+
+        // Both string entries, and both dates. `updateInfoDict` writes all four in one call, so
+        // the name being absent is evidence the call did not happen — but the dates are checked
+        // as well, because a later version could write them without it.
+        expect(reopened.getProducer() ?? '').not.toContain(PDF_LIB);
+        expect(reopened.getCreator() ?? '').not.toContain(PDF_LIB);
+
+        const info = reopened.context.lookup(reopened.context.trailerInfo.Info);
+        const keys =
+          info instanceof PDFDict ? info.keys().map((key) => key.asString()) : ([] as string[]);
+        for (const key of STAMPED_KEYS) {
+          // The fixtures carry none of these, so any of them in an output arrived during the run.
+          expect(keys, `${options.directory} wrote /${key}`).not.toContain(`/${key}`);
+        }
+      }
     });
   });
 }

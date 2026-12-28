@@ -49,7 +49,7 @@ export async function withOutline(
   entries: readonly OutlineEntry[],
   style: DestinationStyle = 'array',
 ): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
+  const document = await PDFDocument.create({ updateMetadata: false });
   for (const width of pageWidths) {
     document.addPage([width, 200]);
   }
@@ -167,7 +167,7 @@ export async function withOutline(
  * heading over its children — and which `readBookmarks` has to skip rather than count.
  */
 export async function withUnresolvableOutline(pageCount: number): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
+  const document = await PDFDocument.create({ updateMetadata: false });
   for (let index = 0; index < pageCount; index += 1) {
     document.addPage([100 + index, 200]);
   }
@@ -189,7 +189,7 @@ export async function withUnresolvableOutline(pageCount: number): Promise<Uint8A
  * prevent.
  */
 export async function withCyclicOutline(pageCount: number): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
+  const document = await PDFDocument.create({ updateMetadata: false });
   for (let index = 0; index < pageCount; index += 1) {
     document.addPage([100 + index, 200]);
   }

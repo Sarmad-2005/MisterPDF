@@ -615,7 +615,7 @@ describe('delivery', () => {
     for (const entry of output.documents) {
       expect(new TextDecoder().decode(entry.bytes.slice(0, 5))).toBe('%PDF-');
       await expect(
-        PDFDocument.load(entry.bytes, { throwOnInvalidObject: true }),
+        PDFDocument.load(entry.bytes, { throwOnInvalidObject: true, updateMetadata: false }),
       ).resolves.toBeDefined();
     }
   });

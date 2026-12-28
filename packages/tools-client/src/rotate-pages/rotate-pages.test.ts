@@ -15,6 +15,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { PDFDocument } from 'pdf-lib';
 import type { ToolError } from '@misterpdf/core';
 
 import {
@@ -245,6 +246,51 @@ describe('what it calls the result', () => {
       ctx,
     );
     expect(output.documents[0]?.suggestedName).toBe('scan-001-rotated.pdf');
+  });
+});
+
+describe('what the document says about itself', () => {
+  /**
+   * The other half of the stamping claim, asserted once rather than per tool.
+   *
+   * `testing/invariants.ts` generates "this tool writes no pdf-lib stamp" for every tool, which
+   * on its own is also satisfied by a tool that deleted the metadata instead. The complete claim
+   * is that a tool changes what it was asked to change and nothing else, so this asserts the
+   * preservation directly: a document that arrives with a title, an author, a producer and a
+   * modification date leaves with all four, unchanged.
+   *
+   * Rotate is where it lives because it is the tool that edits the document in place rather than
+   * rebuilding it — the path on which preservation is a property of the load and the save, which
+   * is what was broken. The tools that rebuild cannot preserve metadata they never copied, and
+   * whether they should is a product question `pdf-lib/document.ts` names and leaves open.
+   */
+  it('keeps the metadata it was given', async () => {
+    const original = await PDFDocument.create({ updateMetadata: false });
+    original.addPage([200, 200]);
+    original.setTitle('the original title');
+    original.setAuthor('the original author');
+    original.setProducer('another program');
+    original.setModificationDate(new Date('2001-02-03T04:05:06Z'));
+
+    const { ctx } = recordingContext();
+    const output = await rotatePages.run(
+      inputOf([document_(await original.save())]),
+      { pages: 'all', quarterTurns: 1 },
+      ctx,
+    );
+
+    const bytes = output.documents[0]?.bytes;
+    if (bytes === undefined) expect.unreachable('the tool produced no document');
+
+    const after = await PDFDocument.load(bytes, {
+      throwOnInvalidObject: true,
+      updateMetadata: false,
+    });
+
+    expect(after.getTitle()).toBe('the original title');
+    expect(after.getAuthor()).toBe('the original author');
+    expect(after.getProducer()).toBe('another program');
+    expect(after.getModificationDate()?.toISOString()).toBe('2001-02-03T04:05:06.000Z');
   });
 });
 

@@ -41,7 +41,6 @@
  * > FR-100, FR-101, INV-1, UI-04, HW-02, PR-06, PR-12, DC-06
  */
 
-import { PDFDocument } from 'pdf-lib';
 import {
   asFileContent,
   checkAcceptedFormats,
@@ -59,7 +58,7 @@ import {
 } from '@misterpdf/core';
 
 import { classifyDocumentFailure } from '../pdf-lib/errors.js';
-import { loadDocument, saveDocument } from '../pdf-lib/document.js';
+import { loadDocument, newDocument, saveDocument } from '../pdf-lib/document.js';
 
 /**
  * What this tool accepts.
@@ -143,7 +142,7 @@ export const mergePdf: ToolModule<MergePdfOptions> = defineTool<MergePdfOptions>
       total: sources.length,
     });
 
-    const merged = await PDFDocument.create();
+    const merged = await newDocument();
 
     for (const [index, source] of sources.entries()) {
       // Cancellation, checked between units of work: the standard `AbortSignal` method,

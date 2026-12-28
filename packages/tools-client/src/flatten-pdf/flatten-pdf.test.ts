@@ -68,7 +68,7 @@ function bytesOf(output: ToolOutput): Uint8Array {
 
 /** A document with one of each field kind, filled in, plus static page text. */
 async function filledForm(pages = 1): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
+  const document = await PDFDocument.create({ updateMetadata: false });
   const font = await document.embedFont(StandardFonts.Helvetica);
   const page = document.addPage([400, 400]);
   for (let extra = 1; extra < pages; extra += 1) document.addPage([400, 400]);
@@ -163,7 +163,7 @@ function addAnnotation(document: PDFDocument, page: PDFPage, shape: AnnotationSh
 
 /** A document carrying the annotations described, and nothing else of interest. */
 async function annotated(shapes: readonly AnnotationShape[]): Promise<Uint8Array> {
-  const document = await PDFDocument.load(await onePagePdf(), { throwOnInvalidObject: true });
+  const document = await PDFDocument.load(await onePagePdf(), { throwOnInvalidObject: true, updateMetadata: false });
   const page = document.getPage(0);
   for (const shape of shapes) addAnnotation(document, page, shape);
   return document.save();
@@ -177,7 +177,7 @@ async function reloaded(bytes: Uint8Array): Promise<{
   readonly xObjects: readonly string[];
   readonly pageCount: number;
 }> {
-  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
   const page = document.getPage(0);
   const array = page.node.lookupMaybe(ANNOTS, PDFArray);
 
@@ -327,7 +327,7 @@ describe('flatten pdf', () => {
 
 describe('what each target leaves alone', () => {
   it('form-fields keeps the comments', async () => {
-    const document = await PDFDocument.load(await filledForm(), { throwOnInvalidObject: true });
+    const document = await PDFDocument.load(await filledForm(), { throwOnInvalidObject: true, updateMetadata: false });
     addAnnotation(document, document.getPage(0), { subtype: 'Stamp' });
     const after = await reloaded(bytesOf(await flatten(await document.save(), 'form-fields')));
 
@@ -338,7 +338,7 @@ describe('what each target leaves alone', () => {
   });
 
   it('annotations keeps the form', async () => {
-    const document = await PDFDocument.load(await filledForm(), { throwOnInvalidObject: true });
+    const document = await PDFDocument.load(await filledForm(), { throwOnInvalidObject: true, updateMetadata: false });
     addAnnotation(document, document.getPage(0), { subtype: 'Stamp' });
     const after = await reloaded(bytesOf(await flatten(await document.save(), 'annotations')));
 

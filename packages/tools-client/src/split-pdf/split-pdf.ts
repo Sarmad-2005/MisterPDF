@@ -45,7 +45,7 @@
  * > FR-100, FR-102, INV-1, UI-04, UI-05, HW-02, PR-06, PR-12, DC-06, FR-601
  */
 
-import { PDFDocument } from 'pdf-lib';
+import type { PDFDocument } from 'pdf-lib';
 import {
   asFileContent,
   checkAcceptedFormats,
@@ -63,7 +63,7 @@ import {
   type ToolOutput,
 } from '@misterpdf/core';
 
-import { loadDocument, saveDocument } from '../pdf-lib/document.js';
+import { loadDocument, newDocument, saveDocument } from '../pdf-lib/document.js';
 import { classifyDocumentFailure } from '../pdf-lib/errors.js';
 import { packArchiveOrRefuse } from '../packing/archive.js';
 import { readBookmarks } from './bookmarks.js';
@@ -170,7 +170,7 @@ export const splitPdf: ToolModule<SplitPdfOptions> = defineTool<SplitPdfOptions>
 
       let output: PDFDocument;
       try {
-        output = await PDFDocument.create();
+        output = await newDocument();
         const copied = await output.copyPages(document, [...piece.pageIndices]);
         for (const page of copied) {
           output.addPage(page);

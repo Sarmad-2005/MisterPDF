@@ -39,7 +39,6 @@
  * > FR-100, FR-103, INV-1, UI-04, HW-02, PR-12, DC-06, FR-601
  */
 
-import { PDFDocument } from 'pdf-lib';
 import {
   asFileContent,
   checkPageSelection,
@@ -57,7 +56,7 @@ import {
 } from '@misterpdf/core';
 
 import { classifyDocumentFailure } from '../pdf-lib/errors.js';
-import { saveDocument } from '../pdf-lib/document.js';
+import { newDocument, saveDocument } from '../pdf-lib/document.js';
 import { openSingleDocument } from '../pdf-lib/single.js';
 
 /** What removing can be told. */
@@ -101,7 +100,7 @@ export const removePages: ToolModule<RemovePagesOptions> = defineTool<RemovePage
       total: kept.length,
     });
 
-    const output = await PDFDocument.create();
+    const output = await newDocument();
 
     try {
       // One `copyPages` call rather than one per page. pdf-lib resolves shared resources —

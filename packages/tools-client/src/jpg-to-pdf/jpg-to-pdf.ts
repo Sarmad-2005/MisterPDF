@@ -31,7 +31,7 @@
  * > FR-100, FR-111, INV-1, UI-04, UI-10, HW-02, PR-12, DC-06, FR-601
  */
 
-import { PDFDocument, type PDFImage } from 'pdf-lib';
+import type { PDFDocument, PDFImage } from 'pdf-lib';
 import {
   asFileContent,
   checkAcceptedFormats,
@@ -50,7 +50,7 @@ import {
   type ToolOutput,
 } from '@misterpdf/core';
 
-import { saveDocument } from '../pdf-lib/document.js';
+import { newDocument, saveDocument } from '../pdf-lib/document.js';
 import {
   checkMargin,
   pageSizeFor,
@@ -144,7 +144,7 @@ export const jpgToPdf: ToolModule<JpgToPdfOptions> = defineTool<JpgToPdfOptions>
       throwToolError(createError('InvalidInput', { expectation: 'file-selection' }));
     }
 
-    const document = await PDFDocument.create();
+    const document = await newDocument();
 
     ctx.onProgress({
       determinacy: 'determinate',

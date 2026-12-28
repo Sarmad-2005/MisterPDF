@@ -111,7 +111,7 @@ async function markingWithImage(
  */
 async function pagesWithImages(bytes: Uint8Array): Promise<number> {
   const { PDFDict, PDFDocument, PDFName } = await import('pdf-lib');
-  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
   return document.getPages().filter((page) => {
     const resources = page.node.Resources();
     // The expected type has to be named: `lookupMaybe` takes it as an argument and pdf-lib
@@ -132,7 +132,7 @@ async function pagesWithImages(bytes: Uint8Array): Promise<number> {
  */
 async function embeddedImageCount(bytes: Uint8Array): Promise<number> {
   const { PDFDocument, PDFName, PDFRawStream } = await import('pdf-lib');
-  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
   let count = 0;
   for (const [, object] of document.context.enumerateIndirectObjects()) {
     if (!(object instanceof PDFRawStream)) continue;

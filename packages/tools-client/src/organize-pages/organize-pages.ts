@@ -40,7 +40,6 @@
  * > FR-100, FR-105, INV-1, UI-04, HW-02, PR-12, DC-06, FR-601
  */
 
-import { PDFDocument } from 'pdf-lib';
 import {
   asFileContent,
   checkPageOrder,
@@ -55,7 +54,7 @@ import {
 } from '@misterpdf/core';
 
 import { classifyDocumentFailure } from '../pdf-lib/errors.js';
-import { saveDocument } from '../pdf-lib/document.js';
+import { newDocument, saveDocument } from '../pdf-lib/document.js';
 import { openSingleDocument } from '../pdf-lib/single.js';
 
 /** What organizing can be told. */
@@ -90,7 +89,7 @@ export const organizePages: ToolModule<OrganizePagesOptions> = defineTool<Organi
       total: order.length,
     });
 
-    const output = await PDFDocument.create();
+    const output = await newDocument();
 
     try {
       // `copyPages` returns the copies in the order the indices were given, so the

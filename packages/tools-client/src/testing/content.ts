@@ -51,7 +51,7 @@ import { PDFArray, PDFDocument, PDFRawStream, PDFName } from 'pdf-lib';
  * is the whole of "selected pages only" and is not checkable any other way.
  */
 export async function pageTextsOf(bytes: Uint8Array): Promise<string[][]> {
-  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
 
   return document.getPages().map((page) => {
     const contents = page.node.Contents();

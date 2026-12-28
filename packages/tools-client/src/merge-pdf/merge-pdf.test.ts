@@ -185,7 +185,7 @@ describe('merging', () => {
     // The header, and a PDF that round-trips through a fresh parse. A merged file that
     // only this tool can read is not a merged file.
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-');
-    await expect(PDFDocument.load(bytes, { throwOnInvalidObject: true })).resolves.toBeDefined();
+    await expect(PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false })).resolves.toBeDefined();
   });
 });
 

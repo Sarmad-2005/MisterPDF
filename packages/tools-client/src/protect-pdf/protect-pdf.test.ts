@@ -26,6 +26,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { PDFDict, PDFDocument } from 'pdf-lib';
 
 import {
   ToolErrorException,
@@ -34,7 +35,7 @@ import {
 } from '@misterpdf/core';
 
 import { headerOnly, notAPdf, numberedPdf, onePagePdf, truncatedPdf } from '../pdf-lib/fixtures.js';
-import { invokeQpdf, QPDF_INPUT } from '../qpdf/program.js';
+import { invokeQpdf, QPDF_INPUT, QPDF_OUTPUT } from '../qpdf/program.js';
 import { document_, inputOf, recordingContext } from '../testing/harness.js';
 import { describeToolInvariants } from '../testing/invariants.js';
 import { loadQpdfForTests } from '../testing/qpdf.js';
@@ -103,6 +104,55 @@ async function encryptionOf(bytes: Uint8Array, password: string): Promise<readon
   );
   return outcome.diagnostics;
 }
+
+/**
+ * The document behind the encryption, decrypted with the password, for assertions that have to
+ * read the file rather than ask qpdf about its `/Encrypt` dictionary.
+ */
+async function decrypted(bytes: Uint8Array, password: string): Promise<Uint8Array> {
+  const { ctx } = recordingContext();
+  const outcome = await invokeQpdf(
+    [`--password=${password}`, '--decrypt', '--', QPDF_INPUT, QPDF_OUTPUT],
+    bytes,
+    ctx,
+    loadQpdfForTests,
+  );
+  if (outcome.output === undefined) expect.unreachable('fixture: qpdf produced nothing');
+  return outcome.output;
+}
+
+describe('the user\u2019s document is not signed', () => {
+  /**
+   * The claim `describeToolInvariants` cannot make for this tool, made here instead.
+   *
+   * The generated block reopens every output and asserts that pdf-lib's stamp is not in it. This
+   * output does not open without a password, which is the point of the tool, so the exemption is
+   * declared at the call site below and the assertion lives here — where qpdf can decrypt the
+   * result and pdf-lib can then read what the document says about itself.
+   *
+   * It is not a formality. qpdf copies the document information dictionary through unchanged, so
+   * if anything upstream of the encryption ever stamped the document, it would arrive here.
+   */
+  it('writes no pdf-lib stamp into the document it encrypted', async () => {
+    const output = await run({}, await numberedPdf(3));
+    const bytes = output.documents[0]?.bytes;
+    if (bytes === undefined) expect.unreachable('the tool produced no document');
+
+    const plain = await PDFDocument.load(await decrypted(bytes, OPEN_PASSWORD), {
+      throwOnInvalidObject: true,
+      updateMetadata: false,
+    });
+
+    expect(plain.getProducer() ?? '').not.toContain('pdf-lib');
+    expect(plain.getCreator() ?? '').not.toContain('pdf-lib');
+
+    const info = plain.context.lookup(plain.context.trailerInfo.Info);
+    const keys = info instanceof PDFDict ? info.keys().map((key) => key.asString()) : [];
+    for (const key of ['/Producer', '/Creator', '/ModDate', '/CreationDate']) {
+      expect(keys, key).not.toContain(key);
+    }
+  });
+});
 
 describe('protects a document', () => {
   it('returns one encrypted document, named after the input', async () => {
@@ -345,6 +395,10 @@ describe('the user\u2019s file name never reaches the engine \u2014 INV-6', () =
 
 describeToolInvariants({
   directory: 'protect-pdf',
+  // The output does not open without the password, so the generated stamp block cannot read it
+  // back. The claim is asserted in this file instead, under 'the result carries no stamp', where
+  // qpdf can decrypt it.
+  encryptedOutput: true,
   // The engine adapter is scanned too. A shared module that reached for the network would
   // break both tools built on it at once, which makes it the more important thing to scan.
   shared: ['qpdf'],

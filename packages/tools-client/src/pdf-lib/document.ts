@@ -1,11 +1,11 @@
 /**
- * Opening and writing a document with pdf-lib — D-2, FR-117, UI-10, REL-03.
+ * Opening, creating and writing a document with pdf-lib — D-2, FR-117, FR-121, UI-10, REL-03.
  *
- * Six lines in each of two tools, and the six lines are not the point: **the two load
- * options are**. Each has a paragraph of reasoning behind it, both were arrived at by
- * measurement rather than by reading the documentation, and a third tool that omits one
- * silently returns a damaged document. That is why this is a shared function rather than a
- * convention somebody is asked to remember.
+ * Six lines in each of two tools, and the six lines are not the point: **the three load
+ * options are**. Each has a paragraph of reasoning behind it, each was arrived at by
+ * measurement rather than by reading the documentation, and a tool that omits one silently
+ * returns a damaged document or a document it has written its own name into. That is why this is
+ * a shared function rather than a convention somebody is asked to remember.
  *
  * ## `ignoreEncryption` stays off
  *
@@ -26,20 +26,37 @@
  * that recovery produces a *correct* result, and a document tool should not quietly return
  * a document the user did not ask for. Revisit with a real corpus (OI-03).
  *
- * ## `updateMetadata` is a parameter, and the default is pdf-lib's behaviour
+ * ## `updateMetadata` is turned off, against the default, for every tool
  *
  * pdf-lib stamps `/Producer`, `/ModDate` and — where the document had none — `/Creator` and
  * `/CreationDate` onto every document it opens, at *load* time rather than at save time, unless
- * it is told not to. So every tool in this product hands back a document recording that it
- * passed through pdf-lib, which for twelve of them is a cosmetic change nobody asked for and for
- * Edit metadata (FR-121) is the tool failing at its one job: a strip-all that leaves
- * `Producer: pdf-lib` has not stripped the metadata.
+ * it is told not to. There is no caller in this product for which that is the right answer, and
+ * it is wrong in three separate ways.
  *
- * The parameter exists so that FR-121 can turn it off. The default stays `true`, which is
- * pdf-lib's own behaviour and what every existing caller already gets — changing it here would
- * change the output of twelve shipped tools in a change that is about one. That the default is
- * the wrong answer for all of them is a real finding and belongs in its own change, with its own
- * tests; it is recorded here rather than fixed quietly.
+ * It **writes a third party's name into the user's file.** The product's whole claim is that the
+ * document never leaves the device, and the document then arrives at its destination announcing
+ * which library opened it. Nobody asked for that, and the person it is disclosed to is whoever
+ * the user sends the file to rather than us.
+ *
+ * It **destroys a fact the document carried.** `/ModDate` is overwritten with the moment the
+ * button was pressed, so somebody who turns one page of a contract the right way up finds its
+ * modification date reset to today. That is the one field on a document people rely on being
+ * automatic, and automatic-and-wrong is worse than absent: it is a false statement about when the
+ * document was last changed, written by a tool the user asked to rotate a page.
+ *
+ * And it **made FR-121 impossible.** A metadata editor cannot be the one tool that cannot control
+ * the metadata; a strip-all that returns `Producer: pdf-lib` has not stripped anything.
+ *
+ * Turning it off was initially scoped to FR-121 alone, as a parameter defaulting to pdf-lib's
+ * behaviour, on the grounds that changing twelve shipped tools did not belong in a change about
+ * one. That reading was wrong in the direction that leaves a defect shipped: the twelve were not
+ * relying on the stamp, no test asserted it, and "the default is wrong for every caller" is a
+ * reason to change the default rather than to document it. The parameter is gone and the option
+ * is off everywhere, which is also what makes it unforgettable — there is no longer a way to
+ * spell the wrong behaviour.
+ *
+ * What this does **not** do is strip metadata the document already had. A tool preserves what it
+ * was given; removing it is FR-121's own action, which the user has to ask for.
  *
  * ## Why the abort is re-checked
  *
@@ -71,10 +88,9 @@ export async function loadDocument(
   bytes: FileContent,
   ctx: ToolContext,
   phase: DocumentPhase = 'load',
-  updateMetadata = true,
 ): Promise<PDFDocument> {
   try {
-    return await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata });
+    return await PDFDocument.load(bytes, { throwOnInvalidObject: true, updateMetadata: false });
   } catch (thrown: unknown) {
     ctx.signal.throwIfAborted();
     throw new ToolErrorException(classifyDocumentFailure(thrown, phase));
@@ -106,4 +122,36 @@ export async function saveDocument(
     }
     throw new ToolErrorException(createError('Internal', {}));
   }
+}
+
+/**
+ * Start a new document, with the same stamp turned off.
+ *
+ * ## Why this exists at all
+ *
+ * Because `updateMetadata` is a *create* option as well as a load option, and turning it off in
+ * `loadDocument` alone fixes nothing for the five tools that build a new document and copy pages
+ * into it — merge, split, remove, extract and organize — or for the one that builds a document
+ * out of images. Those outputs come from `PDFDocument.create()`, whose constructor stamps the
+ * same four entries, so a reader opening a merged file still finds pdf-lib's name on it. One of
+ * the two halves fixed is the worst outcome available: the behaviour looks fixed in every tool
+ * somebody checks first.
+ *
+ * It is a function rather than a note in a review checklist for the reason the whole module
+ * exists: `PDFDocument.create()` reads as complete and is wrong, and nothing about the call site
+ * tells the next person that an option is missing.
+ *
+ * ## What a created document then says about itself
+ *
+ * Nothing. No `/Producer`, no `/Creator`, and no dates — a merged document carries no metadata
+ * at all unless some later tool is told to put some there, because none of pdf-lib's four entries
+ * are facts about the user's document and three of them are facts about us.
+ *
+ * Not carrying the *source* document's metadata forward is a separate question and deliberately
+ * not answered here: merge has several sources and no basis for choosing between them, and the
+ * single-source tools would need a product decision about whether "extract pages 2 to 4" inherits
+ * the original's title. Either way it is a tool's decision, not this function's.
+ */
+export async function newDocument(): Promise<PDFDocument> {
+  return PDFDocument.create({ updateMetadata: false });
 }

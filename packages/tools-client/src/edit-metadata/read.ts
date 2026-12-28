@@ -28,9 +28,10 @@ import { readMetadata, type DocumentMetadata } from './metadata.js';
 /**
  * The title, author, subject and keywords a document carries.
  *
- * `updateMetadata: false`, as in the tool: pdf-lib's stamping happens at load, so a read that
- * left it on would report a `/Producer` the document does not have — and, worse, the stamping
- * mutates the in-memory document, which is not what the word "read" promises.
+ * Through `loadDocument`, which is what makes this a read rather than a read-and-write:
+ * pdf-lib's metadata stamping happens at *load* time, so a reader using the library's defaults
+ * would report a `/Producer` the document does not have and would have changed the document in
+ * order to say so. That option is off for every caller in this product; see `document.ts`.
  */
 export async function readDocumentMetadata(
   bytes: Uint8Array,
@@ -41,7 +42,7 @@ export async function readDocumentMetadata(
   const ctx: ToolContext = { onProgress: () => undefined, signal };
 
   signal.throwIfAborted();
-  const document = await loadDocument(asFileContent(bytes), ctx, 'load', false);
+  const document = await loadDocument(asFileContent(bytes), ctx);
   signal.throwIfAborted();
 
   return readMetadata(document);

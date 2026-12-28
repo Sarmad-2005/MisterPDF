@@ -19,14 +19,18 @@
  * in the product would then carry a method it does not implement, and a contract with an
  * optional half is not a contract (MNT-01).
  *
- * ## Why `updateMetadata: false`
+ * ## The tool that proved pdf-lib's stamping had to go
  *
  * pdf-lib stamps `/Producer`, `/ModDate` and sometimes `/Creator` onto every document it opens,
- * at load time, unless told not to. For twelve of this product's tools that is a cosmetic change
- * nobody asked for. For this one it is the tool failing: a strip-all that returns a document
- * reporting `Producer: pdf-lib` has not stripped the metadata, and a user who cleared the author
- * field would find a fresh modification date in its place. So this is the one tool that loads
- * with the stamping off, which is the parameter `loadDocument` grew for it.
+ * at load time, unless told not to. This is the tool where that is not a cosmetic annoyance but
+ * an outright failure — a strip-all that returns a document reporting `Producer: pdf-lib` has
+ * stripped nothing, and a user who cleared the author field would find a fresh modification date
+ * in its place.
+ *
+ * It was fixed here first, as a parameter, and then everywhere: the option is off for every
+ * caller in the product, so this tool needs no special handling and `document.ts` carries the
+ * argument. Nothing in this module turns it off, which is the point — there is no longer a way to
+ * turn it on.
  *
  * ## Why the options are a union
  *
@@ -59,7 +63,7 @@ import {
 } from '@misterpdf/core';
 
 import { saveDocument } from '../pdf-lib/document.js';
-import { openSingleDocument, PDF_ONLY } from '../pdf-lib/single.js';
+import { openSingleDocument } from '../pdf-lib/single.js';
 
 import { stripMetadata, writeMetadata, type DocumentMetadata } from './metadata.js';
 
@@ -76,8 +80,7 @@ export const editMetadata: ToolModule<EditMetadataOptions> = defineTool<EditMeta
     options: EditMetadataOptions,
     ctx: ToolContext,
   ): Promise<ToolOutput> => {
-    // `false` is the whole of this tool's difference from the other pdf-lib tools. See above.
-    const { document, source } = await openSingleDocument(input, ctx, PDF_ONLY, false);
+    const { document, source } = await openSingleDocument(input, ctx);
 
     ctx.signal.throwIfAborted();
     ctx.onProgress({ determinacy: 'indeterminate', stage: 'process' });

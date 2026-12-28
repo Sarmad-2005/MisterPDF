@@ -33,7 +33,6 @@
  * > FR-100, FR-104, INV-1, UI-04, UI-05, HW-02, PR-12, DC-06, FR-601
  */
 
-import { PDFDocument } from 'pdf-lib';
 import {
   asFileContent,
   checkPageSelection,
@@ -51,7 +50,7 @@ import {
 } from '@misterpdf/core';
 
 import { classifyDocumentFailure } from '../pdf-lib/errors.js';
-import { saveDocument } from '../pdf-lib/document.js';
+import { newDocument, saveDocument } from '../pdf-lib/document.js';
 import { openSingleDocument, type SingleDocument } from '../pdf-lib/single.js';
 import { packArchiveOrRefuse } from '../packing/archive.js';
 
@@ -104,7 +103,7 @@ async function documentOf(
   pages: readonly number[],
   ctx: ToolContext,
 ): Promise<Uint8Array> {
-  const output = await PDFDocument.create();
+  const output = await newDocument();
   try {
     const copied = await output.copyPages(opened.document, [...pages]);
     for (const page of copied) {
