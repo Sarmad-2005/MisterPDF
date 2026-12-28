@@ -26,5 +26,10 @@ export type { ToolRunDeadlines, ToolRunRequest } from './bridge.js';
 export { runToolInWorker } from './bridge.js';
 export { serveToolModule } from './worker.js';
 export type { DocumentBounds } from './checks.js';
-export { checkAcceptedFormats, checkDocumentCount } from './checks.js';
+export {
+  checkAcceptedFormats,
+  checkDocumentCount,
+  checkPageOrder,
+  checkPageSelection,
+} from './checks.js';
 export { derivedName, extensionFor, stemOf } from './names.js';

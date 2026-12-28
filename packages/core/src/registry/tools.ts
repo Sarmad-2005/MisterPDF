@@ -198,6 +198,63 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'many-documents',
     structuredDataType: 'WebApplication',
   }),
+  // --- Batch A: the four tools that share a page-selection interface (FR-103 to FR-106) ---
+  //
+  // Four entries that differ in three fields between them, which is the registry working: the
+  // tools themselves differ by about one line each, and everything a route needs to be
+  // generated differently is said here rather than in a template.
+  //
+  // All four take exactly one document, for the reason split does — there is no reading of
+  // "remove pages 2 to 4 from these three documents" as one operation, because the page
+  // numbers would refer to three different documents.
+  Object.freeze({
+    id: 'remove-pages',
+    path: '/remove-pages',
+    category: 'organise',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
+  // The one entry in the batch that says `many-documents`, and it is what the mount reads to
+  // decide this tool needs an output bound (HW-02): `output: 'separate'` produces one document
+  // per chosen page, and a 500-page selection is 500 documents held at once. The other three
+  // cannot exceed one output document and have nothing to bound.
+  Object.freeze({
+    id: 'extract-pages',
+    path: '/extract-pages',
+    category: 'organise',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'many-documents',
+    structuredDataType: 'WebApplication',
+  }),
+  Object.freeze({
+    id: 'organize-pages',
+    path: '/organize-pages',
+    category: 'organise',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
+  Object.freeze({
+    id: 'rotate-pages',
+    path: '/rotate-pages',
+    category: 'organise',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

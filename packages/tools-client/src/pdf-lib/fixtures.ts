@@ -21,7 +21,7 @@
  * Test-only, and reachable only from test files.
  */
 
-import { PDFDocument, PDFHexString } from 'pdf-lib';
+import { PDFDocument, PDFHexString, degrees } from 'pdf-lib';
 
 /**
  * A valid PDF whose pages have the given widths, each 200 points tall.
@@ -112,4 +112,27 @@ export async function truncatedPdf(fraction = 0.6): Promise<Uint8Array> {
 export async function pageWidthsOf(bytes: Uint8Array): Promise<number[]> {
   const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
   return document.getPages().map((page) => Math.round(page.getSize().width));
+}
+
+/**
+ * A document whose pages carry the given rotations — FR-106.
+ *
+ * The non-zero case is the one that matters. A scanner writes a landscape page as a portrait
+ * page turned 90°, which is why so many scanned PDFs open sideways, so a rotation tool meets
+ * pre-rotated pages constantly. A fixture of all-zero pages would let an absolute
+ * `setRotation` pass every test and then turn users' pages the wrong way.
+ */
+export async function rotatedPdf(angles: readonly number[]): Promise<Uint8Array> {
+  const document = await PDFDocument.create();
+  for (const [index, angle] of angles.entries()) {
+    const page = document.addPage([100 + index, 200]);
+    page.setRotation(degrees(angle));
+  }
+  return document.save();
+}
+
+/** Read the rotations back, as a reader would. */
+export async function pageRotationsOf(bytes: Uint8Array): Promise<number[]> {
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  return document.getPages().map((page) => page.getRotation().angle);
 }

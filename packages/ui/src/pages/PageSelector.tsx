@@ -41,6 +41,7 @@ import type { StringId } from '@misterpdf/core';
 import type { JSX } from 'preact';
 
 import { useText } from '../catalogue.js';
+import { PageThumb } from './PageThumb.js';
 import type { PageThumbnail } from './thumbnails.js';
 import {
   clearPages,
@@ -129,27 +130,7 @@ export function PageSelector({
                   press(page, event.shiftKey);
                 }}
               >
-                {thumbnail === undefined ? (
-                  // Drawn but not yet arrived. The box holds the space so that filling it in
-                  // does not move the page under the user's finger (PR-02).
-                  <span class="mp-page__pending" aria-hidden="true" />
-                ) : (
-                  <img
-                    class="mp-page__image"
-                    src={thumbnail.source}
-                    width={thumbnail.widthPx}
-                    height={thumbnail.heightPx}
-                    alt=""
-                    aria-hidden="true"
-                    decoding="async"
-                    // The dimensions are on the element as well as in the style, because the
-                    // attribute pair is what reserves the box before the image loads.
-                    style={{ aspectRatio: `${thumbnail.widthPx} / ${thumbnail.heightPx}` }}
-                  />
-                )}
-                <span class="mp-page__number" aria-hidden="true">
-                  {page + 1}
-                </span>
+                <PageThumb page={page} thumbnail={thumbnail} />
               </button>
             </li>
           );

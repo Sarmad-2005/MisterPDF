@@ -29,7 +29,18 @@
  * says the registry is the single source of truth for which tools exist, not for which
  * tools are planned. `docs/SRS.md` is the register of the plan.
  */
-export const TOOL_IDS = ['merge-pdf', 'split-pdf'] as const;
+export const TOOL_IDS = [
+  'merge-pdf',
+  'split-pdf',
+  // Batch A: the four tools that share a page-selection interface (FR-103 to FR-106). They
+  // are four entries rather than one because people search for them separately, which is the
+  // whole of DC-02 — "remove pages from pdf" and "extract pages from pdf" are different
+  // queries for what is, in code, one line's difference.
+  'remove-pages',
+  'extract-pages',
+  'organize-pages',
+  'rotate-pages',
+] as const;
 
 /** A tool the product ships. */
 export type RegisteredToolId = (typeof TOOL_IDS)[number];

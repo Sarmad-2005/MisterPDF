@@ -202,6 +202,17 @@ export const en: StringCatalogue = Object.freeze({
   // than standing in for the grid.
   'pages.drawing': 'Drawing your pages…',
 
+  // The ordering grid (FR-105). Both the drag and the buttons are named, because the buttons
+  // are the keyboard path WCAG 2.1 AA requires beside a drag handle that has none (UI-07).
+  'pages.arrange-hint': 'Drag a page to move it, or use the arrows on each page.',
+  // Both numbers, because either alone is ambiguous in a grid being rearranged: which page
+  // this is, and where it now sits.
+  'pages.at-position': 'Page {page}, now {position} of {total}',
+  // "Back" and "forward" rather than "up" and "down": a grid wraps, so the page before this
+  // one may be to its left or at the end of the row above, and only one of those is "up".
+  'pages.move-back': 'Move back',
+  'pages.move-forward': 'Move forward',
+
   'rejection.heading': 'Some files were not added',
   'rejection.dismiss': 'Dismiss',
 
@@ -389,4 +400,215 @@ export const en: StringCatalogue = Object.freeze({
   'tool.split-pdf.faq.3.question': 'How large a PDF can I split?',
   'tool.split-pdf.faq.3.answer':
     'Up to {limit}, which is the point at which a phone starts to run out of memory part-way through. Splitting into very many small files is harder on a device than splitting into a few large ones, because every file has to be built before any of them can be saved.',
+  // --- Remove pages (FR-103) ------------------------------------------------------------
+  //
+  // Remove and Extract are complements — deleting eight of ten pages and keeping the other
+  // two produce the same document — and they are separate routes because people search for
+  // them separately (DC-02). The copy on each has to answer the question that route's visitor
+  // actually arrived with, which is why neither mentions the other's gesture.
+
+  'tool.remove-pages.title': 'Remove pages from PDF in your browser | MisterPDF',
+  'tool.remove-pages.meta-description':
+    'Delete pages from a PDF. Choose the pages you want gone and download the rest. Your file never leaves your device: it all happens in your browser. Free, no sign-up.',
+
+  'tool.remove-pages.heading': 'Remove pages',
+  'tool.remove-pages.summary':
+    'Delete the pages you do not want. Choose them from the page grid, then download a PDF with everything else kept exactly as it was.',
+  'tool.remove-pages.action': 'Remove pages',
+
+  'tool.remove-pages.steps.heading': 'How to delete pages from a PDF',
+  'tool.remove-pages.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.remove-pages.steps.2':
+    'Press the pages you want to delete. Hold Shift to pick a run of pages at once, or use Invert to keep only the ones you pressed.',
+  'tool.remove-pages.steps.3': 'Press remove, then download the PDF without them.',
+
+  'tool.remove-pages.about.heading': 'About removing pages',
+  'tool.remove-pages.about.body':
+    'The pages you keep are copied into a new document in the order they were already in. Nothing about them changes: text stays selectable and searchable, images keep the resolution they had, and the page sizes are untouched. Because the kept pages are copied rather than the deleted ones erased, the result never contains a half-removed page or a blank where one used to be. You cannot remove every page — a PDF with no pages is a file no reader will open — so if you meant to keep just a few, use Extract pages instead, which asks the question the other way round.',
+
+  'tool.remove-pages.privacy.heading': 'Your file never leaves your device',
+  'tool.remove-pages.privacy.body':
+    'Deleting pages runs inside your browser and uses your own device to do the work. Your document is not uploaded, not stored, and not sent to us, so there is no copy of it anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and remove pages anyway. It still works.',
+
+  'tool.remove-pages.faq.heading': 'Questions',
+  'tool.remove-pages.faq.1.question': 'Can I get the deleted pages back?',
+  'tool.remove-pages.faq.1.answer':
+    'Not from the file you download — they are genuinely not in it. Your original is untouched on your device, though, so nothing is lost: open it again and remove a different set. Keep the original until you are sure, as you would with any edit you cannot undo.',
+  'tool.remove-pages.faq.2.question': 'Why can I not remove all the pages?',
+  'tool.remove-pages.faq.2.answer':
+    'Because a PDF with no pages in it is not a document any reader will open, so handing you one would be obeying a request you almost certainly did not mean. If you pressed select-all by accident, press Clear and choose again. If you want only a few pages, Extract pages is the tool for that.',
+  'tool.remove-pages.faq.3.question': 'Does removing pages make the file smaller?',
+  'tool.remove-pages.faq.3.answer':
+    'Usually, but not always by as much as you expect. The pages are gone, but a PDF shares things like fonts and images between pages, and anything still used by a page you kept has to stay. A document whose pages all use the same two fonts and one logo will shrink roughly in proportion to the pages removed.',
+
+  // --- Extract pages (FR-104) -----------------------------------------------------------
+
+  'tool.extract-pages.title': 'Extract pages from PDF in your browser | MisterPDF',
+  'tool.extract-pages.meta-description':
+    'Pull pages out of a PDF as one new file or as a separate file per page. Your document never leaves your device: it all happens in your browser. Free, no sign-up.',
+
+  'tool.extract-pages.heading': 'Extract pages',
+  'tool.extract-pages.summary':
+    'Pull the pages you want out of a PDF. Get them as one new document, or as a separate file for each page.',
+  'tool.extract-pages.action': 'Extract pages',
+
+  'tool.extract-pages.steps.heading': 'How to extract pages from a PDF',
+  'tool.extract-pages.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.extract-pages.steps.2':
+    'Press the pages you want. Hold Shift to pick a run of pages at once, then choose whether you want one file or one file per page.',
+  'tool.extract-pages.steps.3': 'Press extract, then download what comes out.',
+
+  'tool.extract-pages.about.heading': 'About extracting pages',
+  'tool.extract-pages.about.body':
+    'Extracting copies the pages you chose into a new document and leaves your original alone. The pages come out in the order they appear in the document, whichever order you pressed them in, so pressing page 7 before page 2 still gives you 2 then 7. If you want a different arrangement, use Organize pages on the result. Choosing a separate file per page gives you one PDF for each, named after the page number it came from, so they sort back into order in your downloads folder. Where there are several, you can take them one at a time or as a single ZIP.',
+
+  'tool.extract-pages.privacy.heading': 'Your file never leaves your device',
+  'tool.extract-pages.privacy.body':
+    'Extracting runs inside your browser and uses your own device to do the work. Your document is not uploaded, not stored, and not sent to us, so there is no copy of it anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and extract anyway. It still works.',
+
+  'tool.extract-pages.faq.heading': 'Questions',
+  'tool.extract-pages.faq.1.question': 'What is the difference between this and splitting?',
+  'tool.extract-pages.faq.1.answer':
+    'Splitting divides a whole document into pieces, so every page ends up somewhere. Extracting takes only the pages you asked for and ignores the rest. If you want chapters, split. If you want pages 3, 8 and 14 out of a report, extract.',
+  'tool.extract-pages.faq.2.question': 'Should I choose one file or separate files?',
+  'tool.extract-pages.faq.2.answer':
+    'One file if the pages belong together — two pages of a contract are still one contract. Separate files if each page is its own thing, such as a batch of invoices or certificates scanned in one pass. Separate files are offered as a ZIP as well, because a browser may ask you to confirm every download otherwise.',
+  'tool.extract-pages.faq.3.question': 'How many pages can I extract as separate files?',
+  'tool.extract-pages.faq.3.answer':
+    'Fewer than you can extract into one document, because every file has to be built and held before any of them can be saved. A few hundred is comfortable on a phone; a few thousand is not. Extracting into one document has no such limit beyond the size of the document itself.',
+
+  // --- Organize pages (FR-105) ----------------------------------------------------------
+
+  'tool.organize-pages.title': 'Organize PDF pages in your browser | MisterPDF',
+  'tool.organize-pages.meta-description':
+    'Reorder the pages of a PDF by dragging them into place. Your file never leaves your device: rearranging happens in your browser. Free, no sign-up.',
+
+  'tool.organize-pages.heading': 'Organize pages',
+  'tool.organize-pages.summary':
+    'Put the pages of a PDF in the order you want. Drag them into place, then download the rearranged document.',
+  'tool.organize-pages.action': 'Save new order',
+
+  'tool.organize-pages.steps.heading': 'How to reorder PDF pages',
+  'tool.organize-pages.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.organize-pages.steps.2':
+    'Drag a page to where you want it. Every page keeps its place in the new order, so nothing is dropped and nothing is duplicated.',
+  'tool.organize-pages.steps.3': 'Press save, then download the rearranged PDF.',
+
+  'tool.organize-pages.about.heading': 'About reordering pages',
+  'tool.organize-pages.about.body':
+    'Reordering builds a new document whose pages are the same pages in a different sequence. Every page of the original appears exactly once, which is checked before anything is written: an arrangement that lost a page or repeated one would come back as a document that looks finished and is wrong, and that is worse than being told to try again. The pages themselves are untouched, so text stays selectable, images keep their resolution and page sizes are unchanged. A common use is a double-sided document scanned in two passes, where the odd pages arrive first and the even ones after, and a few drags puts them back into reading order.',
+
+  'tool.organize-pages.privacy.heading': 'Your file never leaves your device',
+  'tool.organize-pages.privacy.body':
+    'Rearranging runs inside your browser and uses your own device to do the work. Your document is not uploaded, not stored, and not sent to us, so there is no copy of it anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and rearrange anyway. It still works.',
+
+  'tool.organize-pages.faq.heading': 'Questions',
+  'tool.organize-pages.faq.1.question': 'Can I delete a page while I am rearranging?',
+  'tool.organize-pages.faq.1.answer':
+    'Not here. This tool keeps every page and only changes the order, which is what lets it guarantee that nothing is lost. Remove pages is the tool for deleting, and you can use it before or after rearranging.',
+  'tool.organize-pages.faq.2.question': 'My scan has all the odd pages then all the even ones. Can this fix it?',
+  'tool.organize-pages.faq.2.answer':
+    'Yes, and it is one of the main reasons to use it. A document scanned face-up and then face-down arrives as 1, 3, 5 followed by 2, 4, 6. Interleaving them back into reading order is a few drags, and the result is a document that reads properly from start to finish.',
+  'tool.organize-pages.faq.3.question': 'Does rearranging change the pages themselves?',
+  'tool.organize-pages.faq.3.answer':
+    'No. Nothing is re-encoded and nothing is rendered to an image. Text remains text rather than becoming a picture of text, images keep the resolution they had, and the page sizes are exactly as they were. Only the order changes.',
+
+  // --- Rotate PDF (FR-106) --------------------------------------------------------------
+
+  'tool.rotate-pages.title': 'Rotate PDF pages in your browser | MisterPDF',
+  'tool.rotate-pages.meta-description':
+    'Turn PDF pages 90 degrees at a time, one page or all of them. Your file never leaves your device: rotating happens in your browser. Free, no sign-up.',
+
+  'tool.rotate-pages.heading': 'Rotate PDF',
+  'tool.rotate-pages.summary':
+    'Turn pages the right way up. Rotate one page, a few, or the whole document, a quarter turn at a time.',
+  'tool.rotate-pages.action': 'Rotate pages',
+
+  'tool.rotate-pages.steps.heading': 'How to rotate a PDF',
+  'tool.rotate-pages.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.rotate-pages.steps.2':
+    'Choose the pages to turn, or leave it set to all of them, then pick which way and how far.',
+  'tool.rotate-pages.steps.3': 'Press rotate, then download the corrected PDF.',
+
+  'tool.rotate-pages.about.heading': 'About rotating pages',
+  'tool.rotate-pages.about.body':
+    'Rotation turns a page relative to the way it is facing now, so pressing right once always turns the page a quarter turn clockwise on screen, whatever it started at. This matters more than it sounds: scanners routinely store a landscape page as a portrait page already turned 90 degrees, which is why so many scanned documents open sideways, and a tool that set the angle outright would turn such a page the wrong way. Only the angle changes. Nothing is re-encoded, no page is rendered to an image, and the file is the same size afterwards, so a scanned document stays exactly as sharp as it was. Pages you did not choose are left untouched.',
+
+  'tool.rotate-pages.privacy.heading': 'Your file never leaves your device',
+  'tool.rotate-pages.privacy.body':
+    'Rotating runs inside your browser and uses your own device to do the work. Your document is not uploaded, not stored, and not sent to us, so there is no copy of it anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and rotate anyway. It still works.',
+
+  'tool.rotate-pages.faq.heading': 'Questions',
+  'tool.rotate-pages.faq.1.question': 'Why does my scan open sideways in the first place?',
+  'tool.rotate-pages.faq.1.answer':
+    'Because the scanner recorded the page one way round and then noted that it should be displayed another way. Most readers honour that note, but not all of them do, and some printers ignore it entirely. Rotating here changes the note, which is what the readers that misbehave are reading.',
+  'tool.rotate-pages.faq.2.question': 'Will rotating reduce the quality of a scanned page?',
+  'tool.rotate-pages.faq.2.answer':
+    'No. The image inside the page is not touched at all — only the instruction about which way up to show it. The file comes out the same size and a scan stays exactly as sharp as it was. This is why rotating is quick even on a large document.',
+  'tool.rotate-pages.faq.3.question': 'Can I turn different pages different ways?',
+  'tool.rotate-pages.faq.3.answer':
+    'Yes, by rotating twice. Choose the pages that need turning one way and rotate them, then choose the pages that need the other and rotate again. Each run turns the pages you chose relative to where they are, so the second run does not undo the first.',
+
+  // --- Batch A interface copy (D-16) ------------------------------------------------------
+  //
+  // The six slots a shared component renders per tool. The grid's own words — select all,
+  // invert, clear, the page labels — are shared, because none of them names the operation.
+
+  'tool.remove-pages.ui.selection.heading': 'Choose pages to remove',
+  'tool.remove-pages.ui.progress.stage.process': 'Keeping the pages you want',
+  'tool.remove-pages.ui.progress.stage.assemble': 'Building the finished PDF',
+  'tool.remove-pages.ui.result.heading': 'Your PDF is ready',
+  'tool.remove-pages.ui.result.summary.one': 'Removed {count} page.',
+  'tool.remove-pages.ui.result.summary.other': 'Removed {count} pages.',
+
+  'tool.extract-pages.ui.selection.heading': 'Choose pages to extract',
+  'tool.extract-pages.ui.progress.stage.process': 'Copying the pages you chose',
+  'tool.extract-pages.ui.progress.stage.assemble': 'Building your files',
+  'tool.extract-pages.ui.result.heading': 'Your pages are ready',
+  'tool.extract-pages.ui.result.summary.one': 'Extracted {count} page.',
+  'tool.extract-pages.ui.result.summary.other': 'Extracted {count} pages.',
+
+  'tool.organize-pages.ui.selection.heading': 'Drag pages into the order you want',
+  'tool.organize-pages.ui.progress.stage.process': 'Putting the pages in order',
+  'tool.organize-pages.ui.progress.stage.assemble': 'Building the rearranged PDF',
+  'tool.organize-pages.ui.result.heading': 'Your rearranged PDF is ready',
+  'tool.organize-pages.ui.result.summary.one': 'Rearranged {count} page.',
+  'tool.organize-pages.ui.result.summary.other': 'Rearranged {count} pages.',
+
+  'tool.rotate-pages.ui.selection.heading': 'Choose pages to rotate',
+  'tool.rotate-pages.ui.progress.stage.process': 'Turning the pages',
+  'tool.rotate-pages.ui.progress.stage.assemble': 'Building the finished PDF',
+  'tool.rotate-pages.ui.result.heading': 'Your rotated PDF is ready',
+  'tool.rotate-pages.ui.result.summary.one': 'Rotated {count} page.',
+  'tool.rotate-pages.ui.result.summary.other': 'Rotated {count} pages.',
+  // --- Extract pages: its own form (FR-104) ---------------------------------------------
+  //
+  // One tool's vocabulary, keyed under `tool.<id>.ui.*` for the reason split's is: these words
+  // have no counterpart on another route, so they are neither shared text nor a slot every
+  // tool must fill (D-16).
+
+  'tool.extract-pages.ui.output.heading': 'What you want back',
+  'tool.extract-pages.ui.output.single': 'One PDF',
+  'tool.extract-pages.ui.output.single.hint':
+    'All the pages you chose, in one document, in the order they appear now.',
+  'tool.extract-pages.ui.output.separate': 'One PDF per page',
+  'tool.extract-pages.ui.output.separate.hint':
+    'A separate file for each page you chose, named after the page it came from.',
+
+  'tool.extract-pages.ui.delivery.heading': 'How to get the files',
+  'tool.extract-pages.ui.delivery.files': 'As separate PDFs',
+  'tool.extract-pages.ui.delivery.archive': 'As one ZIP file',
+
+  // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
+
+  'tool.rotate-pages.ui.turn.heading': 'Which way to turn',
+  // Not "90 degrees clockwise". Nobody thinks in degrees about a page on a screen, and the
+  // tool turns relative to how the page is facing now, so "right" is literally what happens.
+  'tool.rotate-pages.ui.turn.left': 'Turn left',
+  'tool.rotate-pages.ui.turn.right': 'Turn right',
+  'tool.rotate-pages.ui.turn.half': 'Turn upside down',
 });

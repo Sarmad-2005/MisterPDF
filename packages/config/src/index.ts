@@ -95,6 +95,26 @@ export interface OutputLimitConfig {
   readonly maxDocuments: number;
 }
 
+/**
+ * How the page grid is drawn — FR-103 to FR-106, PR-12, HW-02.
+ *
+ * Four tools show the user their pages before asking which ones they mean, and how large a
+ * thumbnail is drawn is the single biggest cost in doing so: every page is rasterised, and the
+ * work and the memory both scale with the square of the edge. The right number is a property
+ * of the device rather than of the product — a 180px thumbnail that is comfortable on a
+ * desktop is most of a phone's screen — which is exactly what DC-09 means by runtime
+ * configurable.
+ */
+export interface PageGridConfig {
+  /**
+   * The longest edge of one page thumbnail, in CSS pixels.
+   *
+   * A budget rather than a size: the longer edge of a page reaches this, whichever edge that
+   * is, so a landscape page and a portrait page come back at comparable visual weight.
+   */
+  readonly thumbnailEdgePx: number;
+}
+
 /** Configuration the browser tier obeys. */
 export interface WebConfig {
   /** Origin used to build canonical URLs and structured data (FR-503). */
@@ -102,6 +122,7 @@ export interface WebConfig {
   readonly deadlines: ToolRunDeadlineConfig;
   readonly intake: IntakeLimitConfig;
   readonly output: OutputLimitConfig;
+  readonly pageGrid: PageGridConfig;
 }
 
 export interface Config {
@@ -124,6 +145,10 @@ const BOUNDS = {
   // One output is a tool that cannot split; the ceiling is where a mid-range phone stops
   // being able to hold the set at all, not a round number.
   maxDocuments: { min: 1, max: 5_000 },
+  // Below about 80px a page is a grey rectangle and the grid stops being a way to recognise
+  // anything; above about 400px a 500-page document is more rasterised pixels than a
+  // mid-range phone has memory for (HW-02).
+  thumbnailEdgePx: { min: 80, max: 400 },
 } as const;
 
 function readWebConfig(): WebConfig {
@@ -149,6 +174,12 @@ function readWebConfig(): WebConfig {
     }),
     output: Object.freeze({
       maxDocuments: requiredPositiveInteger('WEB_CLIENT_MAX_OUTPUT_DOCUMENTS', BOUNDS.maxDocuments),
+    }),
+    pageGrid: Object.freeze({
+      thumbnailEdgePx: requiredPositiveInteger(
+        'WEB_PAGE_THUMBNAIL_EDGE_PX',
+        BOUNDS.thumbnailEdgePx,
+      ),
     }),
   });
 }

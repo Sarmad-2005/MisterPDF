@@ -190,6 +190,12 @@ export type UiStringId =
   | 'pages.invert'
   | 'pages.clear'
   | 'pages.drawing'
+  // The ordering grid (FR-105). Still shared: moving a page back is moving a page back, and
+  // the heading that names the operation arrives as a prop like the selector's.
+  | 'pages.arrange-hint'
+  | 'pages.at-position'
+  | 'pages.move-back'
+  | 'pages.move-forward'
   // Rejections at intake, which are taxonomy errors rendered the same way as any other
   // failure. These are the labels around them, not the messages themselves.
   | 'rejection.heading'
@@ -259,6 +265,37 @@ export type SplitUiStringId =
   | 'tool.split-pdf.ui.result.download-all'
   | 'tool.split-pdf.ui.result.start-over';
 
+/**
+ * Extract pages' own form — FR-104, D-16.
+ *
+ * The same third group split's vocabulary belongs to, and the same justification: a choice
+ * between one document and one per page has no counterpart on Remove, Organize or Rotate, so
+ * forcing `tool.rotate-pages.ui.output.single` into existence to make the shape uniform would
+ * be inventing a sentence to satisfy a type.
+ */
+export type ExtractUiStringId =
+  | 'tool.extract-pages.ui.output.heading'
+  | 'tool.extract-pages.ui.output.single'
+  | 'tool.extract-pages.ui.output.single.hint'
+  | 'tool.extract-pages.ui.output.separate'
+  | 'tool.extract-pages.ui.output.separate.hint'
+  | 'tool.extract-pages.ui.delivery.heading'
+  | 'tool.extract-pages.ui.delivery.files'
+  | 'tool.extract-pages.ui.delivery.archive';
+
+/**
+ * Rotate PDF's own form — FR-106, D-16.
+ *
+ * Three labels and a heading. "Turn left" rather than "90 degrees anticlockwise", because the
+ * rotation is relative to how the page is facing now, so turning left is literally what the
+ * user sees happen.
+ */
+export type RotateUiStringId =
+  | 'tool.rotate-pages.ui.turn.heading'
+  | 'tool.rotate-pages.ui.turn.left'
+  | 'tool.rotate-pages.ui.turn.right'
+  | 'tool.rotate-pages.ui.turn.half';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -269,7 +306,9 @@ export type StringId =
   | CategoryStringId
   | SiteStringId
   | UiStringId
-  | SplitUiStringId;
+  | SplitUiStringId
+  | ExtractUiStringId
+  | RotateUiStringId;
 
 /**
  * A complete set of strings for one language.

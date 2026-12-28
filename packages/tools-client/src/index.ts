@@ -11,3 +11,18 @@ export type { MergePdfOptions } from './merge-pdf/merge-pdf.js';
 
 export { splitPdf } from './split-pdf/split-pdf.js';
 export type { PageRange, SplitDelivery, SplitPdfOptions } from './split-pdf/options.js';
+
+// Batch A: the four tools that share a page-selection interface (FR-103 to FR-106). They
+// share `openSingleDocument`, the selection checks and the archive packer, and differ in one
+// line each — which list of page indices they hand to `copyPages`, or whether they copy at all.
+export { removePages } from './remove-pages/remove-pages.js';
+export type { RemovePagesOptions } from './remove-pages/remove-pages.js';
+
+export { extractPages } from './extract-pages/extract-pages.js';
+export type { ExtractDelivery, ExtractPagesOptions } from './extract-pages/extract-pages.js';
+
+export { organizePages } from './organize-pages/organize-pages.js';
+export type { OrganizePagesOptions } from './organize-pages/organize-pages.js';
+
+export { rotatePages } from './rotate-pages/rotate-pages.js';
+export type { QuarterTurns, RotatePagesOptions } from './rotate-pages/rotate-pages.js';

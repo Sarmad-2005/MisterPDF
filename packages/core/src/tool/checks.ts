@@ -25,6 +25,7 @@
 
 import { createError, type ToolError } from '../errors/create.js';
 import type { FormatId } from '../errors/kinds.js';
+import { isEmptySelection, isPageOrder, pagesWithin } from '../pages/selection.js';
 import type { InputDocument } from './contract.js';
 
 /**
@@ -81,6 +82,56 @@ export function checkAcceptedFormats(
     if (!accepted.includes(document.format)) {
       return createError('UnsupportedFormat', { detected: document.format, accepted });
     }
+  }
+  return undefined;
+}
+
+/**
+ * Refuse a page selection the document cannot satisfy — FR-103, FR-104, FR-106.
+ *
+ * Two mistakes, one kind. `InvalidInput{page-selection}` covers both an empty selection and
+ * one naming a page the document has not got, for the same reason `checkDocumentCount` covers
+ * too few and too many with one: the rendered message tells the user what to do about their
+ * selection, and "you have not chosen anything" and "page 40 of a 10-page document" are
+ * answered by the same instruction — change what you chose (UI-10).
+ *
+ * Only the worker can make this check, which is why it is a tool's rather than the
+ * interface's: the page count exists after the document is parsed and nowhere before. The
+ * grid cannot produce an out-of-bounds index because it only renders pages it was given, so
+ * on the web tier this fires for nobody; the two FR-601 callers can produce one trivially,
+ * and `invalid_input` is what they can act on where `internal_error` is not.
+ *
+ * Nothing is clamped and nothing is dropped. See `pages/selection.ts` for why at length.
+ */
+export function checkPageSelection(
+  pages: readonly number[],
+  pageCount: number,
+): ToolError | undefined {
+  if (isEmptySelection(pages) || !pagesWithin(pages, pageCount)) {
+    return createError('InvalidInput', { expectation: 'page-selection' });
+  }
+  return undefined;
+}
+
+/**
+ * Refuse an order that is not a rearrangement of the whole document — FR-105.
+ *
+ * Organize pages is the one tool whose page list is a sequence rather than a set, and the
+ * property it needs is stronger than `checkPageSelection`'s: every page exactly once. A list
+ * that is merely in bounds and the right length — `[0, 0, 1]` over three pages — silently
+ * duplicates one page and loses another, and comes back as a finished PDF that looks right
+ * until the user counts.
+ *
+ * The same kind as a bad selection, deliberately. A user who has somehow produced an
+ * incoherent arrangement is told to change their arrangement; a second kind would mean a
+ * second message saying the same thing.
+ */
+export function checkPageOrder(
+  order: readonly number[],
+  pageCount: number,
+): ToolError | undefined {
+  if (!isPageOrder(order, pageCount)) {
+    return createError('InvalidInput', { expectation: 'page-selection' });
   }
   return undefined;
 }

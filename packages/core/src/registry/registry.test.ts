@@ -134,8 +134,10 @@ describe('the tool registry', () => {
   it('finds a registered tool and refuses an unregistered one', () => {
     expect(findTool('merge-pdf')?.path).toBe('/merge-pdf');
     expect(findTool('split-pdf')?.path).toBe('/split-pdf');
-    // A tool the specification lists and the registry does not: FR-103, not yet built.
-    expect(findTool('remove-pages')).toBeUndefined();
+    // A tool the specification lists and the registry does not: FR-107, not yet built. It
+    // used to be `remove-pages`, which Batch A built — the replacement has to be a tool that
+    // is genuinely still absent, or this asserts nothing.
+    expect(findTool('crop-pdf')).toBeUndefined();
     expect(findTool('')).toBeUndefined();
   });
 });

@@ -36,6 +36,10 @@ export { moveItem, removeItem } from './selection/reorder.js';
 // produces, the render lifecycle, and the shell that draws it. The engine is not among them
 // — a renderer arrives as a function, for the reason `useToolRun` takes a worker factory.
 export { PageSelector, type PageSelectorProps } from './pages/PageSelector.js';
+// The ordering grid, for the one tool in Batch A that asks for a sequence rather than a set
+// (FR-105). A sibling of the selector rather than a mode on it; they share the cell.
+export { PageArranger, type PageArrangerProps } from './pages/PageArranger.js';
+export { PageThumb, type PageThumbProps } from './pages/PageThumb.js';
 export {
   NO_PAGES,
   clearPages,

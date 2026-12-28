@@ -1,5 +1,5 @@
 /**
- * The two contract checks every tool makes — D-5, D-6, FR-601.
+ * The contract checks every tool makes — D-5, D-6, FR-601, FR-103 to FR-106.
  *
  * These can only fire for a caller that did not come through intake, which is the whole
  * reason they exist. The web tier's registry and intake make them unreachable; the
@@ -11,7 +11,12 @@ import { asFileContent, asFileName } from '../errors/forbidden.js';
 import type { FormatId } from '../errors/kinds.js';
 import type { InputDocument } from './contract.js';
 
-import { checkAcceptedFormats, checkDocumentCount } from './checks.js';
+import {
+  checkAcceptedFormats,
+  checkDocumentCount,
+  checkPageOrder,
+  checkPageSelection,
+} from './checks.js';
 
 const document_ = (format: FormatId = 'pdf'): InputDocument => ({
   name: asFileName('input.pdf'),
@@ -84,5 +89,59 @@ describe('checkAcceptedFormats', () => {
     // Two checks, two jobs. One that refused an empty list here would make the count check
     // unreachable and the refusal wrong: nothing about an empty selection is a format.
     expect(checkAcceptedFormats([], ['pdf'])).toBeUndefined();
+  });
+});
+
+/**
+ * The page checks — FR-103 to FR-106.
+ *
+ * `pages/selection.test.ts` covers the set arithmetic. What is covered here is the half this
+ * file adds: that both mistakes resolve to the same kind, and that the stronger check is
+ * actually stronger than the weaker one — which is the only reason there are two of them.
+ */
+describe('checkPageSelection', () => {
+  it('accepts a selection the document can satisfy', () => {
+    expect(checkPageSelection([0, 4, 9], 10)).toBeUndefined();
+  });
+
+  it('refuses an empty selection', () => {
+    expect(checkPageSelection([], 10)).toEqual({
+      kind: 'InvalidInput',
+      detail: { expectation: 'page-selection' },
+    });
+  });
+
+  it('refuses a page the document has not got, with the same kind', () => {
+    // One instruction answers both — change what you chose — so one kind says it (UI-10).
+    expect(checkPageSelection([10], 10)).toEqual({
+      kind: 'InvalidInput',
+      detail: { expectation: 'page-selection' },
+    });
+  });
+
+  it('refuses a selection against a document of no pages', () => {
+    expect(checkPageSelection([0], 0)?.kind).toBe('InvalidInput');
+  });
+});
+
+describe('checkPageOrder', () => {
+  it('accepts a rearrangement of the whole document', () => {
+    expect(checkPageOrder([2, 0, 1], 3)).toBeUndefined();
+  });
+
+  it('accepts the order the document is already in', () => {
+    expect(checkPageOrder([0, 1, 2], 3)).toBeUndefined();
+  });
+
+  it('refuses an order that drops a page', () => {
+    expect(checkPageOrder([0, 1], 3)?.detail).toEqual({ expectation: 'page-selection' });
+  });
+
+  it('is stronger than the selection check, which is why both exist', () => {
+    // In bounds, right length, silently duplicates page 0 and loses page 2. The weaker check
+    // passes it; if this ever stops failing, FR-105 returns documents with the wrong pages in
+    // them and nothing says so.
+    expect(checkPageSelection([0, 0, 1], 3)).toBeUndefined();
+    expect(checkPageOrder([0, 0, 1], 3)?.kind).toBe('InvalidInput');
   });
 });

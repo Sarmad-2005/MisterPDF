@@ -65,7 +65,7 @@ import {
 
 import { loadDocument, saveDocument } from '../pdf-lib/document.js';
 import { classifyDocumentFailure } from '../pdf-lib/errors.js';
-import { packArchiveOrRefuse } from './archive.js';
+import { packArchiveOrRefuse } from '../packing/archive.js';
 import { readBookmarks } from './bookmarks.js';
 import { planSplit, type SplitPdfOptions, type SplitPiece } from './options.js';
 

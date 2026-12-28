@@ -1,21 +1,27 @@
 /**
- * Packing Split PDF's pieces into one ZIP — FR-102, UI-05.
+ * Packing a tool's pieces into one ZIP — FR-102, FR-104, UI-05.
  *
- * `delivery: 'archive'` makes split return exactly one document instead of many, and this
+ * `delivery: 'archive'` makes a tool return exactly one document instead of many, and this
  * is where that happens. It is part of the tool rather than part of result delivery because
  * it changes the tool's *output*: the programmatic interface and the server-side equivalent
  * (FR-601) ask for an archive by passing an option, not by pressing a button that only
  * exists in a browser.
  *
- * The packing itself is `packages/archive`. What is left here is the one thing that is
- * split's and not the packer's: resolving a failure to a kind from the taxonomy, with the
+ * It moved out of `split-pdf/` when Extract pages needed the same thing (FR-104). Two tools
+ * now offer the same choice between several files and one archive, and the refusal below is
+ * the part neither of them should be writing twice — a `RangeError` from packing is
+ * `OutOfMemory` at `assemble`, and a copy that forgot the stage would lose REL-03's message
+ * on one of the two routes.
+ *
+ * The packing itself is `packages/archive`. What is left here is the one thing that is the
+ * tool's and not the packer's: resolving a failure to a kind from the taxonomy, with the
  * stage this run was at when it happened.
  *
  * ## Why the ordinal is in the suggested name and not in the archive
  *
- * It used to be in both, which produced `1-report-01-1-3.pdf`. `pieceName` in
- * `split-pdf.ts` is where it belongs, because `delivery: 'files'` has no archive and those
- * pieces need to sort back into page order in the user's downloads folder just as much.
+ * It used to be in both, which produced `1-report-01-1-3.pdf`. The tool's own naming is
+ * where it belongs, because `delivery: 'files'` has no archive and those pieces need to sort
+ * back into page order in the user's downloads folder just as much.
  * The full reasoning is in `packages/archive/src/zip.ts`, which is where the decision was
  * taken (D-10).
  */

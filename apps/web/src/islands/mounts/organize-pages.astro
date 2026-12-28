@@ -1,0 +1,46 @@
+---
+/**
+ * Organize pages's island, mounted — FR-105, INV-5, D-15.
+ *
+ * One file per tool, named for its slug, holding the two things INV-5's generated route cannot
+ * derive: which component this tool mounts, and what that component is handed. The route finds
+ * it by name and never learns which tool it is looking at — see `../registry.ts` for why this
+ * is a directory rather than a lookup table in TypeScript.
+ *
+ * This is the one route in Batch A whose grid is `PageArranger` rather than `PageSelector`, and
+ * nothing in this file says so — which is the point. The mount names a component and hands it
+ * configuration; which grid that component draws is the island's business.
+ *
+ * `thumbnailEdgePx` is the four Batch A routes' shared addition to the prop set: the page grid
+ * rasterises every page of the document, both the work and the memory scale with the square of
+ * that edge, and the right number is a property of the device rather than of the product
+ * (INV-4, DC-09, PR-12).
+ *
+ * `client:load` rather than `client:idle`: the file input is real markup in the pre-rendered
+ * document, so the browser's picker opens whether or not anything has hydrated, and a picker
+ * that opens and then does nothing with the chosen file is worse than hydrating a moment later.
+ * Neither engine is in this bundle — pdf-lib is in the worker's chunk and pdf.js in the
+ * thumbnail renderer's, fetched on the first press and on the first dropped file (FR-501).
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { OrganizePagesTool } from '../OrganizePagesTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<OrganizePagesTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  thumbnailEdgePx={web.pageGrid.thumbnailEdgePx}
+  toolId={tool.id}
+/>
