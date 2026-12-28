@@ -2,7 +2,7 @@
 
 ## MisterPDF
 
-Dec 26, 2026 · Muhammad Sarmad Hassan
+Dec 28, 2026 · Muhammad Sarmad Hassan
 
 Prepared in accordance with IEEE Std 830-1998, Recommended Practice for Software Requirements Specifications.
 
@@ -12,6 +12,7 @@ Prepared in accordance with IEEE Std 830-1998, Recommended Practice for Software
 | --- | --- | --- | --- |
 | 1.0 | 2026-12-26 | Muhammad Sarmad Hassan | Initial specification. Phases 1–3. |
 | 1.1 | 2026-12-26 | Muhammad Sarmad Hassan | Product branded MisterPDF. DC-04 revised, OI-02 closed. |
+| 1.2 | 2026-12-28 | Muhammad Sarmad Hassan | Output integrity added as FR-800 to FR-802, following an implementation defect in the FR-100 series. |
 
 ### Approval
 
@@ -448,6 +449,24 @@ FR-714 deserves attention. The AI tier is the only part of the product with a pe
 
 FR-712 serves the same purpose for the free tiers. Revenue per operation, compared against the server cost per operation, is what establishes whether any given server-side tool is worth continuing to offer without limits.
 
+#### 3.2.10 Output integrity (FR-800)
+
+Requirements in this subsection apply to every tool in every tier.
+
+| ID | Requirement | Pri |
+| --- | --- | --- |
+| FR-800 | An operation shall preserve the document metadata of its input, except where altering that metadata is the operation the user requested. Document metadata means the document information dictionary and any XMP packet, at document and at page level | M |
+| FR-801 | No operation shall record in its output the identity of the software, library or service that performed it, except where a format standard requires that identification (FR-209) | M |
+| FR-802 | No operation shall write, replace or refresh a date in document metadata. The strip-all action of FR-121 may remove dates; no operation shall add one | M |
+
+FR-800 originates from an implementation defect rather than from analysis, and is stated because the defect was not a breach of anything. A processing component that writes its own provenance into output is the normal case rather than the exceptional one, in every tier: the same default exists in the document-conversion and rasterization engines named in Appendix C. A requirement that mentioned only the client tier would reproduce the original error, which was fixing the loading path and leaving the creation path untouched.
+
+FR-801 is a product position and not a format one. ISO 32000-1 permits `/Producer` to name the application that produced a document, and most software fills it in. The product's principal differentiator, stated per tool under DP-02, is that the document does not leave the user's device; a document that arrives at its destination naming the toolchain that touched it discloses to the recipient something the product undertook not to disclose even to the operator. The exception for FR-209 is necessary rather than conceded: ISO 19005 requires a conforming archival document to identify its producer, so an archival conversion that withheld it would not conform to the standard the requirement exists to meet.
+
+FR-802 resolves an ambiguity FR-800 leaves open, which is why it is stated separately. A modification date refreshed by an operation that did modify the document can be argued to be correct, and under FR-800 alone that argument would be available. It is refused on the asymmetry: a stale modification date misleads nobody who knows when they edited their own document, while a destroyed one cannot be recovered from the output by anyone. The same reasoning forbids supplying a creation date to a document that has none — the document was not created at the moment it was processed, and a date invented by this system is a false statement about a document the user will send to somebody else.
+
+Verification requires, per tool, evidence from the tool's own output that it carries no metadata its input did not. Evidence read from the object graph rather than from the serialized bytes: metadata is written inside compressed object streams in every current producer, so a textual search of an output file reports absence whether or not the entry is there, and constitutes no evidence either way.
+
 ### 3.3 Performance Requirements
 
 Measurements are taken on a mid-range Android device over a simulated 3G connection unless stated otherwise, reflecting the dominant user profile identified in Section 2.3.
@@ -610,6 +629,7 @@ Requirement groups and the delivery phase in which each is implemented.
 | Organization accounts | FR-650 to FR-658 | 3 |
 | Service levels | FR-680 to FR-683 | 3 |
 | Analytics | FR-700 to FR-725 | 1 onward, extended per phase |
+| Output integrity | FR-800 to FR-802 | 1 onward, applicable to every tier |
 
 Analytics requirements are listed against Phase 1 because measurement must exist from first launch. The conversion and revenue subset (FR-710 to FR-715) becomes applicable as the relevant revenue surface is introduced.
 

@@ -1,10 +1,15 @@
 # SRS Amendment 01 — Output integrity
 
-Dec 28, 2026 · **Proposed, not adopted** · Amends [SRS.md](SRS.md) v1.1 → v1.2
+Dec 28, 2026 · **Adopted 28 Dec 2026** · [SRS.md](SRS.md) v1.1 → v1.2
 
-Prepared for the technical reviewer and the project owner. Nothing here is normative until
-the Document Control row below is added to the specification and the Approval table is
-signed.
+Applied to the specification by direction of the project owner. FR-800 to FR-802 are
+normative; read them in Section 3.2.10 of the specification, which is the authoritative
+text. This document is retained as the record of why they say what they say — in particular
+Section 3, the readings considered and not adopted, which the specification does not carry.
+
+The Approval table in the specification remains unsigned, as it was for versions 1.0 and
+1.1. Adoption here records the owner's direction and does not stand in for the technical
+reviewer's sign-off.
 
 ---
 
@@ -111,25 +116,22 @@ stricter than the format and uniform across it.
 
 **Leaving the modification date to the implementation.** Rejected, because it is the only
 part of this that a reasonable engineer would decide the other way, and leaving it unstated
-is what produced the defect. If the owner does not wish to settle it in this amendment, the
-alternative is to adopt FR-800 and FR-801 now and record the date question as an open issue:
-
-> | OI-11 | Whether an operation that modifies a document shall refresh its modification date, per FR-802 | Project owner | Before Phase 2 implementation |
-
-That is the weaker option and is offered only so the choice is visible. FR-802 as drafted is
-the recommendation.
+is what produced the defect. The weaker alternative offered to the owner — adopt FR-800 and
+FR-801, and hold the date question open as OI-11 against Phase 2 — was **not taken**. FR-802
+is adopted as drafted, and the date question is settled rather than deferred.
 
 ## 4. Status of the implementation
 
-The defect is already corrected in the FR-100 series, under the reading this amendment would
-make normative, and the correction is covered by a per-tool assertion generated for every
-client tool. Adopting the amendment therefore ratifies current behaviour for Phase 1 and
-constrains Phases 2 and 3, where the same defect has not yet had the opportunity to occur.
+The defect was corrected in the FR-100 series before this amendment was written, under the
+reading the amendment has now made normative, and the correction is covered by a per-tool
+assertion generated for every client tool. Adoption therefore ratifies current behaviour for
+Phase 1 and constrains Phases 2 and 3, where the same defect has not yet had the opportunity
+to occur.
 
-Adopting it changes one user-visible behaviour that is **not** yet implemented: documents
+One user-visible question is left open and is **not** settled by FR-800 to FR-802: documents
 that this system assembles from several sources — merge, split, extract — currently carry no
 metadata at all, because nothing is copied into them and FR-801 forbids inventing any.
 Whether such a document should inherit the metadata of its source, and of which source where
-there are several, is a product question this amendment deliberately does not answer. It is
-not a defect under FR-800, which concerns metadata an operation alters rather than metadata
-it declines to carry forward.
+there are several, is a product question this amendment deliberately does not answer, and no
+open issue has been raised for it. It is not a defect under FR-800, which concerns metadata
+an operation alters rather than metadata it declines to carry forward.
