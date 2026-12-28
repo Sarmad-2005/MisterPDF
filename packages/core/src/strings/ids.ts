@@ -434,6 +434,27 @@ export type HeaderFooterUiStringId =
   | 'tool.add-header-footer.ui.tokens.date'
   | 'tool.add-header-footer.ui.none';
 
+/**
+ * JPG to PDF's own form — FR-111, D-16.
+ *
+ * Its own group because a page size and an orientation are this tool's vocabulary: nothing
+ * else in the product puts something onto a sheet it also chose the dimensions of.
+ *
+ * `orientation.ignored` is the note shown when the page is set to match each image, where
+ * orientation has nothing to act on. Saying so is better than greying a control out with no
+ * explanation, which leaves the user wondering what they did wrong.
+ */
+export type JpgToPdfUiStringId =
+  | 'tool.jpg-to-pdf.ui.page-size.heading'
+  | 'tool.jpg-to-pdf.ui.page-size.a4'
+  | 'tool.jpg-to-pdf.ui.page-size.letter'
+  | 'tool.jpg-to-pdf.ui.page-size.fit'
+  | 'tool.jpg-to-pdf.ui.orientation.heading'
+  | 'tool.jpg-to-pdf.ui.orientation.portrait'
+  | 'tool.jpg-to-pdf.ui.orientation.landscape'
+  | 'tool.jpg-to-pdf.ui.orientation.ignored'
+  | 'tool.jpg-to-pdf.ui.margin';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -450,7 +471,8 @@ export type StringId =
   | CropUiStringId
   | PageNumbersUiStringId
   | WatermarkUiStringId
-  | HeaderFooterUiStringId;
+  | HeaderFooterUiStringId
+  | JpgToPdfUiStringId;
 
 /**
  * A complete set of strings for one language.

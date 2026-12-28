@@ -708,6 +708,43 @@ export const en: StringCatalogue = Object.freeze({
   'tool.add-header-footer.faq.3.answer':
     'Not in one pass, but you can do it in two. Choose the first set of pages, add that footer and download; then add the result back and do the second set. Each run only touches the pages you chose, so the two do not interfere.',
 
+  // --- JPG to PDF (FR-111) ----------------------------------------------------------------
+
+  'tool.jpg-to-pdf.title': 'Convert JPG to PDF in your browser | MisterPDF',
+  'tool.jpg-to-pdf.meta-description':
+    'Turn photos and screenshots into a single PDF, with the page size, orientation and margin you choose. Your images never leave your device. Free, no sign-up.',
+
+  'tool.jpg-to-pdf.heading': 'JPG to PDF',
+  'tool.jpg-to-pdf.summary':
+    'Turn one or more images into a PDF, one image to a page, in the order you arrange them. PNG works here too.',
+  'tool.jpg-to-pdf.action': 'Convert to PDF',
+
+  'tool.jpg-to-pdf.steps.heading': 'How to convert JPG to PDF',
+  'tool.jpg-to-pdf.steps.1':
+    'Add your images. Drag them onto the page, choose them from your device, or paste them from the clipboard.',
+  'tool.jpg-to-pdf.steps.2':
+    'Drag them into the order you want, then choose a page size and how much white space to leave.',
+  'tool.jpg-to-pdf.steps.3': 'Press convert to PDF, then download the document.',
+
+  'tool.jpg-to-pdf.about.heading': 'About converting images to PDF',
+  'tool.jpg-to-pdf.about.body':
+    'Each image becomes one page, in the order you arrange them, and the image itself is stored in the PDF exactly as it arrived rather than being re-encoded, so nothing is lost and the document weighs about what your images weigh. Page size is the choice that matters most. A4 and Letter put every image on a standard sheet, which is what you want if the result will be printed, and an image whose shape does not match the sheet is centred with white space on two sides. Matching each image instead gives every page the shape of the picture on it, which is usually what you want for photographs from a phone, because a phone photograph is a different shape from any sheet of paper. The margin is white space added around the image on every page, measured in points, of which there are 72 to the inch.',
+
+  'tool.jpg-to-pdf.privacy.heading': 'Your images never leave your device',
+  'tool.jpg-to-pdf.privacy.body':
+    'The conversion runs inside your browser and uses your own device to do the work. Your images are not uploaded, not stored, and not sent to us, so there is no copy of them anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and convert anyway. It still works.',
+
+  'tool.jpg-to-pdf.faq.heading': 'Questions',
+  'tool.jpg-to-pdf.faq.1.question': 'Can I use PNG files as well?',
+  'tool.jpg-to-pdf.faq.1.answer':
+    'Yes. The page is named for JPG because that is what most people search for, but PNG works exactly the same way and you can mix the two in one document. A PNG with a transparent background is placed on white, because a PDF page is paper.',
+  'tool.jpg-to-pdf.faq.2.question': 'What order will the pages be in?',
+  'tool.jpg-to-pdf.faq.2.answer':
+    'The order you arrange them in, which you can change by dragging. Files are listed in the order your device reported them when you added them, and that is not always the order they are named in, so it is worth a glance before you convert.',
+  'tool.jpg-to-pdf.faq.3.question': 'Will the images lose quality?',
+  'tool.jpg-to-pdf.faq.3.answer':
+    'No. A JPEG is copied into the PDF unchanged rather than being decoded and re-encoded, so the picture in the document is the picture you added, to the byte. What can change is how large it appears on the page, which is the page size and margin you chose rather than the image itself.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -824,6 +861,13 @@ export const en: StringCatalogue = Object.freeze({
   'tool.add-header-footer.ui.result.summary.one': 'Stamped {count} page.',
   'tool.add-header-footer.ui.result.summary.other': 'Stamped {count} pages.',
 
+  'tool.jpg-to-pdf.ui.selection.heading': 'Images to convert',
+  'tool.jpg-to-pdf.ui.progress.stage.process': 'Adding the images',
+  'tool.jpg-to-pdf.ui.progress.stage.assemble': 'Building the PDF',
+  'tool.jpg-to-pdf.ui.result.heading': 'Your PDF is ready',
+  'tool.jpg-to-pdf.ui.result.summary.one': 'Converted {count} image.',
+  'tool.jpg-to-pdf.ui.result.summary.other': 'Converted {count} images.',
+
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
   'tool.rotate-pages.ui.turn.heading': 'Which way to turn',
@@ -917,6 +961,23 @@ export const en: StringCatalogue = Object.freeze({
   'tool.add-header-footer.ui.tokens.date': 'Type {token} for the date you set below.',
 
   'tool.add-header-footer.ui.none': 'Switch on a header or a footer to continue.',
+
+  // --- JPG to PDF: its own form (FR-111) ------------------------------------------------
+
+  'tool.jpg-to-pdf.ui.page-size.heading': 'Page size',
+  'tool.jpg-to-pdf.ui.page-size.a4': 'A4',
+  'tool.jpg-to-pdf.ui.page-size.letter': 'Letter',
+  // Not "original size": the page takes the image's shape, which is a different claim from
+  // keeping its resolution, and the image's own pixels are what decide the page's dimensions.
+  'tool.jpg-to-pdf.ui.page-size.fit': 'Match each image',
+
+  'tool.jpg-to-pdf.ui.orientation.heading': 'Orientation',
+  'tool.jpg-to-pdf.ui.orientation.portrait': 'Portrait',
+  'tool.jpg-to-pdf.ui.orientation.landscape': 'Landscape',
+  'tool.jpg-to-pdf.ui.orientation.ignored':
+    'Each page takes the shape of its own image, so orientation does not apply.',
+
+  'tool.jpg-to-pdf.ui.margin': 'Margin in points, 72 to the inch',
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',

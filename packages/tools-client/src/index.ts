@@ -74,3 +74,18 @@ export {
   type RasterBudget,
   type RasterFormat,
 } from './raster/dpi.js';
+
+export { jpgToPdf, IMAGE_FORMATS } from './jpg-to-pdf/jpg-to-pdf.js';
+export type { JpgToPdfOptions } from './jpg-to-pdf/jpg-to-pdf.js';
+export {
+  checkMargin,
+  MARGIN_BOUNDS,
+  ORIENTATIONS,
+  PAGE_SIZES,
+  pageSizeFor,
+  placementFor,
+  type ImageSizePx,
+  type Orientation,
+  type PageSizeName,
+  type Placement,
+} from './jpg-to-pdf/pages.js';

@@ -1,0 +1,33 @@
+---
+/**
+ * JPG to PDF's island, mounted — FR-111, INV-5, D-15.
+ *
+ * One file per tool, named for its slug, holding the two things INV-5's generated route cannot
+ * derive: which component this tool mounts, and what that component is handed.
+ *
+ * `minimumDocuments` comes from the registry entry and is one: a single image is a conversion.
+ * No output bound and no thumbnail edge — this route produces one document and shows no page
+ * grid, because its input is images the browser already knows how to display.
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { JpgToPdfTool } from '../JpgToPdfTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<JpgToPdfTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  minimumDocuments={tool.minimumDocuments}
+  maximumDocuments={tool.maximumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  toolId={tool.id}
+/>

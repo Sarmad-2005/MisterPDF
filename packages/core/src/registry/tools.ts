@@ -321,6 +321,24 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-111. Accepts PNG as well as JPEG, on a route named for what people search for: the
+  // requirement says "one or more images", and refusing a screenshot dropped beside three
+  // photographs would be the keyword strategy leaking into the user's way.
+  //
+  // No ceiling, for merge's reason: the limit is what the device can hold, which intake
+  // enforces in bytes (HW-02). Forty phone photographs and four hundred icons are the same
+  // problem and a file count cannot tell them apart.
+  Object.freeze({
+    id: 'jpg-to-pdf',
+    path: '/jpg-to-pdf',
+    category: 'convert',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['jpg', 'png']),
+    minimumDocuments: 1,
+    maximumDocuments: 'unbounded',
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**
