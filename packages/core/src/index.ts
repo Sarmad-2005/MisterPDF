@@ -8,6 +8,7 @@
 export * from './analytics/index.js';
 export * from './errors/index.js';
 export * from './formats/index.js';
+export * from './layout/index.js';
 export * from './pages/index.js';
 export * from './registry/index.js';
 export * from './strings/index.js';

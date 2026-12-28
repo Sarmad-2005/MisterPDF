@@ -19,6 +19,7 @@ import type {
   NetworkPhase,
   UnauthorizedReason,
 } from '../errors/kinds.js';
+import type { OverlayAnchor } from '../layout/placement.js';
 import type { ToolCategory } from '../registry/categories.js';
 import type { ToolContentStringId, ToolUiStringId } from '../registry/content.js';
 
@@ -207,6 +208,26 @@ export type UiStringId =
   | 'progress.count'
   | 'progress.working'
   | 'progress.cancelled'
+  // The overlay positioner (FR-107 to FR-110). Four tools put something onto a page and all
+  // four ask where, with the same controls: a picture of the page, nine points to anchor to,
+  // two offsets, and the three ways a mark is drawn. Every word here describes the control
+  // rather than the operation — "Move right" does not name what is being moved — so the
+  // heading above it is per tool and arrives as a prop, exactly as the page grid's does.
+  //
+  // The nine anchor labels are derived from `OverlayAnchor`, so a tenth anchor would stop
+  // `en.ts` compiling until it had a name. The same device the format and expectation labels
+  // use, and for the same reason: an enumerated value cannot ship without the words for it.
+  | `overlay.anchor.${OverlayAnchor}`
+  | 'overlay.anchor.heading'
+  | 'overlay.preview.heading'
+  | 'overlay.preview.pending'
+  | 'overlay.offset.heading'
+  | 'overlay.offset.x'
+  | 'overlay.offset.y'
+  | 'overlay.opacity'
+  | 'overlay.rotation'
+  | 'overlay.scale'
+  | 'overlay.reset'
   // Results (UI-05, FR-504). The heading and the sentence are per tool; these are the
   // controls, which are the same controls everywhere.
   | 'result.download'

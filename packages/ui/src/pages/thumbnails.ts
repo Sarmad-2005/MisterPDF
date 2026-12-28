@@ -61,6 +61,21 @@ export interface PageThumbnail {
   readonly source: string;
   readonly widthPx: number;
   readonly heightPx: number;
+  /**
+   * The page's own width in PDF points, before any scaling — FR-107 to FR-110.
+   *
+   * The pixel dimensions above say how large the picture is; these say how large the *page*
+   * is, and the overlay positioner (FR-108 to FR-110) cannot draw a live preview without
+   * them. Its offsets are in points, because a footer margin of half an inch is half an inch
+   * whatever the paper, and turning a point offset into a position within the preview needs
+   * the page's own measurements. Deriving them from the pixels is not possible: the scale
+   * the renderer chose is not recoverable from the result.
+   *
+   * Reported by the renderer, which has them for free — it reads an unscaled viewport to
+   * work out its scale factor in the first place.
+   */
+  readonly widthPt: number;
+  readonly heightPt: number;
 }
 
 /** What a renderer is asked for. */

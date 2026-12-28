@@ -214,7 +214,18 @@ export async function renderPdfThumbnails(request: ThumbnailRequest): Promise<vo
           signal.throwIfAborted();
         }
 
-        const thumbnail: PageThumbnail = { page: index, source: url, widthPx, heightPx };
+        const thumbnail: PageThumbnail = {
+          page: index,
+          source: url,
+          widthPx,
+          heightPx,
+          // The page's own size, which the unscaled viewport above already holds. The
+          // overlay preview (FR-108 to FR-110) positions a point offset within the picture
+          // and cannot do it from the pixels alone, because the scale is not recoverable
+          // from the result.
+          widthPt: unscaled.width,
+          heightPt: unscaled.height,
+        };
         onPage(thumbnail);
       } finally {
         // pdf.js holds per-page structures until told otherwise, and 500 of them is the

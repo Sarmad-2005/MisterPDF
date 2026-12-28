@@ -60,6 +60,18 @@ export {
   type UsePageThumbnailsOptions,
 } from './pages/thumbnails.js';
 
+// The overlay positioner (FR-107 to FR-110), in the same three pieces the page grid is in:
+// the geometry is `packages/core`, shared with the tools so the preview cannot disagree with
+// the output; the unit conversion is `preview.ts`; the shell draws it. No engine among them —
+// the page picture arrives as a thumbnail the grid has already drawn.
+export {
+  OverlayPositioner,
+  type OverlayControl,
+  type OverlayMarkerShape,
+  type OverlayPositionerProps,
+} from './overlay/OverlayPositioner.js';
+export { previewBoxOf, type OverlayExtent, type PreviewBox, type PreviewPage } from './overlay/preview.js';
+
 export { runTool, type ToolRunRequest } from './run/run.js';
 export { useToolRun, type ToolRun, type ToolRunPhase, type UseToolRunOptions } from './run/useToolRun.js';
 

@@ -553,6 +553,44 @@ export const en: StringCatalogue = Object.freeze({
   'tool.rotate-pages.faq.3.answer':
     'Yes, by rotating twice. Choose the pages that need turning one way and rotate them, then choose the pages that need the other and rotate again. Each run turns the pages you chose relative to where they are, so the second run does not undo the first.',
 
+  // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
+  //
+  // Shared, because none of it names the operation. "Move right" is the same instruction
+  // whether what moves is a watermark, a page number or a crop window, and the heading that
+  // does name the operation arrives as a prop like the page grid's.
+
+  'overlay.preview.heading': 'Preview',
+  'overlay.preview.pending': 'Add a PDF to see a preview of the first page.',
+
+  'overlay.anchor.heading': 'Where to put it',
+  // The nine points, named as positions on a page rather than as compass directions. A
+  // screen reader reads these as the buttons' names, which is the whole of UI-07 for a grid
+  // of nine small squares.
+  'overlay.anchor.top-left': 'Top left',
+  'overlay.anchor.top-centre': 'Top centre',
+  'overlay.anchor.top-right': 'Top right',
+  'overlay.anchor.middle-left': 'Middle left',
+  'overlay.anchor.middle-centre': 'Centre',
+  'overlay.anchor.middle-right': 'Middle right',
+  'overlay.anchor.bottom-left': 'Bottom left',
+  'overlay.anchor.bottom-centre': 'Bottom centre',
+  'overlay.anchor.bottom-right': 'Bottom right',
+
+  'overlay.offset.heading': 'Fine adjustment',
+  // Points, named rather than abbreviated: "pt" means nothing to the audience in SRS 2.3,
+  // and 72 points to the inch is the one fact that makes the number mean something.
+  'overlay.offset.x': 'Move right (points)',
+  'overlay.offset.y': 'Move up (points)',
+
+  // The value is in the sentence rather than beside it in the markup, which UI-11 requires
+  // for a reason that is not obvious in English: a language that writes the unit before the
+  // number, or that needs a different word order, cannot be translated by a catalogue that
+  // only owns the label and leaves the degree sign in a component.
+  'overlay.opacity': 'Opacity: {percent}%',
+  'overlay.rotation': 'Rotation: {degrees}\u00b0',
+  'overlay.scale': 'Size: {percent}%',
+  'overlay.reset': 'Reset position',
+
   // --- Batch A interface copy (D-16) ------------------------------------------------------
   //
   // The six slots a shared component renders per tool. The grid's own words — select all,

@@ -667,3 +667,198 @@ body {
 .mp-turns__label {
   font-weight: 600;
 }
+
+/* --- The overlay positioner (FR-107 to FR-110) ----------------------------------------
+   Four routes put something onto a page and ask where. One block, because the question is
+   the same one and a watermark's controls should not look different from a page number's.
+
+   The layout is two columns on a wide screen and one on a narrow one, by arithmetic rather
+   than by a breakpoint, which is the same device the page grid uses for CON-07: `auto-fit`
+   with a floor means a 360px phone stacks the preview above the controls and a desktop puts
+   them side by side, with no media query to keep in step. */
+
+.mp-overlay {
+  margin-top: 1.5rem;
+}
+
+.mp-overlay__heading {
+  font-size: 1.125rem;
+  margin: 0 0 0.5rem;
+}
+
+.mp-overlay__layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.mp-overlay__preview {
+  margin: 0;
+}
+
+.mp-overlay__pending {
+  margin: 0;
+  color: var(--mp-ink-soft);
+  font-size: 0.9375rem;
+}
+
+/* The page. `position: relative` is what the marker is positioned against, and the aspect
+   ratio comes from the page's own dimensions rather than being assumed — a landscape page in
+   an A4-shaped box is a squashed page and a preview of a squashed page is a lie about where
+   the content will land. */
+.mp-overlay__sheet {
+  position: relative;
+  width: 100%;
+  max-width: 22rem;
+  border: 1px solid var(--mp-line);
+  border-radius: var(--mp-radius);
+  background: var(--mp-paper);
+  /* The marker is allowed to overhang, because a placement may legitimately sit off the page
+     while somebody is dragging it. Clipping it would make the preview stop agreeing with the
+     output at exactly the moment they are watching. */
+  overflow: visible;
+}
+
+.mp-overlay__page {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--mp-radius);
+}
+
+/* What will be drawn onto the page. Dashed rather than solid: it is an indication of where
+   something lands, not a box that will appear in the output. */
+.mp-overlay__mark {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px dashed var(--mp-accent);
+  background: color-mix(in srgb, var(--mp-accent) 12%, transparent);
+  /* Rotation is applied about the marker's own centre, which is what `anchoredOrigin`
+     positions and therefore what the output turns about. */
+  transform-origin: center;
+  pointer-events: none;
+}
+
+.mp-overlay__sample {
+  padding: 0 0.125rem;
+  color: var(--mp-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Crop. The part that survives is clear and everything outside it is shaded, which is the
+   opposite of the mark above and deliberate: what the person is choosing is what they are
+   throwing away, so that is the part worth showing as going. The shading is a very large
+   outward shadow rather than four positioned overlays, so it follows the box for free. */
+.mp-overlay__window {
+  position: absolute;
+  border: 2px solid var(--mp-accent);
+  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--mp-ink) 55%, transparent);
+  pointer-events: none;
+}
+
+.mp-overlay__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.mp-overlay__anchors,
+.mp-overlay__fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mp-overlay__legend {
+  padding: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* Nine points, three by three. A fixed track rather than `auto-fill`, because the grid *is*
+   the page's shape in miniature and three columns is what makes "top right" mean top right. */
+.mp-overlay__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 2.75rem);
+  grid-template-rows: repeat(3, 2.75rem);
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+/* Each point is a real button with an accessible name (UI-07). 2.75rem is 44px, which is the
+   WCAG 2.5.5 target size — the dot inside is small and the thing a thumb hits is not. */
+.mp-overlay__anchor {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 2px solid var(--mp-line);
+  border-radius: var(--mp-radius);
+  background: var(--mp-paper);
+  cursor: pointer;
+}
+
+.mp-overlay__anchor:hover:not(:disabled) {
+  border-color: var(--mp-accent);
+}
+
+.mp-overlay__anchor[aria-pressed='true'] {
+  border-color: var(--mp-accent);
+  background: color-mix(in srgb, var(--mp-accent) 18%, var(--mp-paper));
+}
+
+.mp-overlay__anchor:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.mp-overlay__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--mp-line);
+}
+
+.mp-overlay__anchor[aria-pressed='true'] .mp-overlay__dot {
+  background: var(--mp-accent);
+}
+
+.mp-overlay__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  min-width: 0;
+}
+
+.mp-overlay__label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.mp-overlay__field input[type='number'],
+.mp-overlay__field input[type='text'] {
+  padding: 0.5rem;
+  border: 1px solid var(--mp-line);
+  border-radius: var(--mp-radius);
+  background: var(--mp-paper);
+  color: var(--mp-ink);
+  font: inherit;
+  /* The field must not force the column wider than a 360px screen (CON-07). */
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mp-overlay__field input[type='range'] {
+  width: 100%;
+  accent-color: var(--mp-accent);
+}
