@@ -9,17 +9,27 @@
  * ## How a mismatch can actually happen here
  *
  * There is one dynamic page, `[tool].astro`, whose `getStaticPaths` maps `TOOL_REGISTRY`, so
- * an entry cannot fail to produce a document. What can fail is the *address*: the route is
- * generated from `id` while the canonical URL, the sitemap and every link use `path`. An
- * entry whose `path` is not `/<id>` therefore generates a page at one address and advertises
- * another — a 404 in the sitemap, a canonical URL pointing at nothing, and nothing failing
- * at build time. That is the registry/route mismatch in this arrangement, and it is asserted
- * below.
+ * an entry cannot fail to produce a document. Three things can still go wrong, and each has
+ * its own block below.
  *
- * The other direction is a page file somebody wrote by hand. A tool route written as its own
- * `.astro` file would work perfectly and be invisible to the registry, so navigation and the
- * sitemap would not know about it — which is the failure INV-5 exists to prevent. Any page
- * that is not the generated one or a known non-tool page fails here.
+ *   - **The address.** The route is generated from `id` while the canonical URL, the sitemap
+ *     and every link use `path`. An entry whose `path` is not `/<id>` generates a page at one
+ *     address and advertises another — a 404 in the sitemap, a canonical URL pointing at
+ *     nothing, and nothing failing at build time.
+ *   - **A page somebody wrote by hand.** A tool route written as its own `.astro` file would
+ *     work perfectly and be invisible to the registry, so navigation and the sitemap would
+ *     not know about it. That is the failure INV-5 exists to prevent.
+ *   - **The island.** A client-tier tool with no mount file renders as a page with an
+ *     explanation and no tool on it. Nothing else notices: the document is valid, the content
+ *     is there, and the one thing the visitor came for is missing.
+ *
+ * ## The property this is really asserting
+ *
+ * That adding a tool touches no routing code. It is checked directly rather than inferred:
+ * the shared route sources are scanned for any tool identifier, and finding one means a
+ * forty-second tool would have to be added to that file too. It is the assertion that failed
+ * before `../islands/mounts` existed — `[tool].astro` carried a `tool.id ===` branch per tool
+ * (D-15), which is exactly the edit the invariant promises nobody has to make.
  *
  * ## Why this reads source files
  *
@@ -32,10 +42,11 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TOOL_REGISTRY, en, type StringId } from '@misterpdf/core';
+import { TOOL_CATEGORIES, TOOL_IDS, TOOL_REGISTRY, en, type StringId } from '@misterpdf/core';
 
 const webRoot = join(process.cwd(), 'apps/web/src');
 const pagesRoot = join(webRoot, 'pages');
+const mountsRoot = join(webRoot, 'islands', 'mounts');
 
 /** The page that generates every tool route. */
 const GENERATED_PAGE = '[tool].astro';
@@ -46,15 +57,47 @@ const GENERATED_PAGE = '[tool].astro';
  * An allowlist rather than a pattern, so that adding one is a decision taken here. A new
  * page appearing without a line in this list is the "route with no registry entry" case.
  */
-const NON_TOOL_PAGES = new Set(['index.astro', 'sitemap.xml.ts']);
+const NON_TOOL_PAGES = new Set(['index.astro', 'sitemap.xml.ts', 'robots.txt.ts']);
+
+/**
+ * Every file that serves all tools at once.
+ *
+ * The subject of the "names no tool" assertion. A tool identifier in any of these is a tool
+ * that had to be added to shared code, which is the thing INV-5 forbids — and the reason the
+ * list includes `islands/registry.ts` is that it is the file most likely to acquire one: it
+ * is where the per-tool mapping lives, and the temptation is to write the mapping out.
+ */
+const SHARED_ROUTE_SOURCES = [
+  join(pagesRoot, GENERATED_PAGE),
+  join(pagesRoot, 'index.astro'),
+  join(pagesRoot, 'sitemap.xml.ts'),
+  join(pagesRoot, 'robots.txt.ts'),
+  join(webRoot, 'islands', 'registry.ts'),
+  join(webRoot, 'layouts', 'Base.astro'),
+];
 
 const pageFiles = readdirSync(pagesRoot);
+const mountFiles = readdirSync(mountsRoot);
 const sourceOf = (name: string): string => readFileSync(join(pagesRoot, name), 'utf8');
+
+/**
+ * The source with its comments removed.
+ *
+ * Necessary rather than fastidious, and the same device `packages/tools-client/src/testing`
+ * uses for its import scan: a file's own documentation explains why merge needs one prop and
+ * split another, and a scan that read prose would call that file a file that names a tool.
+ * What is being asserted is about code.
+ */
+const codeOf = (text: string): string =>
+  text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+
+const clientTools = TOOL_REGISTRY.filter((tool) => tool.tier === 'client');
 
 describe('registry and routes agree, in both directions', () => {
   it('reads the pages directory, so an empty scan cannot pass', () => {
     expect(pageFiles).toContain(GENERATED_PAGE);
     expect(TOOL_REGISTRY.length).toBeGreaterThan(0);
+    expect(mountFiles.length).toBeGreaterThan(0);
   });
 
   // Direction one: a registry entry with no route.
@@ -84,7 +127,22 @@ describe('registry and routes agree, in both directions', () => {
     // INV-5 names all four: routes, navigation, the sitemap and metadata. A sitemap with a
     // hand-maintained list is the same mistake as a hand-written route.
     expect(sourceOf('sitemap.xml.ts')).toContain('TOOL_REGISTRY');
-    expect(sourceOf('index.astro')).toContain('TOOL_REGISTRY');
+    // The index groups by category, which is the registry field that exists for the set
+    // rather than for the tool (DC-03). Deriving the groups is what keeps a forty-first tool
+    // from needing a heading written for it.
+    const index = sourceOf('index.astro');
+    expect(index).toContain('TOOL_CATEGORIES');
+    expect(index).toContain('toolsInCategory');
+  });
+
+  it('points robots.txt at the generated sitemap, from configuration', () => {
+    // FR-500: the routes are meant to be found. A static file in `public/` would hold a
+    // hostname, which is INV-4's grep check, and would name the production sitemap from every
+    // preview deployment.
+    const robots = sourceOf('robots.txt.ts');
+    expect(robots).toContain('config.web.publicOrigin');
+    expect(robots).toContain('/sitemap.xml');
+    expect(pageFiles).toContain('sitemap.xml.ts');
   });
 
   it('takes its metadata from the registry and the catalogue, not from the page', () => {
@@ -94,19 +152,121 @@ describe('registry and routes agree, in both directions', () => {
     expect(source).toContain("t('meta-description')");
     expect(source).toContain('canonical');
     expect(source).toContain('FAQPage');
+    // The schema.org type is the registry's, not the page's: it was `'WebApplication'`
+    // written into the template, which is right for both tools that exist and will not stay
+    // right when the AI tier arrives (FR-300).
+    expect(source).toContain('tool.structuredDataType');
     // The canonical URL is built from configuration, never written down (INV-4, FR-503).
     expect(source).toContain('config.web.publicOrigin');
   });
 
   it('renders every catalogue key the registry promises a route has', () => {
-    // The route reads `tool.<id>.<suffix>`. `StringCatalogue` makes a missing key a compile
-    // error, but only for keys something actually names — this checks the page names the
-    // ones the registry's content test asserts exist.
+    // The route reads `tool.<id>.<suffix>` through `toolStringId`, so a mistyped suffix is a
+    // compile error rather than a blank heading. This checks the page names the ones the
+    // registry's content test asserts exist.
     const source = sourceOf(GENERATED_PAGE);
     for (const suffix of ['heading', 'summary', 'steps.heading', 'about.body', 'privacy.body']) {
       expect(source, suffix).toContain(`t('${suffix}')`);
     }
+    expect(source).toContain('toolStringId');
   });
+});
+
+/**
+ * INV-5's actual claim: adding a tool touches no routing code.
+ *
+ * The one assertion in this file that is about the next tool rather than about the two that
+ * exist. Everything above would still pass if the route template branched on tool identity;
+ * this is what fails.
+ */
+describe('no route code names a tool', () => {
+  it('found the shared sources it is meant to be checking', () => {
+    for (const path of SHARED_ROUTE_SOURCES) {
+      expect(readFileSync(path, 'utf8').length, path).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(SHARED_ROUTE_SOURCES)('%s mentions no tool identifier in code', (path) => {
+    const code = codeOf(readFileSync(path, 'utf8'));
+    // Comments are stripped first, deliberately: a file explaining why merge needs one prop
+    // and split another is documentation. A file that *reads* `'merge-pdf'` is a branch.
+    for (const id of TOOL_IDS) {
+      expect(code, `${path} names ${id}`).not.toContain(id);
+    }
+  });
+
+  it('mounts its island without branching on which tool it is', () => {
+    const code = codeOf(sourceOf(GENERATED_PAGE));
+    expect(code).toContain('mountFor(tool.id)');
+    // The shape D-15 was about. `tool.id ===` is how the branch was written, and it is worth
+    // naming precisely so that reintroducing it fails rather than reads as a refactor.
+    expect(code).not.toContain('tool.id ===');
+  });
+});
+
+/**
+ * The island, which is the part of a route the registry cannot generate.
+ *
+ * `packages/core` is a leaf and cannot name a Preact component, so the mapping lives in
+ * `apps/web` as one `.astro` file per tool under `islands/mounts`, found by slug. That is a
+ * convention, and a convention nothing checks is a convention until the first time somebody
+ * misspells a file name — at which point the page renders its explanation, omits the tool,
+ * and passes every other test in this file.
+ */
+describe('every client-tier tool has an island, and every island has a tool', () => {
+  const mountIds = mountFiles
+    .filter((name) => name.endsWith('.astro'))
+    .map((name) => name.slice(0, -'.astro'.length));
+
+  it('has a mount for each client-tier entry and no others', () => {
+    expect([...mountIds].sort()).toEqual([...clientTools.map((tool) => tool.id)].sort());
+  });
+
+  it.each(clientTools)('$id has a mount file named for its slug', (tool) => {
+    expect(mountFiles, tool.id).toContain(`${tool.id}.astro`);
+  });
+
+  it.each(clientTools)('$id mounts its island with a client directive', ({ id }) => {
+    const source = readFileSync(join(mountsRoot, `${id}.astro`), 'utf8');
+    // `client:load` and not `client:idle`: the file input is real markup in the pre-rendered
+    // document, and a picker that opens before anything can use the chosen file is worse than
+    // hydrating a moment later (DC-01, UI-02).
+    expect(source).toContain('client:load');
+    // The directive has to sit beside the import it hydrates. A component arriving from
+    // another module fails the build with `NoMatchingImport`, which is the constraint that
+    // made this a directory rather than the lookup table D-15 sketched.
+    expect(source).toMatch(/^import \{ \w+ \} from '\.\.\/\w+';$/m);
+  });
+
+  it.each(clientTools)('$id hands its island configuration as props, never the module', ({ id }) => {
+    // INV-4: a browser bundle has only the `PUBLIC_` part of the environment, so an island
+    // that imported the config module would build and then fail on a visitor's phone. The
+    // mount receives the configuration from the route and passes numbers down.
+    const source = readFileSync(join(mountsRoot, `${id}.astro`), 'utf8');
+    expect(source).toContain("import type { WebConfig } from '@misterpdf/config'");
+    expect(source).not.toContain("import { config }");
+  });
+
+  it.each(clientTools.filter((tool) => tool.outputShape === 'many-documents'))(
+    '$id is given the output bound its entry says it needs',
+    ({ id }) => {
+      // The correspondence between `outputShape: 'many-documents'` and a bounded output is
+      // the registry doing work rather than recording a fact. An interval of 1 over a
+      // 4,000-page document asks for 4,000 documents and the device the budgets are measured
+      // on does not survive building them (HW-02, REL-03).
+      const source = readFileSync(join(mountsRoot, `${id}.astro`), 'utf8');
+      expect(source).toContain('maxOutputDocuments');
+      expect(source).toContain('web.output.maxDocuments');
+    },
+  );
+
+  it.each(clientTools.filter((tool) => tool.outputShape === 'one-document'))(
+    '$id is not given an output bound it has no use for',
+    ({ id }) => {
+      const source = readFileSync(join(mountsRoot, `${id}.astro`), 'utf8');
+      expect(source).not.toContain('maxOutputDocuments');
+    },
+  );
 });
 
 /**
@@ -115,7 +275,8 @@ describe('registry and routes agree, in both directions', () => {
  * The rule that catches inline prose is scoped to `.ts` and `.tsx`, because the boundary
  * rules would need an Astro parser this project does not install. `.astro` files are
  * precisely the ones that would otherwise accumulate page copy, so the tripwire is restated
- * here rather than quietly dropped.
+ * here rather than quietly dropped. The mount files are included: they are the per-tool
+ * `.astro` files, which makes them the ones most likely to acquire a label.
  */
 describe('no prose outside the catalogue', () => {
   const astroFiles = [
@@ -123,19 +284,24 @@ describe('no prose outside the catalogue', () => {
     ...readdirSync(join(webRoot, 'layouts'))
       .filter((name) => name.endsWith('.astro'))
       .map((name) => ({ name, dir: join(webRoot, 'layouts') })),
+    ...mountFiles
+      .filter((name) => name.endsWith('.astro'))
+      .map((name) => ({ name, dir: mountsRoot })),
   ];
 
   it('found the files it is meant to be checking', () => {
     expect([...astroFiles.map((file) => file.name)].sort()).toEqual(
-      ['[tool].astro', 'Base.astro', 'index.astro'].sort(),
+      [
+        '[tool].astro',
+        'Base.astro',
+        'index.astro',
+        ...clientTools.map((tool) => `${tool.id}.astro`),
+      ].sort(),
     );
   });
 
   it.each(astroFiles)('$name contains no sentence-shaped literal', ({ name, dir }) => {
-    const source = readFileSync(join(dir, name), 'utf8')
-      // Comments first: this file's own documentation is prose about prose.
-      .replace(/\/\*[\s\S]*?\*\//g, ' ')
-      .replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+    const source = codeOf(readFileSync(join(dir, name), 'utf8'));
 
     // The same shape the lint rule looks for: initial capital, a space, long enough not to
     // be an identifier. Attribute values that are vocabulary rather than words are exempt by
@@ -145,6 +311,7 @@ describe('no prose outside the catalogue', () => {
       'Requires JavaScript',
       'WebApplication',
       'FAQPage',
+      'User-agent: *',
     ]);
     const literals = [...source.matchAll(/'([A-Z][^'\n]{19,})'/g)].map((match) => match[1] ?? '');
     expect(literals.filter((literal) => !allowed.has(literal))).toEqual([]);
@@ -160,54 +327,60 @@ describe('no prose outside the catalogue', () => {
  * `@misterpdf/tools-client` from an island would put 166KB of engine into the page's own
  * bundle and the requirement would fail silently — the page would still work.
  *
- * Checked per island, from a list the registry drives, so that a third tool whose island
- * imports the engine fails here rather than shipping. Split's island does name
- * `@misterpdf/tools-client`, for its options type only: `verbatimModuleSyntax` erases an
- * `import type` entirely, so it reaches no bundle. That distinction is the one thing this
- * block has to be careful about, and it is asserted rather than assumed.
+ * Checked per island, from the registry rather than from a hand-written list: the island and
+ * worker file names follow the slug, which is the same convention the mount files follow and
+ * is asserted the same way. Split's island does name `@misterpdf/tools-client`, for its
+ * options type only: `verbatimModuleSyntax` erases an `import type` entirely, so it reaches
+ * no bundle. That distinction is the one thing this block has to be careful about, and it is
+ * asserted rather than assumed.
  */
 describe('FR-501: the engine loads on interaction', () => {
-  const CLIENT_TOOLS = [
-    { id: 'merge-pdf', island: 'islands/MergePdfTool.tsx', worker: 'workers/merge-pdf.worker.ts' },
-    { id: 'split-pdf', island: 'islands/SplitPdfTool.tsx', worker: 'workers/split-pdf.worker.ts' },
-  ] as const;
-
-  it('covers every client-tier tool the registry lists', () => {
-    // The list above is hand-written, which is exactly the thing INV-5 is suspicious of. It
-    // cannot be derived — a registry entry may not name a component, see `[tool].astro` —
-    // so what is enforced instead is that it is complete.
-    const clientIds = TOOL_REGISTRY.filter((tool) => tool.tier === 'client').map((tool) => tool.id);
-    expect([...CLIENT_TOOLS].map((entry) => entry.id).sort()).toEqual([...clientIds].sort());
+  /** The per-tool files, by the naming convention. A missing one fails as a read error. */
+  const filesFor = (id: string): { readonly island: string; readonly worker: string } => ({
+    island: `islands/${id
+      .split('-')
+      .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+      .join('')}Tool.tsx`,
+    worker: `workers/${id}.worker.ts`,
   });
 
-  it.each(CLIENT_TOOLS)('$id keeps the engine out of the page bundle', ({ island }) => {
-    const source = readFileSync(join(webRoot, island), 'utf8');
+  it.each(clientTools)('$id has an island and a worker where the convention says', ({ id }) => {
+    const { island, worker } = filesFor(id);
+    expect(readFileSync(join(webRoot, island), 'utf8').length).toBeGreaterThan(0);
+    expect(readFileSync(join(webRoot, worker), 'utf8').length).toBeGreaterThan(0);
+  });
+
+  it.each(clientTools)('$id keeps the engine out of the page bundle', ({ id }) => {
+    const source = readFileSync(join(webRoot, filesFor(id).island), 'utf8');
     expect(source).not.toContain("from 'pdf-lib'");
     // A value import of the tools package. `import type` is permitted and erased; anything
     // else pulls the engine into the page's own chunk.
     for (const match of source.matchAll(/^import\s+(type\s+)?.*from '@misterpdf\/tools-client'/gm)) {
-      expect(match[1], `${island} imports values from tools-client`).toBeDefined();
+      expect(match[1], `${id} imports values from tools-client`).toBeDefined();
     }
   });
 
-  it.each(CLIENT_TOOLS)('$id reaches the engine only through its worker entry point', ({ worker }) => {
-    const source = readFileSync(join(webRoot, worker), 'utf8');
+  it.each(clientTools)('$id reaches the engine only through its worker entry point', ({ id }) => {
+    const source = readFileSync(join(webRoot, filesFor(id).worker), 'utf8');
     expect(source).toContain("from '@misterpdf/tools-client'");
     expect(source).toContain('serveToolModule');
   });
 
-  it.each(CLIENT_TOOLS)('$id constructs its worker from a module URL', ({ island }) => {
+  it.each(clientTools)('$id constructs its worker from a module URL', ({ id }) => {
     // What makes the bundler emit the worker as its own chunk.
-    const source = readFileSync(join(webRoot, island), 'utf8');
+    const source = readFileSync(join(webRoot, filesFor(id).island), 'utf8');
     expect(source).toContain('new Worker(new URL(');
     expect(source).toContain("type: 'module'");
   });
 
-  it.each(CLIENT_TOOLS)('$id mounts a worker that serves the tool it names', ({ id, island, worker }) => {
+  it.each(clientTools)('$id mounts a worker that serves the tool it names', ({ id }) => {
     // An island pointing at the wrong worker would compile, build and silently run the other
     // tool. Two tools is where that becomes possible for the first time.
+    const { island, worker } = filesFor(id);
     expect(readFileSync(join(webRoot, island), 'utf8')).toContain(`../workers/${id}.worker.ts`);
-    expect(readFileSync(join(webRoot, worker), 'utf8')).toContain('self as unknown as WorkerSelfPort');
+    expect(readFileSync(join(webRoot, worker), 'utf8')).toContain(
+      'self as unknown as WorkerSelfPort',
+    );
   });
 
   /**
@@ -218,8 +391,10 @@ describe('FR-501: the engine loads on interaction', () => {
    * then fail at runtime on a visitor's phone. The route reads the configuration at build
    * time and passes the numbers in as props.
    */
-  it.each(CLIENT_TOOLS)('$id does not read configuration from client code', ({ island }) => {
-    expect(readFileSync(join(webRoot, island), 'utf8')).not.toContain("from '@misterpdf/config'");
+  it.each(clientTools)('$id does not read configuration from client code', ({ id }) => {
+    expect(readFileSync(join(webRoot, filesFor(id).island), 'utf8')).not.toContain(
+      "from '@misterpdf/config'",
+    );
   });
 });
 
@@ -230,5 +405,18 @@ describe('route content', () => {
     const source = sourceOf(GENERATED_PAGE);
     expect(source).toContain("ui('intake.no-upload-notice')");
     expect(en['intake.no-upload-notice' as StringId].length).toBeGreaterThan(20);
+  });
+
+  it('gives the index its own words rather than a tool route\'s', () => {
+    // It used to take the first registry entry's title and meta description, so Merge PDF's
+    // search-result title stood in for the site's and the index competed with the route that
+    // owns it. Tolerable for a list of two links, not for a grouped index of forty-one.
+    const index = sourceOf('index.astro');
+    expect(index).toContain("'site.title'");
+    expect(index).toContain("'site.meta-description'");
+    expect(index).not.toContain('tool.merge-pdf.title');
+    for (const category of TOOL_CATEGORIES) {
+      expect(en[`category.${category}.name`]).toBeTypeOf('string');
+    }
   });
 });

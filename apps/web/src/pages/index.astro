@@ -1,55 +1,86 @@
 ---
 /**
- * The front page — INV-5, DC-03.
+ * The tools index — INV-5, DC-03.
  *
- * Navigation generated from the registry, like everything else: the list below is whatever
- * `TOOL_REGISTRY` contains, so a tool appears here by existing rather than by someone
- * remembering to link it.
+ * Generated from the registry, like everything else: the groups below are whatever
+ * `TOOL_REGISTRY` contains, so a tool appears here by existing rather than by somebody
+ * remembering to link it. Nothing on this page names a tool.
  *
- * Deliberately thin. Tool routes are where visitors arrive from a search engine (DC-02,
- * FR-502) and where the explanatory content belongs; a front page that repeated it would be
- * competing with its own routes for the same keywords.
+ * ## Why it groups
+ *
+ * Because forty-one links is not navigation. The reader of this page is someone who arrived
+ * for one tool, finished, and has a second problem — SRS 2.3's anonymous visitor, on a phone
+ * — and a flat list in registry order asks them to scan all of it. The grouping is the
+ * `category` field on each entry, which exists for exactly this and is never a path segment:
+ * DC-02 keeps routes flat at the domain root, so reclassifying a tool moves it here and
+ * changes no URL.
+ *
+ * Empty categories are not rendered. `TOOL_CATEGORIES` is the complete taxonomy of the
+ * specification's forty-one tools and most of them have nothing in them yet, so the page
+ * shows the two that do rather than seven headings and five apologies.
+ *
+ * ## Deliberately thin
+ *
+ * Tool routes are where visitors arrive from a search engine (DC-02, FR-502) and where the
+ * explanatory content belongs; an index that repeated it would be competing with its own
+ * routes for the same keywords. It has its own four catalogue keys now — it used to borrow
+ * the first registry entry's title and meta description, so Merge PDF's search-result title
+ * stood in for the site's, which was a stopgap while the index was a list of two links and
+ * is not one now.
  */
 import { config } from '@misterpdf/config';
-import { TOOL_REGISTRY, en, renderString, type StringId } from '@misterpdf/core';
+import {
+  TOOL_CATEGORIES,
+  en,
+  renderString,
+  toolStringId,
+  toolsInCategory,
+} from '@misterpdf/core';
 
 import Base from '../layouts/Base.astro';
 import '../styles/site.css';
 
-const tools = TOOL_REGISTRY.map((tool) => ({
-  path: tool.path,
-  heading: renderString(en, `tool.${tool.id}.heading` as StringId),
-  summary: renderString(en, `tool.${tool.id}.summary` as StringId),
-}));
-
-// The front page has no catalogue entries of its own, and now that there are two tools that
-// is visibly a stopgap rather than a saving: it borrows the first registry entry's heading
-// and metadata, which means Merge PDF's words stand in for the site's. Inventing a marketing
-// voice for a page nobody has asked for is still how a route acquires words that are never
-// translated (UI-11), so the stopgap stays until the front page is a thing somebody has
-// decided about. It is recorded in `docs/duplication-report.md` with the others.
-const first = tools[0];
+const groups = TOOL_CATEGORIES.map((category) => ({
+  name: renderString(en, `category.${category}.name`),
+  tools: toolsInCategory(category).map((tool) => ({
+    path: tool.path,
+    heading: renderString(en, toolStringId(tool.id, 'heading')),
+    summary: renderString(en, toolStringId(tool.id, 'summary')),
+  })),
+})).filter((group) => group.tools.length > 0);
 ---
 
 <Base
-  title={renderString(en, 'tool.merge-pdf.title')}
-  description={renderString(en, 'tool.merge-pdf.meta-description')}
+  title={renderString(en, 'site.title')}
+  description={renderString(en, 'site.meta-description')}
   canonical={`${config.web.publicOrigin}/`}
 >
   <main class="mp-page">
-    <h1 class="mp-page__heading">{first?.heading}</h1>
-    <ul class="mp-tools">
-      {
-        tools.map((tool) => (
-          <li class="mp-tools__item">
-            <a class="mp-tools__link" href={tool.path}>
-              {tool.heading}
-            </a>
-            <p class="mp-tools__summary">{tool.summary}</p>
-          </li>
-        ))
-      }
-    </ul>
-    <p>{renderString(en, 'intake.no-upload-notice')}</p>
+    <header class="mp-page__header">
+      <h1 class="mp-page__heading">{renderString(en, 'site.heading')}</h1>
+      <p class="mp-page__summary">{renderString(en, 'site.summary')}</p>
+    </header>
+
+    {
+      groups.map((group) => (
+        <section class="mp-page__section">
+          <h2>{group.name}</h2>
+          <ul class="mp-tools">
+            {group.tools.map((tool) => (
+              <li class="mp-tools__item">
+                <a class="mp-tools__link" href={tool.path}>
+                  {tool.heading}
+                </a>
+                <p class="mp-tools__summary">{tool.summary}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+
+    <footer class="mp-page__footer">
+      <p>{renderString(en, 'intake.no-upload-notice')}</p>
+    </footer>
   </main>
 </Base>

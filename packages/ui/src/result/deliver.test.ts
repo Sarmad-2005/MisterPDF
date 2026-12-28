@@ -35,9 +35,13 @@ describe('one document', () => {
     expect(new TextDecoder().decode(await bytesOf(blob))).toBe('hello');
   });
 
-  it('falls back to a generic type for a format with no mapping', () => {
+  // There is no fallback any more, and that is the assertion. `mediaTypeFor` is total over
+  // `FormatId`, so a format the taxonomy has cannot reach the user as
+  // `application/octet-stream` — which is what the partial table here used to produce for
+  // fourteen of the eighteen formats.
+  it('declares a real type for a format no tool produces yet', () => {
     const document: OutputDocument = { ...outputDocument('a.pdf', 'x'), format: 'odt' };
-    expect(blobOf(document).type).toBe('application/octet-stream');
+    expect(blobOf(document).type).toBe('application/vnd.oasis.opendocument.text');
   });
 });
 

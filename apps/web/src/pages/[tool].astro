@@ -28,31 +28,25 @@
  * The engine is not in that bundle. pdf-lib is in the worker's chunk, fetched when the
  * worker is constructed on the user's first press, which is FR-501.
  *
- * ## The one thing a new tool does touch, and why
+ * ## What a new tool touches here: nothing
  *
- * The two branches below. INV-5 says adding a tool touches no routing code, and everything
- * else on this page holds to that: the path, the title, the meta description, the canonical
- * URL, the structured data, the steps, the privacy statement and the questions are all
- * derived from the registry entry and the catalogue, so a third tool adds a registry entry
- * and twenty-one catalogue keys and changes nothing here. What is *not* derived is which
- * component to mount and what to hand it.
+ * It used to be two branches. The path, the title, the meta description, the canonical URL,
+ * the structured data, the steps, the privacy statement and the questions were all derived
+ * from the registry entry and the catalogue — and then the island was mounted by a
+ * `tool.id ===` branch per tool, each with its own prop set, which is the one edit INV-5
+ * promises nobody has to make. That was D-15 in `docs/duplication-report.md`, recorded as
+ * the structural finding of the change that built the second tool.
  *
- * Two reasons, and they are different problems.
+ * The mapping now lives in `../islands/registry.ts`, keyed by `RegisteredToolId`, with each
+ * entry owning how its own props are built from the registry entry and from configuration.
+ * It cannot live in `packages/core`: a leaf that imports no internal package cannot name a
+ * Preact component, and an island belongs to `apps/web`, which is the only package that
+ * knows what a bundle is. A test asserts every client-tier registry entry has one.
  *
- *   - A registry entry cannot name a component. `packages/core` is a leaf that imports no
- *     other internal package, and a Preact island lives in `apps/web`, which is the only
- *     package that knows what a bundle is. Something in `apps/web` has to hold the mapping.
- *   - The props are not the same. Merge needs `minimumDocuments`, because its interface has
- *     to tell someone to add a second file. Split needs `maxOutputDocuments`, because its
- *     options decide how many files come out and the device has a limit on that (HW-02,
- *     INV-4). Neither tool wants the other's prop, and a common shape would be the union of
- *     every tool's needs — which stops being a shape at about the fifth one.
- *
- * So this is written as the branch it actually is rather than as a lookup table dressed over
- * one. It is the clearest thing building a second tool exposed about INV-5's boundary, and
- * `docs/duplication-report.md` records it with the shape it should take: an island registry
- * in `apps/web` keyed by `RegisteredToolId`, each entry owning how its own props are built
- * from configuration, with a test that every client-tier entry has one.
+ * Moving it also closes the gap the lint rules cannot see. dependency-cruiser parses
+ * TypeScript and not Astro, and the ESLint boundary globs are `.ts`/`.tsx`, so what this
+ * template imports is checked by nothing. One import fewer here is one import more inside
+ * the graph rules.
  */
 import { config } from '@misterpdf/config';
 import {
@@ -60,13 +54,14 @@ import {
   en,
   formatMegabytes,
   renderString,
+  toolStringId,
   type StringId,
+  type ToolContentSuffix,
   type ToolRegistryEntry,
 } from '@misterpdf/core';
 
 import Base from '../layouts/Base.astro';
-import { MergePdfTool } from '../islands/MergePdfTool';
-import { SplitPdfTool } from '../islands/SplitPdfTool';
+import { mountFor } from '../islands/registry.js';
 import '../styles/site.css';
 
 export function getStaticPaths() {
@@ -84,15 +79,37 @@ const { tool } = Astro.props;
 // changing the limit changes the answer (INV-4).
 const params = { limit: formatMegabytes(en, config.web.intake.maxTotalBytes) };
 
-/** A catalogue entry for this tool. Keyed from the identifier, never listed on the entry. */
-const t = (suffix: string): string =>
-  renderString(en, `tool.${tool.id}.${suffix}` as StringId, params);
+/**
+ * A catalogue entry for this tool. Keyed from the identifier, never listed on the entry.
+ *
+ * `toolStringId` rather than an interpolation and a cast. The cast was what let a mistyped
+ * suffix render as an empty heading instead of failing the build, which for a page whose job
+ * is FR-502's explanatory content is the expensive kind of silence.
+ */
+const t = (suffix: ToolContentSuffix): string =>
+  renderString(en, toolStringId(tool.id, suffix), params);
 
 const ui = (id: StringId): string => renderString(en, id, params);
 
 const canonical = `${config.web.publicOrigin}${tool.path}`;
 
-const questions = [1, 2, 3].map((index) => ({
+/**
+ * This tool's island, if it has one.
+ *
+ * An Astro component found by slug — `../islands/registry.ts` explains why the mapping is a
+ * directory of mount files rather than a table of components, and it comes down to what the
+ * build will resolve: a `client:load` directive needs its component imported by the template
+ * that carries it, so the directive lives in the mount file beside its own import. Nothing
+ * here names a tool, and a tool added to the registry is mounted by having a file.
+ */
+const Mount = mountFor(tool.id);
+
+// `as const` so the interpolated keys are the three the catalogue has rather than
+// `faq.${number}.*`, which is not a suffix and no longer compiles. The cast that used to sit
+// in `t` is what made the difference invisible.
+const FAQ_INDICES = [1, 2, 3] as const;
+
+const questions = FAQ_INDICES.map((index) => ({
   question: t(`faq.${index}.question`),
   answer: t(`faq.${index}.answer`),
 }));
@@ -108,7 +125,7 @@ const questions = [1, 2, 3].map((index) => ({
 const structuredData = [
   {
     '@context': 'https://schema.org', // config-exempt: schema.org vocabulary identifier, not an endpoint
-    '@type': 'WebApplication',
+    '@type': tool.structuredDataType,
     name: t('heading'),
     description: t('meta-description'),
     url: canonical,
@@ -141,31 +158,8 @@ const structuredData = [
       <p class="mp-page__summary">{t('summary')}</p>
     </header>
 
-    {/* See the note above: the mapping and the props are what a new tool touches here. */}
-    {
-      tool.tier === 'client' && tool.id === 'merge-pdf' ? (
-        <MergePdfTool
-          client:load
-          acceptedFormats={tool.acceptedFormats}
-          minimumDocuments={tool.minimumDocuments}
-          limits={config.web.intake}
-          deadlines={config.web.deadlines}
-          actionLabelId={`tool.${tool.id}.action` as StringId}
-        />
-      ) : null
-    }
-    {
-      tool.tier === 'client' && tool.id === 'split-pdf' ? (
-        <SplitPdfTool
-          client:load
-          acceptedFormats={tool.acceptedFormats}
-          limits={config.web.intake}
-          deadlines={config.web.deadlines}
-          maxOutputDocuments={config.web.output.maxDocuments}
-          actionLabelId={`tool.${tool.id}.action` as StringId}
-        />
-      ) : null
-    }
+    {/* Found by slug in ../islands/mounts. No branch, and nothing here names a tool. */}
+    {Mount === undefined ? null : <Mount tool={tool} web={config.web} />}
 
     <section class="mp-page__section">
       <h2>{t('steps.heading')}</h2>

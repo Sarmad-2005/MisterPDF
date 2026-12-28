@@ -19,7 +19,8 @@ import type {
   NetworkPhase,
   UnauthorizedReason,
 } from '../errors/kinds.js';
-import type { RegisteredToolId } from '../registry/ids.js';
+import type { ToolCategory } from '../registry/categories.js';
+import type { ToolContentStringId } from '../registry/content.js';
 
 /** Cause and corrective action for each error kind (UI-10). */
 export type ErrorStringId =
@@ -77,47 +78,55 @@ export type ListStringId = 'list.separator' | 'list.final-separator';
 /**
  * The explanatory content of a tool route — FR-502, FR-503.
  *
- * Every key is built from `RegisteredToolId`, so adding a tool to the registry produces
- * fourteen missing catalogue keys and `en.ts` stops compiling until the words exist. That
- * is the intended pressure. FR-502 requires each route to carry unique explanatory content
- * "of substance sufficient to satisfy advertising network content policy", and a route
- * shipped with a heading and nothing else is the failure mode: it passes review, reads as
- * finished, and gets the advertising property rejected months later for thin content.
+ * Re-exported rather than written here, because the field list belongs with the registry:
+ * `TOOL_CONTENT_SUFFIXES` in `../registry/content.ts` is the one statement of what a route
+ * carries, and this union is `tool.${RegisteredToolId}.${ToolContentSuffix}` built from it.
+ * Adding a suffix there produces a missing key per tool and `en.ts` stops compiling until
+ * the words exist; adding a tool produces twenty of them. That is the intended pressure.
+ * FR-502 requires each route to carry unique explanatory content "of substance sufficient to
+ * satisfy advertising network content policy", and a route shipped with a heading and
+ * nothing else is the failure mode: it passes review, reads as finished, and gets the
+ * advertising property rejected months later for thin content.
  *
  * This is also why page copy is in the catalogue rather than in the route template. A
  * `<title>` and a meta description are user-facing text, and UI-11 requires Urdu to be
  * addable without a code change — which does not hold if half the words a visitor reads
- * live in markup.
+ * live in markup. `toolStringId` is how a route reads one of these without a cast.
+ *
+ * It was twenty hand-written union members until the registry needed the same list: the
+ * route template, this union and the registry's own content test each held a copy, and the
+ * copies are what let a key be added to one of them and missed in the others.
  */
-export type ToolContentStringId =
-  // Document metadata (FR-503).
-  | `tool.${RegisteredToolId}.title`
-  | `tool.${RegisteredToolId}.meta-description`
-  // The page itself.
-  | `tool.${RegisteredToolId}.heading`
-  | `tool.${RegisteredToolId}.summary`
-  // The label on the one primary action (UI-01). Per tool rather than shared: "Start" is
-  // not what a mass-market utility puts on its only button.
-  | `tool.${RegisteredToolId}.action`
-  | `tool.${RegisteredToolId}.steps.heading`
-  | `tool.${RegisteredToolId}.steps.1`
-  | `tool.${RegisteredToolId}.steps.2`
-  | `tool.${RegisteredToolId}.steps.3`
-  | `tool.${RegisteredToolId}.about.heading`
-  | `tool.${RegisteredToolId}.about.body`
-  // The privacy claim, stated in prose on the page as well as in the running indicator.
-  // FR-100 is the product's differentiator; a route that does not say so wastes it.
-  | `tool.${RegisteredToolId}.privacy.heading`
-  | `tool.${RegisteredToolId}.privacy.body`
-  // Questions and answers, which are both page content and FAQPage structured data
-  // (FR-503).
-  | `tool.${RegisteredToolId}.faq.heading`
-  | `tool.${RegisteredToolId}.faq.1.question`
-  | `tool.${RegisteredToolId}.faq.1.answer`
-  | `tool.${RegisteredToolId}.faq.2.question`
-  | `tool.${RegisteredToolId}.faq.2.answer`
-  | `tool.${RegisteredToolId}.faq.3.question`
-  | `tool.${RegisteredToolId}.faq.3.answer`;
+export type { ToolContentStringId };
+
+/**
+ * The front page, which is the tools index — DC-03, FR-503.
+ *
+ * Four keys, and they close a stopgap rather than inventing a voice. The index used to
+ * borrow the first registry entry's title and meta description, so Merge PDF's words stood
+ * in for the site's: the page was indexed under a tool's own search-result title, competing
+ * with the route that owns it. That was tolerable while the index was a list of two links
+ * and stops being tolerable now that it groups forty-one tools by category.
+ *
+ * Deliberately plain. Tool routes are where visitors arrive from a search engine (DC-02,
+ * FR-502) and where the explanatory content belongs; an index that repeated it would be
+ * competing with its own routes for the same keywords.
+ */
+export type SiteStringId =
+  | 'site.title'
+  | 'site.meta-description'
+  | 'site.heading'
+  | 'site.summary';
+
+/**
+ * The name of each category the tools index groups by — DC-03, UI-11.
+ *
+ * Built from `ToolCategory`, so a category added to the taxonomy stops `en.ts` compiling
+ * until it has a name. A heading on the index is user-facing text like any other, and a
+ * category label written into the index template is the one piece of navigation that would
+ * never be translated.
+ */
+export type CategoryStringId = `category.${ToolCategory}.name`;
 
 /**
  * The interface itself: intake, progress, results and the controls between them.
@@ -224,6 +233,8 @@ export type StringId =
   | UnitStringId
   | ListStringId
   | ToolContentStringId
+  | CategoryStringId
+  | SiteStringId
   | UiStringId
   | SplitUiStringId;
 

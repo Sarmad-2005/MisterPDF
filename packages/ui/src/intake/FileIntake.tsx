@@ -28,7 +28,7 @@
  * opened (UI-07).
  */
 
-import type { FormatId } from '@misterpdf/core';
+import { extensionFor, mediaTypeFor, type FormatId } from '@misterpdf/core';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { JSX, TargetedDragEvent, TargetedEvent } from 'preact';
 
@@ -45,11 +45,6 @@ export interface FileIntakeProps {
   /** True while a run is in flight: taking more files mid-merge is a confusing offer. */
   readonly disabled?: boolean;
 }
-
-/** The accept attribute for the picker, from the formats the route takes. */
-const ACCEPT_BY_FORMAT: Readonly<Record<string, string>> = Object.freeze({
-  pdf: '.pdf,application/pdf', // config-exempt: file extension and IANA media type
-});
 
 export function FileIntake({
   acceptedFormats,
@@ -109,9 +104,14 @@ export function FileIntake({
     event.currentTarget.value = '';
   };
 
+  // The picker's filter, from the formats the registry says this route accepts (UI-02).
+  // Both spellings per format, because a file picker matches on either and operating
+  // systems disagree about which one a file has: the extension is what the name carries and
+  // the media type is what the system claims about it. Neither is trusted afterwards —
+  // FR-220 requires content inspection, which is `sniffFormat` — so being wrong here costs a
+  // file greyed out in a dialog, not an accepted file of the wrong kind.
   const accept = acceptedFormats
-    .map((format) => ACCEPT_BY_FORMAT[format])
-    .filter((value): value is string => value !== undefined)
+    .flatMap((format) => [extensionFor(format), mediaTypeFor(format)])
     .join(',');
 
   return (

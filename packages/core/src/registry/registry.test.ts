@@ -14,10 +14,11 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { TOOL_IDS } from './ids.js';
-import { TOOL_REGISTRY, findTool } from './tools.js';
+import { TOOL_CATEGORIES } from './categories.js';
+import { TOOL_CONTENT_SUFFIXES, toolStringId, type ToolContentSuffix } from './content.js';
+import { TOOL_IDS, type RegisteredToolId } from './ids.js';
+import { TOOL_REGISTRY, acceptedMediaTypes, duplicateSlugs, findTool, toolsInCategory } from './tools.js';
 import { en } from '../strings/en.js';
-import type { StringId } from '../strings/ids.js';
 
 describe('the tool registry', () => {
   it('holds exactly the registered identifiers, in both directions', () => {
@@ -25,10 +26,66 @@ describe('the tool registry', () => {
   });
 
   it('has unique identifiers and unique paths', () => {
-    const ids = TOOL_REGISTRY.map((entry) => entry.id);
-    const paths = TOOL_REGISTRY.map((entry) => entry.path);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(new Set(paths).size).toBe(paths.length);
+    expect(duplicateSlugs(TOOL_REGISTRY)).toEqual([]);
+  });
+
+  /**
+   * The same check, against a registry that is wrong.
+   *
+   * The assertion above can only ever pass: it says today's two entries are two entries, and
+   * it would say the same thing about a registry whose duplicate detection had been deleted.
+   * So the detection is exercised on input that has the defect, which is the only way "a test
+   * fails if two tools share a slug" is a property of the code rather than of the data.
+   */
+  it('detects a shared slug and a shared path', () => {
+    const [first] = TOOL_REGISTRY;
+    expect(first).toBeDefined();
+    if (first === undefined) return;
+
+    expect(duplicateSlugs([first, first])).toEqual([first.id, first.path]);
+    // Distinct ids, same path: two documents at one address, and the second quietly wins.
+    expect(duplicateSlugs([first, { id: 'split-pdf', path: first.path }])).toEqual([first.path]);
+    // And a registry that is merely incomplete is not a registry that is broken.
+    expect(duplicateSlugs([])).toEqual([]);
+  });
+
+  it.each(TOOL_REGISTRY)('$id sits in a category the taxonomy knows', (entry) => {
+    expect(TOOL_CATEGORIES).toContain(entry.category);
+    // Grouping only, never an address: DC-02 keeps the route flat at the domain root.
+    expect(entry.path).not.toContain(`/${entry.category}/`);
+  });
+
+  it('groups by category without losing or duplicating a tool', () => {
+    const grouped = TOOL_CATEGORIES.flatMap((category) => toolsInCategory(category));
+    expect(grouped.map((entry) => entry.id).sort()).toEqual(
+      TOOL_REGISTRY.map((entry) => entry.id).sort(),
+    );
+    expect(toolsInCategory('assist')).toEqual([]);
+  });
+
+  it.each(TOOL_REGISTRY)('$id declares what it produces and what it is', (entry) => {
+    expect(['one-document', 'many-documents']).toContain(entry.outputShape);
+    // FR-503. A typo here is invisible until a search engine stops showing the rich result.
+    expect(['WebApplication', 'SoftwareApplication']).toContain(entry.structuredDataType);
+  });
+
+  it.each(TOOL_REGISTRY)('$id advertises the media types its formats are declared as', (entry) => {
+    // UI-02: the picker's filter. Derived from `acceptedFormats` rather than stored beside
+    // it, so a tool cannot advertise a type it would refuse — the assertion is that the two
+    // are the same list, not that both exist.
+    const types = acceptedMediaTypes(entry);
+    expect(types.length).toBeGreaterThan(0);
+    expect(types.length).toBeLessThanOrEqual(entry.acceptedFormats.length);
+    expect(new Set(types).size).toBe(types.length);
+  });
+
+  it('names every category, so an index heading cannot be blank', () => {
+    // UI-11: a category label written into the index template is the one piece of navigation
+    // that would never be translated. `StringCatalogue` makes presence a compile-time
+    // property; this is the part the type cannot see, which is that the words are words.
+    for (const category of TOOL_CATEGORIES) {
+      expect(en[`category.${category}.name`].trim().length, category).toBeGreaterThan(2);
+    }
   });
 
   // DC-02: flat at the domain root, not nested under a category path. A search-keyword
@@ -59,39 +116,20 @@ describe('the tool registry', () => {
 /**
  * Every catalogue key a generated route reads.
  *
- * Listed rather than derived from the catalogue's own keys, because deriving would make
- * the test agree with whatever the catalogue happens to contain. The route template reads
- * these; if one is added to the template it is added here, and the tool that has not got
- * it fails.
+ * `TOOL_CONTENT_SUFFIXES` from `content.ts`, which is the one statement of what a route
+ * carries: the route template reads it, the `ToolContentStringId` union is built from it, and
+ * this test iterates it. It used to be a hand-written list here with a comment explaining
+ * that listing was deliberate — the worry being that deriving the list from the catalogue
+ * would make the test agree with whatever the catalogue happened to contain. That worry was
+ * right and this is not that: the suffix list is a declaration, and the catalogue is what has
+ * to satisfy it.
  */
-const CONTENT_SUFFIXES = [
-  'title',
-  'meta-description',
-  'heading',
-  'summary',
-  'action',
-  'steps.heading',
-  'steps.1',
-  'steps.2',
-  'steps.3',
-  'about.heading',
-  'about.body',
-  'privacy.heading',
-  'privacy.body',
-  'faq.heading',
-  'faq.1.question',
-  'faq.1.answer',
-  'faq.2.question',
-  'faq.2.answer',
-  'faq.3.question',
-  'faq.3.answer',
-] as const;
-
-const contentFor = (id: string, suffix: string): string => en[`tool.${id}.${suffix}` as StringId];
+const contentFor = (id: RegisteredToolId, suffix: ToolContentSuffix): string =>
+  en[toolStringId(id, suffix)];
 
 describe('route content', () => {
   it.each(TOOL_REGISTRY)('$id has every key a route reads, with words in it', (entry) => {
-    for (const suffix of CONTENT_SUFFIXES) {
+    for (const suffix of TOOL_CONTENT_SUFFIXES) {
       const text = contentFor(entry.id, suffix);
       expect(text, `tool.${entry.id}.${suffix}`).toBeTypeOf('string');
       expect(text.trim().length, `tool.${entry.id}.${suffix}`).toBeGreaterThan(0);
@@ -124,17 +162,19 @@ describe('route content', () => {
    * something missing rather than something short.
    */
   it.each(TOOL_REGISTRY)('$id carries explanatory content of substance', (entry) => {
-    const prose = [
-      'summary',
-      'steps.1',
-      'steps.2',
-      'steps.3',
-      'about.body',
-      'privacy.body',
-      'faq.1.answer',
-      'faq.2.answer',
-      'faq.3.answer',
-    ]
+    const prose = (
+      [
+        'summary',
+        'steps.1',
+        'steps.2',
+        'steps.3',
+        'about.body',
+        'privacy.body',
+        'faq.1.answer',
+        'faq.2.answer',
+        'faq.3.answer',
+      ] as const satisfies readonly ToolContentSuffix[]
+    )
       .map((suffix) => contentFor(entry.id, suffix))
       .join(' ');
 

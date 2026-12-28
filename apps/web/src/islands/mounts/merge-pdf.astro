@@ -1,0 +1,42 @@
+---
+/**
+ * Merge PDF's island, mounted — FR-101, INV-5, D-15.
+ *
+ * One file per tool, named for its slug, holding the two things INV-5's generated route
+ * cannot derive: which component this tool mounts, and what that component is handed. The
+ * route finds it by name and never learns which tool it is looking at, so adding a tool adds
+ * a file here and edits nothing — see `../registry.ts` for why this shape and not a lookup
+ * table in TypeScript.
+ *
+ * Props are assembled here rather than passed through, because they are merge's own:
+ * `minimumDocuments` is what the interface reads to tell someone they need a second file,
+ * and no other tool wants it. They are checked against `MergePdfTool`'s own props by
+ * `astro check`, so a prop renamed in the island fails the build here.
+ *
+ * `client:load` rather than `client:idle`: the file input is a real `<input type="file">` in
+ * the pre-rendered markup, so the browser's picker opens whether or not anything has
+ * hydrated — and a picker that opens and then does nothing with the chosen file is worse
+ * than a slightly later hydration. The engine is not in this bundle; pdf-lib is in the
+ * worker's chunk, fetched when the worker is constructed on the user's first press (FR-501).
+ */
+import type { WebConfig } from '@misterpdf/config';
+import { toolStringId, type ToolRegistryEntry } from '@misterpdf/core';
+
+import { MergePdfTool } from '../MergePdfTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<MergePdfTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  minimumDocuments={tool.minimumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  actionLabelId={toolStringId(tool.id, 'action')}
+/>

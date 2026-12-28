@@ -186,6 +186,35 @@ export const en: StringCatalogue = Object.freeze({
   'result.download-all': 'Download all as a ZIP',
   'result.start-over': 'Start again',
 
+  // --- The site itself (DC-03) ----------------------------------------------------------
+  //
+  // The index, which is a list of what exists and nothing more. The explanatory content
+  // lives on the tool routes, which is where visitors arrive and where FR-502 applies.
+
+  'site.title': 'MisterPDF — free PDF tools that run in your browser',
+  'site.meta-description':
+    'Merge, split and edit PDF files without uploading them. Every tool here runs inside your own browser, so your documents never leave your device. Free, no sign-up.',
+
+  'site.heading': 'PDF tools that run on your device',
+  'site.summary':
+    'Pick a tool below. Your files are processed by your own browser, not by a server, so nothing you open here is uploaded anywhere.',
+
+  // --- Categories (DC-03) ---------------------------------------------------------------
+  //
+  // The headings the tools index groups by. Named for what a visitor wants done rather than
+  // for how the system is built: nobody searching for a way to delete a page thinks of it as
+  // "page tree manipulation", and the index is read by someone who arrived for one tool and
+  // has a second problem. Empty categories are not rendered, so these exist ahead of the
+  // tools in them.
+
+  'category.organise.name': 'Organise pages',
+  'category.edit.name': 'Edit and annotate',
+  'category.convert.name': 'Convert',
+  'category.extract.name': 'Extract content',
+  'category.secure.name': 'Protect and redact',
+  'category.optimise.name': 'Optimise',
+  'category.assist.name': 'AI assistance',
+
   // --- Merge PDF (FR-101) ---------------------------------------------------------------
   //
   // Route content, keyed per tool. FR-502 requires each route to carry unique explanatory

@@ -19,17 +19,7 @@
  * it is needed.
  */
 
-import type { OutputDocument } from '@misterpdf/core';
-
-/** The MIME types a result is offered as. */
-const MIME_BY_FORMAT: Readonly<Record<string, string>> = Object.freeze({
-  pdf: 'application/pdf', // config-exempt: IANA media type for the format
-  zip: 'application/zip', // config-exempt: IANA media type for the format
-  png: 'image/png', // config-exempt: IANA media type for the format
-  jpg: 'image/jpeg', // config-exempt: IANA media type for the format
-});
-
-const OCTET_STREAM = 'application/octet-stream'; // config-exempt: IANA media type, RFC 2046
+import { mediaTypeFor, type OutputDocument } from '@misterpdf/core';
 
 /**
  * A byte view the `Blob` constructor will accept.
@@ -57,9 +47,11 @@ export function blobOf(document: OutputDocument): Blob {
   // `document.bytes` is a view; `slice()` on the view would copy. Handing the view straight
   // to the Blob constructor copies once, into blob storage, and the heap copy becomes
   // collectable — which is the behaviour wanted, not an accident.
-  return new Blob([asBlobPart(document.bytes)], {
-    type: MIME_BY_FORMAT[document.format] ?? OCTET_STREAM,
-  });
+  // `mediaTypeFor` is total over `FormatId`, so there is no `application/octet-stream`
+  // fallback here any more. The four-entry table this replaced had one, and a fallback is
+  // how a format added to the taxonomy ships as an unopenable download rather than as a
+  // compile error.
+  return new Blob([asBlobPart(document.bytes)], { type: mediaTypeFor(document.format) });
 }
 
 /**
@@ -74,7 +66,7 @@ export function blobOf(document: OutputDocument): Blob {
 export async function zipOf(documents: readonly OutputDocument[]): Promise<Blob> {
   const { packArchive } = await import('@misterpdf/archive');
   const packed = await packArchive(documents);
-  return new Blob([asBlobPart(packed)], { type: MIME_BY_FORMAT['zip'] ?? OCTET_STREAM });
+  return new Blob([asBlobPart(packed)], { type: mediaTypeFor('zip') });
 }
 
 /**

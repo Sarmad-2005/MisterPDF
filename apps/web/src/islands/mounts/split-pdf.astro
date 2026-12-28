@@ -1,0 +1,40 @@
+---
+/**
+ * Split PDF's island, mounted — FR-102, INV-5, D-15.
+ *
+ * One file per tool, named for its slug. The route finds it by name; see
+ * `../registry.ts` for why the mapping is a directory rather than a table.
+ *
+ * `maxOutputDocuments` is here and absent from merge's mount because the registry says so:
+ * this tool's entry is `outputShape: 'many-documents'`, and a tool that can produce many is
+ * a tool whose output has to be bounded before the run starts. An interval of 1 over a
+ * 4,000-page document asks for 4,000 documents, every one of which is built and held before
+ * any can be saved, and the mid-range phone the budgets are measured on does not survive it
+ * (HW-02, REL-03). The number is configuration, not a constant (INV-4, DC-09), and it
+ * travels as a prop because a browser bundle cannot read the environment.
+ *
+ * Merge produces one document and has nothing to bound, which is the whole difference
+ * between the two files and the reason a shared prop shape would be the union of every
+ * tool's needs.
+ */
+import type { WebConfig } from '@misterpdf/config';
+import { toolStringId, type ToolRegistryEntry } from '@misterpdf/core';
+
+import { SplitPdfTool } from '../SplitPdfTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<SplitPdfTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  maxOutputDocuments={web.output.maxDocuments}
+  actionLabelId={toolStringId(tool.id, 'action')}
+/>

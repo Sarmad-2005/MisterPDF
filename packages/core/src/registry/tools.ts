@@ -1,29 +1,35 @@
 /**
  * The tool registry — INV-5, FR-500, FR-503, DC-02.
  *
- * The single source of truth for which tools exist. Routes, navigation, the sitemap and
- * per-route metadata are generated from this list, so adding a tool is adding an entry
- * here and a tool module: it touches no routing code. A test fails on any mismatch in
- * either direction — an entry with no route, a route with no entry.
+ * The single source of truth for which tools exist. Routes, navigation, the tools index,
+ * the sitemap, `robots.txt` and per-route metadata are generated from this list, so adding
+ * a tool is adding an entry here and a tool module: it touches no routing code. A test
+ * fails on any mismatch in either direction — an entry with no route, a route with no entry
+ * — and another fails on an entry with no module behind it.
  *
  * ## What an entry holds, and what it does not
  *
- * Structural facts only. Every field below is read by something: the path by routing, the
- * canonical URL and the sitemap; the tier by the indicator UI-09 requires; the accepted
- * formats by intake validation and by the `UnsupportedFormat` error that rejection
- * produces; the minimum by the affordance that tells someone they need a second file.
+ * Structural facts only. Every field below is read by something: the id by routing, the
+ * path by the canonical URL and the sitemap; the category by the index, which groups by it;
+ * the tier by the indicator UI-09 requires; the accepted formats by intake validation, by
+ * the picker's filter and by the `UnsupportedFormat` error that rejection produces; the
+ * minimum by the affordance that tells someone they need a second file; the output shape by
+ * what the interface has to bound before the run starts; the structured-data type by the
+ * JSON-LD the route emits.
  *
- * No prose. The words a visitor reads are catalogue entries keyed from the identifier —
- * `tool.merge-pdf.title`, `tool.merge-pdf.faq.1.answer` — because UI-11 requires Urdu to
- * be addable without a code change, and because deriving the keys rather than listing them
- * means a new entry produces missing-key compile errors in `en.ts` instead of a route
- * that renders blanks.
+ * No prose. The words a visitor reads — display name, description, search-result title,
+ * meta description, every answered question — are catalogue entries derived from the
+ * identifier by `toolStringId` in `content.ts`, which is where the reasoning is written
+ * down. UI-11 requires Urdu to be addable without a code change, and that does not hold if
+ * half the words live in a structural table the catalogue's completeness type cannot see.
  *
- * No React component, no tool module, no worker URL. Those live in `apps/web`, which is
- * the only place that knows what a bundle is. `packages/core` is a leaf and stays one.
+ * No React component, no tool module, no worker URL. Those live in `apps/web`, which is the
+ * only package that knows what a bundle is. `packages/core` is a leaf and stays one.
  */
 
+import { mediaTypesFor } from '../formats/media-types.js';
 import type { FormatId } from '../errors/kinds.js';
+import type { ToolCategory } from './categories.js';
 import type { RegisteredToolId } from './ids.js';
 
 /**
@@ -37,8 +43,44 @@ import type { RegisteredToolId } from './ids.js';
  */
 export type ToolTier = 'client' | 'server' | 'ai';
 
+/**
+ * How many documents a run produces.
+ *
+ * Not a count — split's count is a function of the options and of a page count nothing
+ * knows until the document is parsed. The distinction that can be made before any of that
+ * is whether the answer is "one" or "as many as the options ask for", and the interface
+ * needs it before the run starts in two places: whether to offer a ZIP archive at all
+ * (UI-05), and whether an output bound applies (HW-02, INV-4). An interval of 1 over a
+ * 4,000-page document asks for 4,000 documents, every one of which has to be built and held
+ * before any can be saved, and the device the budgets are measured on does not survive it.
+ */
+export type ToolOutputShape = 'one-document' | 'many-documents';
+
+/**
+ * The schema.org type a route declares itself as — FR-503.
+ *
+ * On the entry rather than in the route template, which hardcoded `WebApplication` for
+ * every tool. That was right for the two that exist and will not stay right: the AI tier
+ * (FR-300) is an authenticated subscriber feature, which is a different thing to declare
+ * than a free browser utility, and a route whose structured data describes it wrongly is
+ * worse off than one carrying none.
+ *
+ * A closed union of schema.org vocabulary rather than a free string, for the same reason
+ * the error taxonomy is closed: a typo in structured data is invisible until a search
+ * engine quietly stops showing the rich result.
+ */
+export type StructuredDataType = 'WebApplication' | 'SoftwareApplication';
+
 /** One tool, as the product ships it. */
 export interface ToolRegistryEntry {
+  /**
+   * The slug, which is also the identifier and the last segment of the route.
+   *
+   * One value rather than three, because three would be three chances to disagree — and the
+   * disagreement is silent: a page generated from one and advertised as another is a 404 in
+   * the sitemap that nothing fails on at build time. The registry/route test asserts
+   * `path === '/' + id` for exactly that reason.
+   */
   readonly id: RegisteredToolId;
   /**
    * The route, flat at the domain root — DC-02, which is a search-keyword decision rather
@@ -46,13 +88,21 @@ export interface ToolRegistryEntry {
    * compile; the test checks the rest, which is that there is no second segment.
    */
   readonly path: `/${string}`;
+  /**
+   * Where the tool sits among the other forty — DC-03.
+   *
+   * Grouping only. Never a path segment: DC-02 keeps routes flat, so reclassifying a tool
+   * moves it in the index and changes no URL.
+   */
+  readonly category: ToolCategory;
   readonly tier: ToolTier;
   /**
    * What intake accepts, by content inspection rather than by extension (FR-220).
    *
-   * Doubles as the `accepted` list in the `UnsupportedFormat` error a rejection produces,
-   * so the formats a route advertises and the formats its rejection message names cannot
-   * drift apart.
+   * Three readers, which is why it is here rather than in each of them: the `accepted` list
+   * in the `UnsupportedFormat` error a rejection produces, the file picker's filter
+   * (`mediaTypesFor`, UI-02), and the formats a route advertises. They cannot drift apart
+   * because there is one list.
    */
   readonly acceptedFormats: readonly FormatId[];
   /**
@@ -63,6 +113,8 @@ export interface ToolRegistryEntry {
    * selection that is not finished yet is a state, not a failure (UI-10).
    */
   readonly minimumDocuments: number;
+  readonly outputShape: ToolOutputShape;
+  readonly structuredDataType: StructuredDataType;
 }
 
 /**
@@ -76,22 +128,28 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
   Object.freeze({
     id: 'merge-pdf',
     path: '/merge-pdf',
+    category: 'organise',
     tier: 'client',
     acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
     minimumDocuments: 2,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
   }),
-  // FR-102. `minimumDocuments: 1` is the whole of what this entry says differently from
-  // the one above, and it is doing real work: the affordance that tells a merge user to
-  // add a second file must not appear here, where one document is the operation. The
-  // output count is not expressible in this shape at all — split produces as many
-  // documents as the options ask for — which is the registry describing intake rather
-  // than describing a tool.
+  // FR-102. Two fields carry the whole of what this entry says differently, and both are
+  // doing real work. `minimumDocuments: 1` keeps the affordance that tells a merge user to
+  // add a second file off a route where one document *is* the operation. And
+  // `outputShape: 'many-documents'` is what the island registry reads to decide that this
+  // tool needs an output bound (HW-02) — merge cannot exceed one output document and has
+  // nothing to bound.
   Object.freeze({
     id: 'split-pdf',
     path: '/split-pdf',
+    category: 'organise',
     tier: 'client',
     acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
     minimumDocuments: 1,
+    outputShape: 'many-documents',
+    structuredDataType: 'WebApplication',
   }),
 ]);
 
@@ -104,4 +162,49 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
  */
 export function findTool(id: string): ToolRegistryEntry | undefined {
   return TOOL_REGISTRY.find((entry) => entry.id === id);
+}
+
+/** The tools in one category, in registry order. */
+export function toolsInCategory(category: ToolCategory): readonly ToolRegistryEntry[] {
+  return TOOL_REGISTRY.filter((entry) => entry.category === category);
+}
+
+/**
+ * The media types a tool's route accepts, for the picker's filter and for what the route
+ * advertises (UI-02).
+ *
+ * Derived from `acceptedFormats` rather than stored beside it. A tool whose declared media
+ * types and accepted formats disagree is a picker that filters out a file the tool would
+ * have taken, and storing both is what makes that possible.
+ */
+export function acceptedMediaTypes(entry: ToolRegistryEntry): readonly string[] {
+  return mediaTypesFor(entry.acceptedFormats);
+}
+
+/**
+ * The slugs that appear more than once in a set of entries.
+ *
+ * Exported because a test asserting "no two tools share a slug" against the real registry
+ * can only ever pass — it is asserting that today's two entries are two entries. The
+ * detection has to be callable with a registry that *is* broken for the test to mean
+ * anything, so it is a function over its argument rather than a loop over the constant.
+ *
+ * Takes the id and the path, because they are two ways to collide and only one of them is
+ * the one people think of. Two entries with distinct ids and the same path generate two
+ * documents at one address, and the second quietly wins.
+ */
+export function duplicateSlugs(
+  entries: readonly Pick<ToolRegistryEntry, 'id' | 'path'>[],
+): readonly string[] {
+  const seen = new Set<string>();
+  const duplicated = new Set<string>();
+
+  for (const entry of entries) {
+    for (const value of [entry.id, entry.path]) {
+      if (seen.has(value)) duplicated.add(value);
+      seen.add(value);
+    }
+  }
+
+  return [...duplicated];
 }
