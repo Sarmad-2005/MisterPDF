@@ -161,6 +161,27 @@ const structuredData = [
     {/* Found by slug in ../islands/mounts. No branch, and nothing here names a tool. */}
     {Mount === undefined ? null : <Mount tool={tool} web={config.web} />}
 
+    {/*
+      DC-01's other half: the island's markup is in this document, but the behaviour is not,
+      so a visitor with scripting off can read the page and see the control and still cannot
+      use it. This says why, and the reason is the differentiator rather than an apology.
+
+      It is here and not in `FileIntake` because `<noscript>` cannot survive hydration. With
+      scripting enabled the HTML parser treats the element's content as raw text, so the live
+      DOM holds a text node where a Preact tree would put a `<p>`, and hydration reports the
+      mismatch on every route the component appears on. Static shell, nothing hydrates it.
+
+      Client tier only — the sentence claims the device does the work, which is UI-09's claim
+      and is the registry's `tier` again, exactly as the footer below reads it.
+    */}
+    {
+      tool.tier !== 'client' ? null : (
+        <noscript>
+          <p class="mp-page__noscript">{ui('intake.no-script')}</p>
+        </noscript>
+      )
+    }
+
     <section class="mp-page__section">
       <h2>{t('steps.heading')}</h2>
       <ol class="mp-steps">

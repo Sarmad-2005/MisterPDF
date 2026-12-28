@@ -47,6 +47,8 @@ import { TOOL_CATEGORIES, TOOL_IDS, TOOL_REGISTRY, en, type StringId } from '@mi
 const webRoot = join(process.cwd(), 'apps/web/src');
 const pagesRoot = join(webRoot, 'pages');
 const mountsRoot = join(webRoot, 'islands', 'mounts');
+const islandsRoot = join(webRoot, 'islands');
+const uiRoot = join(process.cwd(), 'packages/ui/src');
 
 /** The page that generates every tool route. */
 const GENERATED_PAGE = '[tool].astro';
@@ -90,6 +92,21 @@ const sourceOf = (name: string): string => readFileSync(join(pagesRoot, name), '
  */
 const codeOf = (text: string): string =>
   text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/[^\n]*/g, '$1 ');
+
+/** Every `.tsx` under a root, recursively — the components that are compiled into islands. */
+const componentsUnder = (root: string): readonly string[] =>
+  readdirSync(root, { withFileTypes: true, recursive: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.tsx'))
+    .map((entry) => join(entry.parentPath, entry.name));
+
+/**
+ * Everything that hydrates: the islands and the components they are built from.
+ *
+ * Read by path rather than imported. `packages/ui` is not in `apps/web`'s import graph for
+ * the purpose of a scan — what is being asserted is about the text of a source file, and an
+ * import would pull Preact into a test that has no DOM to render into.
+ */
+const hydratedComponents = [...componentsUnder(islandsRoot), ...componentsUnder(uiRoot)];
 
 const clientTools = TOOL_REGISTRY.filter((tool) => tool.tier === 'client');
 
@@ -441,6 +458,39 @@ describe('route content', () => {
     // The two must not say the same thing, which is the only way this can be got wrong
     // without anybody noticing.
     expect(en['intake.upload-notice' as StringId]).not.toBe(en['intake.no-upload-notice' as StringId]);
+  });
+
+  it('keeps `<noscript>` out of everything that hydrates', () => {
+    // Found by reading the dev server's log rather than by a failing test: every tool route
+    // reported "Expected a DOM node of type p but found ''" from `FileIntake`, which rendered
+    // a `<noscript>` wrapping a `<p>`.
+    //
+    // The markup is correct and the hydration cannot be. With scripting enabled the HTML
+    // parser treats a `<noscript>` element's content as raw text, so the pre-rendered
+    // document hands the browser one text node where the component's tree puts a `<p>`, and
+    // Preact walks into a mismatch it cannot reconcile. Nothing is visibly broken, which is
+    // why it survived two tools: the island re-renders over the top of it. What it costs is
+    // the guarantee — a hydration mismatch is Preact telling you the document it is adopting
+    // is not the document it would have produced, and the next such report is the one that
+    // matters.
+    //
+    // The element is only correct where nothing hydrates it, so the static shell owns it.
+    // This asserts the general rule rather than that one component, because the hazard is a
+    // property of `<noscript>` and hydration and not of intake.
+    expect(hydratedComponents.length).toBeGreaterThan(5);
+    for (const path of hydratedComponents) {
+      expect(codeOf(readFileSync(path, 'utf8')), path).not.toContain('<noscript');
+    }
+  });
+
+  it('says why the page cannot be used with scripting off, in the shell', () => {
+    // The other half: moving it must not drop it. DC-01's visitor reads a complete document
+    // and cannot use the tool, and the sentence explaining that is load-bearing for UI-09 —
+    // the reason is the differentiator, not an apology.
+    const source = sourceOf(GENERATED_PAGE);
+    expect(source).toContain('<noscript>');
+    expect(source).toContain('intake.no-script');
+    expect(en['intake.no-script' as StringId].length).toBeGreaterThan(20);
   });
 
   it('gives the index its own words rather than a tool route\'s', () => {

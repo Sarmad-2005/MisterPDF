@@ -89,6 +89,13 @@ body {
   margin: 0 0 0.5rem;
 }
 
+.mp-page__noscript {
+  margin: 1rem 0 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--mp-radius);
+  background: var(--mp-warn-wash);
+}
+
 .mp-page__footer {
   margin-top: 3rem;
   padding-top: 1rem;
@@ -227,13 +234,6 @@ body {
   margin: 0;
   color: var(--mp-ink-soft);
   font-size: 0.875rem;
-}
-
-.mp-intake__noscript {
-  margin: 1rem 0 0;
-  padding: 0.75rem 1rem;
-  border-radius: var(--mp-radius);
-  background: var(--mp-warn-wash);
 }
 
 /* --- Selection ------------------------------------------------------------------- */

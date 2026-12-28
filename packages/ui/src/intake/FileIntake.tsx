@@ -12,9 +12,16 @@
  * DC-01 requires the route to be a complete document without client-side script execution,
  * and this component is pre-rendered into it — the heading, the notice, the explanation and
  * the control are all in the HTML a search engine and a visitor with JavaScript off both
- * receive. What that visitor cannot do is use the tool, so a `<noscript>` says why, and the
- * reason is the product's differentiator rather than an apology: the files are processed by
- * their own device.
+ * receive. What that visitor cannot do is use the tool, and the sentence saying why is on
+ * the route rather than here.
+ *
+ * It has to be. A `<noscript>` renders correctly from this component and then fails to
+ * hydrate: with scripting enabled the HTML parser treats everything inside `<noscript>` as
+ * raw text, so the live DOM holds one text node where this tree would put a `<p>`, and
+ * Preact's hydration walks into the mismatch — "expected a DOM node of type p" on every
+ * route carrying this component. The element is only correct where nothing hydrates it,
+ * which is the static shell, so `[tool].astro` owns it and keys it off the registry's
+ * `tier` exactly as it already does the upload notice beneath it.
  *
  * UI-09's indicator is in the same pre-rendered markup, deliberately. "Persistent" means it
  * is read before anything is chosen, not drawn once processing starts — the claim that
@@ -168,10 +175,6 @@ export function FileIntake({
         <p class="mp-intake__hint">{t('intake.paste-hint')}</p>
         <p class="mp-intake__formats">{t('intake.accepted-formats')}</p>
       </div>
-
-      <noscript>
-        <p class="mp-intake__noscript">{t('intake.no-script')}</p>
-      </noscript>
     </section>
   );
 }
