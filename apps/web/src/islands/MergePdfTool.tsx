@@ -33,7 +33,13 @@
 
 import { useCallback, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
-import type { FormatId, StringId, ToolRunDeadlines, WorkerHostPort } from '@misterpdf/core';
+import type {
+  FormatId,
+  MaximumDocuments,
+  StringId,
+  ToolRunDeadlines,
+  WorkerHostPort,
+} from '@misterpdf/core';
 import {
   ErrorNotice,
   FileIntake,
@@ -55,6 +61,8 @@ import {
 export interface MergePdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
   readonly minimumDocuments: number;
+  /** The most documents the route accepts (D-6). Unbounded here: the ceiling is bytes. */
+  readonly maximumDocuments: MaximumDocuments;
   readonly limits: IntakeLimits;
   readonly deadlines: ToolRunDeadlines;
   /** The label on the primary action, keyed per tool (UI-01). */
@@ -92,6 +100,7 @@ function createMergeWorker(): WorkerHostPort {
 export function MergePdfTool({
   acceptedFormats,
   minimumDocuments,
+  maximumDocuments,
   limits,
   deadlines,
   actionLabelId,
@@ -149,6 +158,8 @@ export function MergePdfTool({
         acceptedFormats={acceptedFormats}
         limits={limits}
         selectedBytes={selectedBytes}
+        maximumDocuments={maximumDocuments}
+        selectedCount={selected.length}
         onIntake={onIntake}
         disabled={run.running}
       />

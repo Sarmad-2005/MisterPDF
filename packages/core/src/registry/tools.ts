@@ -57,6 +57,21 @@ export type ToolTier = 'client' | 'server' | 'ai';
 export type ToolOutputShape = 'one-document' | 'many-documents';
 
 /**
+ * The most documents a route accepts, or `'unbounded'` where there is no ceiling.
+ *
+ * A sentinel rather than an optional field, and the choice is about the other thirty-nine
+ * entries. `maximumDocuments?: number` makes unbounded the default, so a tool that takes
+ * exactly one file and whose author forgot the line accepts twenty — intake would let them
+ * through and the tool would refuse the set afterwards, which is the slowest possible place
+ * to find out. Required, with a word for "no ceiling", makes it a decision per tool.
+ *
+ * Not `Infinity`: it is a number that no longer satisfies `Number.isSafeInteger`, cannot be
+ * serialised to JSON for the programmatic interface (FR-601), and reads as a quantity when
+ * what is meant is the absence of one.
+ */
+export type MaximumDocuments = number | 'unbounded';
+
+/**
  * The schema.org type a route declares itself as — FR-503.
  *
  * On the entry rather than in the route template, which hardcoded `WebApplication` for
@@ -113,6 +128,29 @@ export interface ToolRegistryEntry {
    * selection that is not finished yet is a state, not a failure (UI-10).
    */
   readonly minimumDocuments: number;
+  /**
+   * The most documents the route accepts — D-6.
+   *
+   * The half of the input arity that was missing. "Split takes exactly one file" used to be
+   * expressible only inside the tool, as `checkDocumentCount(sources, { min: 1, max: 1 })`,
+   * so intake on `/split-pdf` accepted a drop of five documents and the island silently kept
+   * the first — no message, four files ignored, and nothing in the interface saying which one
+   * it was working on. Declared here, intake refuses the extras with a kind the user reads
+   * (UI-10), and the tool's own check becomes the backstop it was meant to be rather than the
+   * only statement of the bound.
+   *
+   * ## This is the route's bound, not the tool's
+   *
+   * They are allowed to differ and for merge they do: the route asks for two documents
+   * (FR-101 says "two or more"), while `mergePdf` accepts one, because one document merges to
+   * a copy of itself and that is a perfectly well-defined operation for the programmatic
+   * interface to ask for (FR-601). The registry describes what a *route* offers a visitor;
+   * `DocumentBounds` in `packages/core/src/tool` describes what the contract will honour. A
+   * tool therefore keeps its own bounds rather than reading them from here — the two FR-601
+   * callers have no registry — and the overlap is deliberate duplication of the kind the
+   * contract exists to allow.
+   */
+  readonly maximumDocuments: MaximumDocuments;
   readonly outputShape: ToolOutputShape;
   readonly structuredDataType: StructuredDataType;
 }
@@ -132,12 +170,17 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     tier: 'client',
     acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
     minimumDocuments: 2,
+    // No ceiling: the limit on a merge is what the device can hold, which intake enforces in
+    // bytes (HW-02, PR-06) rather than in files. Ten 5MB documents and five hundred 100KB
+    // ones are the same problem and a file count cannot tell them apart.
+    maximumDocuments: 'unbounded',
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
-  // FR-102. Two fields carry the whole of what this entry says differently, and both are
-  // doing real work. `minimumDocuments: 1` keeps the affordance that tells a merge user to
-  // add a second file off a route where one document *is* the operation. And
+  // FR-102. Three fields carry the whole of what this entry says differently, and all three
+  // are doing real work. `minimumDocuments: 1` keeps the affordance that tells a merge user
+  // to add a second file off a route where one document *is* the operation,
+  // `maximumDocuments: 1` is what makes intake refuse the second rather than discard it, and
   // `outputShape: 'many-documents'` is what the island registry reads to decide that this
   // tool needs an output bound (HW-02) — merge cannot exceed one output document and has
   // nothing to bound.
@@ -148,6 +191,10 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     tier: 'client',
     acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
     minimumDocuments: 1,
+    // Exactly one, which is the bound D-6 said belonged here. There is no reading of "split
+    // these two documents" into one operation: the page numbers the user typed would refer to
+    // two different documents.
+    maximumDocuments: 1,
     outputShape: 'many-documents',
     structuredDataType: 'WebApplication',
   }),

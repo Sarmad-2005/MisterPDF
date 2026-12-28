@@ -28,7 +28,12 @@
  * opened (UI-07).
  */
 
-import { extensionFor, mediaTypeFor, type FormatId } from '@misterpdf/core';
+import {
+  extensionFor,
+  mediaTypeFor,
+  type FormatId,
+  type MaximumDocuments,
+} from '@misterpdf/core';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { JSX, TargetedDragEvent, TargetedEvent } from 'preact';
 
@@ -41,6 +46,10 @@ export interface FileIntakeProps {
   readonly limits: IntakeLimits;
   /** Bytes already selected, which the combined limit is measured against. */
   readonly selectedBytes: number;
+  /** The most documents this route accepts, from its registry entry (D-6). */
+  readonly maximumDocuments: MaximumDocuments;
+  /** Documents already selected, which the count is measured against. */
+  readonly selectedCount: number;
   readonly onIntake: (outcome: IntakeOutcome) => void;
   /** True while a run is in flight: taking more files mid-merge is a confusing offer. */
   readonly disabled?: boolean;
@@ -50,6 +59,8 @@ export function FileIntake({
   acceptedFormats,
   limits,
   selectedBytes,
+  maximumDocuments,
+  selectedCount,
   onIntake,
   disabled = false,
 }: FileIntakeProps): JSX.Element {
@@ -63,9 +74,15 @@ export function FileIntake({
       // once, which is what keeps the drop gesture from blocking the main thread (PR-12).
       // `acceptFiles` handles its own failures by classifying them, so there is no rejection
       // to lose.
-      void acceptFiles(files, { acceptedFormats, limits, selectedBytes }).then(onIntake);
+      void acceptFiles(files, {
+        acceptedFormats,
+        limits,
+        selectedBytes,
+        maximumDocuments,
+        selectedCount,
+      }).then(onIntake);
     },
-    [acceptedFormats, disabled, limits, onIntake, selectedBytes],
+    [acceptedFormats, disabled, limits, maximumDocuments, onIntake, selectedBytes, selectedCount],
   );
 
   // UI-02: paste. Bound to the window, because a paste has no target.
@@ -133,11 +150,16 @@ export function FileIntake({
         <label class="mp-button mp-button--primary" for="mp-intake-input">
           {t('intake.browse')}
         </label>
+        {/*
+          A single-document route offers a single-file picker. The attribute is the courtesy
+          and `checkSelectionCount` is the enforcement: a drop and a paste both bypass the
+          picker entirely (UI-02), so the bound cannot live in the markup alone (D-6).
+        */}
         <input
           id="mp-intake-input"
           class="mp-visually-hidden"
           type="file"
-          multiple
+          multiple={maximumDocuments === 'unbounded' || maximumDocuments > 1}
           accept={accept}
           disabled={disabled}
           onChange={onSelected}

@@ -33,6 +33,7 @@ const { tool, web } = Astro.props;
 <SplitPdfTool
   client:load
   acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
   limits={web.intake}
   deadlines={web.deadlines}
   maxOutputDocuments={web.output.maxDocuments}

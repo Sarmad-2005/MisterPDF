@@ -35,6 +35,7 @@ const { tool, web } = Astro.props;
 <MergePdfTool
   client:load
   acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
   minimumDocuments={tool.minimumDocuments}
   limits={web.intake}
   deadlines={web.deadlines}

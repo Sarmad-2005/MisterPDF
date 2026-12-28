@@ -14,10 +14,30 @@ import type { FormatId } from '@misterpdf/core';
 import { acceptFiles } from './accept.js';
 import { readDocuments } from './read.js';
 import { SNIFF_BYTES, sniffFormat } from './sniff.js';
-import { checkFileSize, checkFormat, checkTotalSize, type IntakeLimits } from './validate.js';
+import {
+  checkFileSize,
+  checkFormat,
+  checkSelectionCount,
+  checkTotalSize,
+  type IntakeLimits,
+} from './validate.js';
+import type { IntakeOptions } from './accept.js';
 
 const LIMITS: IntakeLimits = { maxFileBytes: 1_000, maxTotalBytes: 2_500 };
 const PDF_ONLY: readonly FormatId[] = ['pdf'];
+
+/**
+ * The options a merge-shaped route hands intake: PDF only, nothing selected yet, and no
+ * ceiling on how many files (D-6). Spread and overridden where a case needs something else,
+ * so that a new option added to `IntakeOptions` is one edit here rather than twelve.
+ */
+const BASE: IntakeOptions = {
+  acceptedFormats: PDF_ONLY,
+  limits: LIMITS,
+  selectedBytes: 0,
+  maximumDocuments: 'unbounded',
+  selectedCount: 0,
+};
 
 /** Bytes beginning with a PDF header, padded to a size. */
 function pdfBytes(size: number): Uint8Array {
@@ -123,6 +143,16 @@ describe('the individual checks', () => {
     expect(checkFormat('png', PDF_ONLY)?.detail).toEqual({ detected: 'png', accepted: ['pdf'] });
   });
 
+  it('refuses the file that would exceed the route\'s maximum, and only that one', () => {
+    // D-6. `'unbounded'` is a real answer and not a missing one, so it is asserted as hard as
+    // the number is: merge has no ceiling on the count, and a check that quietly treated the
+    // sentinel as zero would refuse every file on the busiest route in the product.
+    expect(checkSelectionCount(1, 1)).toBeUndefined();
+    expect(checkSelectionCount(2, 1)?.kind).toBe('InvalidInput');
+    expect(checkSelectionCount(2, 1)?.detail).toEqual({ expectation: 'file-selection' });
+    expect(checkSelectionCount(41, 'unbounded')).toBeUndefined();
+  });
+
   it('refuses a file it could not identify', () => {
     expect(checkFormat('unknown', PDF_ONLY)?.detail).toEqual({ detected: 'unknown', accepted: ['pdf'] });
   });
@@ -136,11 +166,7 @@ describe('accepting a drop', () => {
     const photo = fakeFile('holiday.jpg', new Uint8Array([0xff, 0xd8, 0xff, 0, 0]));
     const good2 = fakeFile('b.pdf', pdfBytes(120));
 
-    const outcome = await acceptFiles([good1.file, photo.file, good2.file], {
-      acceptedFormats: PDF_ONLY,
-      limits: LIMITS,
-      selectedBytes: 0,
-    });
+    const outcome = await acceptFiles([good1.file, photo.file, good2.file], BASE);
 
     expect(outcome.accepted.map((document) => document.name)).toEqual(['a.pdf', 'b.pdf']);
     expect(outcome.rejected).toHaveLength(1);
@@ -150,11 +176,7 @@ describe('accepting a drop', () => {
 
   it('gives a tool the format it established, not the first one the route accepts', async () => {
     const file = fakeFile('a.pdf', pdfBytes(100));
-    const outcome = await acceptFiles([file.file], {
-      acceptedFormats: ['pdf'],
-      limits: LIMITS,
-      selectedBytes: 0,
-    });
+    const outcome = await acceptFiles([file.file], { ...BASE, acceptedFormats: ['pdf'] });
     expect(outcome.accepted[0]?.format).toBe('pdf');
   });
 
@@ -165,7 +187,7 @@ describe('accepting a drop', () => {
     // user presses start spends the HW-02 budget on waiting.
     const good = fakeFile('a.pdf', pdfBytes(100));
 
-    await acceptFiles([good.file], { acceptedFormats: PDF_ONLY, limits: LIMITS, selectedBytes: 0 });
+    await acceptFiles([good.file], BASE);
 
     expect(good.reads).toEqual([`head:0-${SNIFF_BYTES}`]);
   });
@@ -174,11 +196,7 @@ describe('accepting a drop', () => {
   it('never reads an oversized file', async () => {
     const huge = fakeFile('huge.pdf', pdfBytes(10), 50_000);
 
-    const outcome = await acceptFiles([huge.file], {
-      acceptedFormats: PDF_ONLY,
-      limits: LIMITS,
-      selectedBytes: 0,
-    });
+    const outcome = await acceptFiles([huge.file], BASE);
 
     expect(outcome.rejected[0]?.error.kind).toBe('FileTooLarge');
     // Not even the first kilobyte. Loading 600MB to discover it exceeds a 50MB limit is how
@@ -189,7 +207,7 @@ describe('accepting a drop', () => {
   it('reads only the head of a file it is about to refuse for its format', async () => {
     const photo = fakeFile('holiday.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
-    await acceptFiles([photo.file], { acceptedFormats: PDF_ONLY, limits: LIMITS, selectedBytes: 0 });
+    await acceptFiles([photo.file], BASE);
 
     expect(photo.reads).toEqual([`head:0-${SNIFF_BYTES}`]);
   });
@@ -208,11 +226,7 @@ describe('accepting a drop', () => {
     const photo = fakeFile('photo.jpg', new Uint8Array([0xff, 0xd8, 0xff]), 900);
     const good = fakeFile('a.pdf', pdfBytes(900));
 
-    const outcome = await acceptFiles([photo.file, good.file], {
-      acceptedFormats: PDF_ONLY,
-      limits: tightTotal,
-      selectedBytes: 0,
-    });
+    const outcome = await acceptFiles([photo.file, good.file], { ...BASE, limits: tightTotal });
 
     expect(outcome.accepted.map((document) => document.name)).toEqual(['a.pdf']);
     expect(outcome.rejected.map((rejection) => rejection.error.kind)).toEqual(['UnsupportedFormat']);
@@ -221,11 +235,7 @@ describe('accepting a drop', () => {
   it('measures the total against what is already selected', async () => {
     const good = fakeFile('a.pdf', pdfBytes(900));
 
-    const outcome = await acceptFiles([good.file], {
-      acceptedFormats: PDF_ONLY,
-      limits: LIMITS,
-      selectedBytes: 2_000,
-    });
+    const outcome = await acceptFiles([good.file], { ...BASE, selectedBytes: 2_000 });
 
     expect(outcome.accepted).toHaveLength(0);
     expect(outcome.rejected[0]?.error.detail).toEqual({ limitBytes: 2_500, actualBytes: 2_900 });
@@ -240,19 +250,86 @@ describe('accepting a drop', () => {
 
     const outcome = await acceptFiles(
       files.map((entry) => entry.file),
-      { acceptedFormats: PDF_ONLY, limits: LIMITS, selectedBytes: 0 },
+      BASE,
     );
 
     expect(outcome.accepted.map((document) => document.name)).toEqual(['a.pdf', 'b.pdf']);
     expect(outcome.rejected.map((rejection) => rejection.name)).toEqual(['c.pdf']);
   });
 
-  it('accepts nothing from nothing', async () => {
-    const outcome = await acceptFiles([], {
-      acceptedFormats: PDF_ONLY,
-      limits: LIMITS,
-      selectedBytes: 0,
+  /**
+   * D-6, the failure the registry's `maximumDocuments` closes.
+   *
+   * Before the bound was declared, `/split-pdf` accepted a drop of three files and the island
+   * kept the first — four lines of code, no message, and the user looking at a page working on
+   * one of three documents they chose with no indication of which. The count is now intake's
+   * decision, so the extras come back as rejections the interface already knows how to show.
+   */
+  it('refuses the documents a single-document route cannot take', async () => {
+    const files = [
+      fakeFile('a.pdf', pdfBytes(100)),
+      fakeFile('b.pdf', pdfBytes(100)),
+      fakeFile('c.pdf', pdfBytes(100)),
+    ];
+
+    const outcome = await acceptFiles(
+      files.map((entry) => entry.file),
+      { ...BASE, maximumDocuments: 1 },
+    );
+
+    expect(outcome.accepted.map((document) => document.name)).toEqual(['a.pdf']);
+    expect(outcome.rejected.map((rejection) => rejection.name)).toEqual(['b.pdf', 'c.pdf']);
+    expect(outcome.rejected.map((rejection) => rejection.error.kind)).toEqual([
+      'InvalidInput',
+      'InvalidInput',
+    ]);
+  });
+
+  it('does not read a file it is about to refuse for the count', async () => {
+    // The same ordering argument the size check makes, and the reason the count is checked
+    // before the bytes are loaded: on a single-document route, a drop of ten files should
+    // cost one read and not ten.
+    const files = [fakeFile('a.pdf', pdfBytes(100)), fakeFile('b.pdf', pdfBytes(100))];
+
+    await acceptFiles(
+      files.map((entry) => entry.file),
+      { ...BASE, maximumDocuments: 1 },
+    );
+
+    expect(files[1]?.reads.filter((read) => read === 'full')).toHaveLength(0);
+  });
+
+  it('does not let a refused file consume a slot a usable one needed', async () => {
+    // The count check runs after the format check for the same reason the running total does.
+    // Reversed, a photograph dropped first would take the one slot and the PDF behind it would
+    // be refused for being second.
+    const photo = fakeFile('holiday.jpg', new Uint8Array([0xff, 0xd8, 0xff, 0, 0]));
+    const good = fakeFile('a.pdf', pdfBytes(100));
+
+    const outcome = await acceptFiles([photo.file, good.file], { ...BASE, maximumDocuments: 1 });
+
+    expect(outcome.accepted.map((document) => document.name)).toEqual(['a.pdf']);
+    expect(outcome.rejected.map((rejection) => rejection.error.kind)).toEqual(['UnsupportedFormat']);
+  });
+
+  it('measures the count against what is already selected', async () => {
+    // What a merge-shaped route passes: the real selection, so the bound is about the set
+    // rather than about one drop. A single-document route passes zero instead, because its
+    // next drop replaces what is there — the same judgement it makes about `selectedBytes`.
+    const good = fakeFile('b.pdf', pdfBytes(100));
+
+    const outcome = await acceptFiles([good.file], {
+      ...BASE,
+      maximumDocuments: 2,
+      selectedCount: 2,
     });
+
+    expect(outcome.accepted).toHaveLength(0);
+    expect(outcome.rejected[0]?.error.kind).toBe('InvalidInput');
+  });
+
+  it('accepts nothing from nothing', async () => {
+    const outcome = await acceptFiles([], BASE);
     expect(outcome).toEqual({ accepted: [], rejected: [] });
   });
 
@@ -260,11 +337,7 @@ describe('accepting a drop', () => {
   it('keeps the file name out of the error beside it', async () => {
     const photo = fakeFile('patient-scan-2026.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
 
-    const outcome = await acceptFiles([photo.file], {
-      acceptedFormats: PDF_ONLY,
-      limits: LIMITS,
-      selectedBytes: 0,
-    });
+    const outcome = await acceptFiles([photo.file], BASE);
 
     expect(outcome.rejected[0]?.name).toBe('patient-scan-2026.png');
     expect(JSON.stringify(outcome.rejected[0]?.error)).not.toContain('patient-scan');
@@ -282,7 +355,7 @@ describe('reading the selection, when a run starts', () => {
     ];
     const outcome = await acceptFiles(
       files.map((entry) => entry.file),
-      { acceptedFormats: PDF_ONLY, limits: { maxFileBytes: 1_000, maxTotalBytes: 10_000 }, selectedBytes: 0 },
+      { ...BASE, limits: { maxFileBytes: 1_000, maxTotalBytes: 10_000 } },
     );
 
     const documents = await readDocuments(outcome.accepted);
@@ -296,7 +369,7 @@ describe('reading the selection, when a run starts', () => {
     const files = [fakeFile('a.pdf', pdfBytes(100)), fakeFile('b.pdf', pdfBytes(100))];
     const outcome = await acceptFiles(
       files.map((entry) => entry.file),
-      { acceptedFormats: PDF_ONLY, limits: LIMITS, selectedBytes: 0 },
+      BASE,
     );
 
     await readDocuments(outcome.accepted);

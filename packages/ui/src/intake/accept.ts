@@ -15,10 +15,13 @@
  *      check meant to protect it.
  *   2. **Format**, from the first kilobyte only. A photograph dragged onto a PDF tool is
  *      refused having read 1KB of it rather than 8MB.
- *   3. **The running total**, from sizes alone, so that the set is refused before anything
- *      is loaded. A file refused at step 2 does not count toward it: a wrong file should not
- *      push a right one over the limit.
- *   4. **The bytes**, read only for what survived.
+ *   3. **The count**, against the maximum the route's registry entry declares (D-6). Free,
+ *      and it is what stops a drop of five files on a single-document route being silently
+ *      reduced to the first one.
+ *   4. **The running total**, from sizes alone, so that the set is refused before anything
+ *      is loaded. A file refused at step 2 does not count toward either set-level check: a
+ *      wrong file should not consume a slot, or push a right one over the limit.
+ *   5. **The bytes**, read only for what survived.
  *
  * Reversing any two of those turns a guard into the thing it was guarding against.
  *
@@ -47,10 +50,22 @@
  * beside it carries none (SEC-11): the name is shown next to the message, never inside it.
  */
 
-import { asFileName, type FileName, type FormatId, type ToolError } from '@misterpdf/core';
+import {
+  asFileName,
+  type FileName,
+  type FormatId,
+  type MaximumDocuments,
+  type ToolError,
+} from '@misterpdf/core';
 
 import { SNIFF_BYTES, sniffFormat } from './sniff.js';
-import { checkFileSize, checkFormat, checkTotalSize, type IntakeLimits } from './validate.js';
+import {
+  checkFileSize,
+  checkFormat,
+  checkSelectionCount,
+  checkTotalSize,
+  type IntakeLimits,
+} from './validate.js';
 
 /** A file that was not accepted, and why. */
 export interface Rejection {
@@ -83,6 +98,21 @@ export interface IntakeOptions {
   readonly limits: IntakeLimits;
   /** Bytes already in the selection, which the total is measured against. */
   readonly selectedBytes: number;
+  /**
+   * The most documents the route accepts, from its registry entry (D-6, INV-5).
+   *
+   * Required rather than defaulted to unbounded: a route that forgot to say would accept
+   * anything, which is the failure this closes rather than a sensible default.
+   */
+  readonly maximumDocuments: MaximumDocuments;
+  /**
+   * Documents already in the selection, which the count is measured against.
+   *
+   * The caller's judgement, exactly like `selectedBytes`: a single-document route passes zero
+   * because a new drop replaces what was there rather than joining it, and passing the real
+   * count would refuse the replacement.
+   */
+  readonly selectedCount: number;
 }
 
 /**
@@ -107,6 +137,7 @@ export async function acceptFiles(
   const accepted: AcceptedFile[] = [];
   const rejected: Rejection[] = [];
   let runningBytes = options.selectedBytes;
+  let runningCount = options.selectedCount;
 
   for (const file of files) {
     const tooLarge = checkFileSize(file.size, options.limits);
@@ -128,6 +159,17 @@ export async function acceptFiles(
     // `FormatId | 'unknown'` to the compiler.
     if (detected === 'unknown') continue;
 
+    // The set-level checks, after the per-file ones and for the same reason the total is:
+    // a file refused for its format must not consume a slot a usable file needed. Counting
+    // comes before measuring because it is the more actionable refusal where both apply —
+    // "one file at a time" tells someone what to do; "too large as a set" does not, on a
+    // route that was only ever going to take one of them.
+    const tooMany = checkSelectionCount(runningCount + 1, options.maximumDocuments);
+    if (tooMany !== undefined) {
+      rejected.push({ name: file.name, error: tooMany });
+      continue;
+    }
+
     const overTotal = checkTotalSize(runningBytes + file.size, options.limits);
     if (overTotal !== undefined) {
       rejected.push({ name: file.name, error: overTotal });
@@ -135,6 +177,7 @@ export async function acceptFiles(
     }
 
     runningBytes += file.size;
+    runningCount += 1;
     accepted.push({
       file,
       name: asFileName(file.name),

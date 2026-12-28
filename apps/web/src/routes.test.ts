@@ -238,6 +238,15 @@ describe('every client-tier tool has an island, and every island has a tool', ()
     expect(source).toMatch(/^import \{ \w+ \} from '\.\.\/\w+';$/m);
   });
 
+  it.each(clientTools)('$id is given the input bound its entry declares — D-6', ({ id }) => {
+    // Declaring `maximumDocuments` is worth nothing if the mount does not pass it: intake
+    // would fall back to whatever the island felt like doing with the extra files, which on
+    // `/split-pdf` was discarding them silently. Both halves of the arity travel, and the
+    // minimum only where a tool has one worth stating.
+    const source = readFileSync(join(mountsRoot, `${id}.astro`), 'utf8');
+    expect(source).toContain('maximumDocuments={tool.maximumDocuments}');
+  });
+
   it.each(clientTools)('$id hands its island configuration as props, never the module', ({ id }) => {
     // INV-4: a browser bundle has only the `PUBLIC_` part of the environment, so an island
     // that imported the config module would build and then fail on a visitor's phone. The

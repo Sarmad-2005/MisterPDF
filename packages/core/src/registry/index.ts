@@ -5,6 +5,7 @@ export { TOOL_CONTENT_SUFFIXES, toolStringId } from './content.js';
 export type { RegisteredToolId } from './ids.js';
 export { TOOL_IDS } from './ids.js';
 export type {
+  MaximumDocuments,
   StructuredDataType,
   ToolOutputShape,
   ToolRegistryEntry,

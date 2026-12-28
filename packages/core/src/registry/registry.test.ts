@@ -104,6 +104,26 @@ describe('the tool registry', () => {
     expect(Number.isSafeInteger(entry.minimumDocuments)).toBe(true);
   });
 
+  it.each(TOOL_REGISTRY)('$id declares a maximum it can honour — D-6', (entry) => {
+    // Both halves of the input arity, and the pair has to be coherent: a route asking for at
+    // least three documents and accepting at most two is a route nobody can use, and it would
+    // present as an action button that never enables rather than as anything resembling a
+    // bug in the registry.
+    if (entry.maximumDocuments === 'unbounded') return;
+    expect(Number.isSafeInteger(entry.maximumDocuments)).toBe(true);
+    expect(entry.maximumDocuments).toBeGreaterThanOrEqual(entry.minimumDocuments);
+  });
+
+  it('declares the bound the tool used to hold alone', () => {
+    // The specific gap D-6 named. "Split takes exactly one file" was expressible only as
+    // `checkDocumentCount(sources, { min: 1, max: 1 })` inside the tool, so intake accepted a
+    // drop of five and the island kept the first without a word.
+    expect(findTool('split-pdf')?.maximumDocuments).toBe(1);
+    // And merge's ceiling is bytes rather than files, which is a real answer and not a
+    // forgotten one — the type makes saying so compulsory.
+    expect(findTool('merge-pdf')?.maximumDocuments).toBe('unbounded');
+  });
+
   it('finds a registered tool and refuses an unregistered one', () => {
     expect(findTool('merge-pdf')?.path).toBe('/merge-pdf');
     expect(findTool('split-pdf')?.path).toBe('/split-pdf');

@@ -39,6 +39,7 @@ import {
   createError,
   parsePageRanges,
   type FormatId,
+  type MaximumDocuments,
   type OutputDocument,
   type StringId,
   type ToolError,
@@ -65,6 +66,14 @@ import {
 
 export interface SplitPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
+  /**
+   * The most documents the route accepts (D-6).
+   *
+   * One, and it is what makes a drop of five files report four rejections instead of
+   * quietly keeping the first. The component passes a selected count of zero regardless,
+   * because a new drop replaces the chosen file rather than joining it.
+   */
+  readonly maximumDocuments: MaximumDocuments;
   readonly limits: IntakeLimits;
   readonly deadlines: ToolRunDeadlines;
   /**
@@ -168,6 +177,7 @@ function resultStringsFor(documents: readonly OutputDocument[]): ResultStrings {
 
 export function SplitPdfTool({
   acceptedFormats,
+  maximumDocuments,
   limits,
   deadlines,
   maxOutputDocuments,
@@ -190,9 +200,13 @@ export function SplitPdfTool({
 
   const onIntake = useCallback(
     (outcome: IntakeOutcome): void => {
-      // One document, so a new file replaces the old one rather than joining it. This is
-      // the registry's `minimumDocuments: 1` as a behaviour: there is no ordering to
-      // arrange and no second file to wait for.
+      // One document, so a new file replaces the old one rather than joining it: there is no
+      // ordering to arrange and no second file to wait for.
+      //
+      // `accepted` holds at most one, because the route declares `maximumDocuments: 1` and
+      // intake refuses the rest (D-6). Before that bound was on the registry this line was
+      // the bound: a drop of five files kept the first and discarded four without a word,
+      // which is the failure UI-10 is about.
       const first = outcome.accepted[0];
       if (first !== undefined) setSelected(first);
       setRejections(outcome.rejected);
@@ -245,10 +259,16 @@ export function SplitPdfTool({
 
   return (
     <div class="mp-tool">
+      {/*
+        Both zeroes say the same thing: a new drop replaces the chosen file rather than
+        joining it, so neither its bytes nor its slot counts against what is arriving.
+      */}
       <FileIntake
         acceptedFormats={acceptedFormats}
         limits={limits}
         selectedBytes={0}
+        selectedCount={0}
+        maximumDocuments={maximumDocuments}
         onIntake={onIntake}
         disabled={run.running}
       />

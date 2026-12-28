@@ -147,12 +147,20 @@ title, meta description, canonical URL and structured data are all generated fro
 Adding a tool means adding a registry entry and a tool module. It touches no routing code.
 
 An entry carries structural facts only — slug, route, category, tier, accepted formats,
-minimum input, output shape, structured-data type — and no prose. The display name,
+input bounds, output shape, structured-data type — and no prose. The display name,
 description, search-result title and meta description are catalogue entries derived from
 the slug by `toolStringId`, because UI-11 requires Urdu to be addable without a code
 change and a sentence on a registry entry is a second place text lives, invisible to the
 catalogue's completeness type. `category` exists for the set rather than for the tool, is
 what the index groups by, and is never a path segment: DC-02 keeps routes flat.
+
+The bounds are the route's, not the tool's, and the two are allowed to differ: merge's route
+asks for two documents (FR-101) while `mergePdf` accepts one, because one document merges to
+a copy of itself and a programmatic caller may ask for that (FR-601). `maximumDocuments` is
+`number | 'unbounded'` rather than an optional number, so that "no ceiling" is something an
+entry says rather than something it forgot — the default would otherwise be the dangerous
+answer for every single-document tool. Intake enforces it before reading a byte; a bound that
+only the tool checked is a bound the user meets after the upload rather than at the drop.
 
 Enforced by tests that fail on a mismatch in every direction there is one: a registry
 entry with no route, a route with no registry entry, a client-tier entry with no island
