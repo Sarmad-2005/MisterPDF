@@ -60,6 +60,9 @@ describe('the English catalogue', () => {
     // catalogue's — and interpolates the finished string, so the sentence around it can put
     // the figure wherever the language needs it.
     'size',
+    // FR-119's heading over each page's fields. One-based, supplied by the component from the
+    // zero-based index every page API speaks, so the off-by-one lives in one place.
+    'page',
   ];
 
   it('uses only placeholders the error renderer supplies', () => {

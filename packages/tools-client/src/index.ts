@@ -160,3 +160,11 @@ export type {
   FormInventory,
   FormTechnology,
 } from './acroform/fields.js';
+
+// FR-119. Values written into a document's AcroForm fields, checked against the same inventory
+// `readFillableForm` gives the island, before anything is written. `FieldValue` is exported
+// because it is the shape of the options; the checks in `values.ts` are exported because the
+// island marks unmet required fields by asking the same question the tool refuses on.
+export { fillPdfForm } from './fill-pdf-form/fill-pdf-form.js';
+export type { FieldValue, FillPdfFormOptions } from './fill-pdf-form/fill-pdf-form.js';
+export { resultingValues, unmetRequired } from './fill-pdf-form/values.js';

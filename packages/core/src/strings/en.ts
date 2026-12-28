@@ -954,6 +954,48 @@ export const en: StringCatalogue = Object.freeze({
   'tool.edit-metadata.faq.3.answer':
     'No, and that is deliberate. A date somebody can set to anything is not a date any more, and it is the one thing on a document people expect to be automatic. You can remove both dates with the remove-all action, which is honest in a way that rewriting them would not be.',
 
+  // --- Fill PDF form (FR-119) --------------------------------------------------------------
+  //
+  // The person here has a form and no software to fill it in with, or a reader that will not
+  // save what they typed. The copy's one job beyond the obvious is the XFA answer: a form that
+  // opens as "please wait" or "this document requires Adobe Reader" is a different kind of form,
+  // and saying so plainly is more useful than the empty page another tool would hand back.
+
+  'tool.fill-pdf-form.title': 'Fill in a PDF form in your browser | MisterPDF',
+  'tool.fill-pdf-form.meta-description':
+    'Type into the fields of a PDF form, tick its boxes and choose its options, then download the filled form. Your file never leaves your device.',
+
+  'tool.fill-pdf-form.heading': 'Fill PDF form',
+  'tool.fill-pdf-form.summary':
+    'Fill in the fields of a PDF form without printing it or installing anything, and keep a copy that every reader shows the same way.',
+  'tool.fill-pdf-form.action': 'Save filled form',
+
+  'tool.fill-pdf-form.steps.heading': 'How to fill in a PDF form',
+  'tool.fill-pdf-form.steps.1':
+    'Add your PDF form. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.fill-pdf-form.steps.2':
+    'Each field in the form appears here, already holding whatever it held. Fill in the ones marked required.',
+  'tool.fill-pdf-form.steps.3': 'Press save filled form, then download the document.',
+
+  'tool.fill-pdf-form.about.heading': 'About filling in PDF forms',
+  'tool.fill-pdf-form.about.body':
+    'A PDF form is an ordinary document with boxes laid over it, and each box knows what kind of answer it takes: some words, a tick, one choice from a list, or several. This finds every box in the document and gives you an input for each, in the order the form lists them, with the ones the author marked as required labelled so. Boxes the author locked are shown and cannot be changed. What you enter is written back into the boxes themselves, so the result is still a form: anyone can open it, see your answers, and change them. If you want the answers to become part of the page instead, so that nobody can edit them and every printer shows them, flatten the filled form afterwards. Some forms are built with an older technology called XFA, which only certain readers understand. Those cannot be filled here, and you will be told so rather than handed back an empty form.',
+
+  'tool.fill-pdf-form.privacy.heading': 'Your file never leaves your device',
+  'tool.fill-pdf-form.privacy.body':
+    'The work runs inside your browser and uses your own device to do it. Your form and your answers are not uploaded, not stored, and not sent to us, so there is no copy anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and fill a form anyway. It still works.',
+
+  'tool.fill-pdf-form.faq.heading': 'Questions',
+  'tool.fill-pdf-form.faq.1.question': 'Why does it say my form cannot be filled?',
+  'tool.fill-pdf-form.faq.1.answer':
+    'Either the document has no fillable boxes at all, which is common for forms that were scanned or saved from a printout, or it is an XFA form, which is a different kind of form that only a few readers understand. A form that opens with a message asking you to wait or to use a particular reader is usually XFA. For a scanned form, add text where the answers go instead.',
+  'tool.fill-pdf-form.faq.2.question': 'Can I write in Urdu or another script?',
+  'tool.fill-pdf-form.faq.2.answer':
+    'Not yet. The answers are drawn in a standard font that every reader has, and that font covers the Latin alphabet only. Rather than write something that would show up as empty boxes, the tool tells you which answer it cannot draw so you can change it.',
+  'tool.fill-pdf-form.faq.3.question': 'Is a password field kept secret?',
+  'tool.fill-pdf-form.faq.3.answer':
+    'No. A password field hides what is typed while you are typing it, but the answer is stored in the document as ordinary text that anyone with the file can read. If what you are entering needs protecting, protect the whole document with a password after filling it in.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -1114,6 +1156,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.edit-metadata.ui.result.heading': 'Your updated PDF is ready',
   'tool.edit-metadata.ui.result.summary.one': 'Updated {count} document.',
   'tool.edit-metadata.ui.result.summary.other': 'Updated {count} documents.',
+  'tool.fill-pdf-form.ui.selection.heading': 'Form to fill',
+  'tool.fill-pdf-form.ui.progress.stage.process': 'Writing your answers into the form',
+  'tool.fill-pdf-form.ui.progress.stage.assemble': 'Building the filled PDF',
+  'tool.fill-pdf-form.ui.result.heading': 'Your filled form is ready',
+  'tool.fill-pdf-form.ui.result.summary.one': 'Filled {count} form.',
+  'tool.fill-pdf-form.ui.result.summary.other': 'Filled {count} forms.',
 
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
@@ -1326,6 +1374,29 @@ export const en: StringCatalogue = Object.freeze({
   'tool.edit-metadata.ui.strip.note':
     'Removes the title, author, subject, keywords, the producing software, both dates and the hidden copy modern software writes beside them.',
   'tool.edit-metadata.ui.unchanged': 'Clear a box to remove that detail from the document.',
+
+  // --- Fill PDF form: the frame around the form's own fields (FR-119) ---------------------
+  //
+  // The fields are labelled by the document. What is here is everything the document cannot
+  // say: which page a field is on, which ones must be filled, which ones cannot be changed, and
+  // the two warnings a person would otherwise learn the hard way.
+
+  'tool.fill-pdf-form.ui.reading': 'Finding the fields in this form.',
+  'tool.fill-pdf-form.ui.fields.heading': 'Fields in this form',
+  'tool.fill-pdf-form.ui.page': 'Page {page}',
+  'tool.fill-pdf-form.ui.required': 'Required',
+  'tool.fill-pdf-form.ui.read-only': 'Locked by the form',
+  'tool.fill-pdf-form.ui.max-length': 'Up to {count} characters',
+  'tool.fill-pdf-form.ui.choose': 'Choose one',
+  'tool.fill-pdf-form.ui.radio.clear': 'None of these',
+  'tool.fill-pdf-form.ui.password.note':
+    'This field hides what you type, but the answer is stored in the document as ordinary text.',
+  'tool.fill-pdf-form.ui.unmet.one': '{count} required field is still empty.',
+  'tool.fill-pdf-form.ui.unmet.other': '{count} required fields are still empty.',
+  'tool.fill-pdf-form.ui.hybrid':
+    'This form also carries an older kind of form data. It will be removed, so that every reader shows the answers you enter here.',
+  'tool.fill-pdf-form.ui.signature-fields':
+    'This form also has a place for a signature. Fill it in here, then use Sign PDF to sign it.',
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',

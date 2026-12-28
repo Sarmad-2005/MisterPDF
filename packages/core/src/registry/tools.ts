@@ -425,6 +425,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     maximumDocuments: 1,
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
+  }),  // FR-119. Like edit-metadata, it reads before the user presses anything — the inputs are the
+  // form's own fields — and the read goes through the shared read bridge in `apps/web/src/reads`
+  // rather than a protocol of its own. `packages/tools-client/src/acroform` is the reader, and
+  // the same reader is what the tool refuses with, so the two cannot disagree.
+  Object.freeze({
+    id: 'fill-pdf-form',
+    path: '/fill-pdf-form',
+    category: 'edit',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
   }),
 ]);
 

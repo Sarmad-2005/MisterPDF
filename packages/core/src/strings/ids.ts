@@ -583,6 +583,31 @@ export type MetadataUiStringId =
   | 'tool.edit-metadata.ui.strip.note'
   | 'tool.edit-metadata.ui.unchanged';
 
+/**
+ * Fill PDF form's own vocabulary — FR-119.
+ *
+ * The fields themselves are labelled by the document — each field's own name or the alternate
+ * name its author wrote — so what is here is the frame around them: a heading per page, the two
+ * markers a field can carry, and the sentences for the states a form can be in. `required` and
+ * `read-only` are words rather than an asterisk and a grey box, because UI-07 does not allow a
+ * state to be conveyed by colour or a symbol alone. `password.note` exists because a field that
+ * hides what is typed suggests the value is protected, and in a PDF it is ordinary text.
+ */
+export type FillFormUiStringId =
+  | 'tool.fill-pdf-form.ui.reading'
+  | 'tool.fill-pdf-form.ui.fields.heading'
+  | 'tool.fill-pdf-form.ui.page'
+  | 'tool.fill-pdf-form.ui.required'
+  | 'tool.fill-pdf-form.ui.read-only'
+  | 'tool.fill-pdf-form.ui.max-length'
+  | 'tool.fill-pdf-form.ui.choose'
+  | 'tool.fill-pdf-form.ui.radio.clear'
+  | 'tool.fill-pdf-form.ui.password.note'
+  | 'tool.fill-pdf-form.ui.unmet.one'
+  | 'tool.fill-pdf-form.ui.unmet.other'
+  | 'tool.fill-pdf-form.ui.hybrid'
+  | 'tool.fill-pdf-form.ui.signature-fields';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -605,7 +630,8 @@ export type StringId =
   | ProtectUiStringId
   | UnlockUiStringId
   | FlattenUiStringId
-  | MetadataUiStringId;
+  | MetadataUiStringId
+  | FillFormUiStringId;
 
 /**
  * A complete set of strings for one language.

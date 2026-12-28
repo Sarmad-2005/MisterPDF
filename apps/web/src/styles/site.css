@@ -901,3 +901,61 @@ body {
   font-size: 0.9375rem;
   line-height: 1.5;
 }
+
+/* Fill PDF form (FR-119). The fields are the form's own, so the frame is plain: a heading per
+   page, one field under another, and the words a field carries — required, locked, a length —
+   in the soft ink under its label rather than as colour alone (UI-07). */
+.mp-form {
+  margin-top: 1rem;
+}
+
+.mp-form__page {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--mp-line);
+}
+
+.mp-form__page-heading {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--mp-ink-soft);
+}
+
+.mp-form__markers {
+  color: var(--mp-ink-soft);
+  font-size: 0.875rem;
+}
+
+.mp-form__text,
+.mp-form__select {
+  padding: 0.5rem;
+  border: 1px solid var(--mp-line);
+  border-radius: var(--mp-radius);
+  background: var(--mp-paper);
+  color: var(--mp-ink);
+  font: inherit;
+  /* Not wider than a 360px screen (CON-07). */
+  min-width: 0;
+  max-width: 100%;
+}
+
+textarea.mp-form__text {
+  resize: vertical;
+}
+
+.mp-form__check {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mp-form__group {
+  margin-top: 0.75rem;
+}
+
+.mp-form__unmet {
+  margin: 0.75rem 0 0;
+  font-weight: 600;
+}

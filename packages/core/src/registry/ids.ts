@@ -60,6 +60,7 @@ export const TOOL_IDS = [
   // catalogue work, which is what pdf-lib is for, and neither route loads qpdf.
   'flatten-pdf',
   'edit-metadata',
+  'fill-pdf-form',
 ] as const;
 
 /** A tool the product ships. */

@@ -17,7 +17,7 @@ import { newDocument } from '../pdf-lib/document.js';
 const PAGE: readonly [number, number] = [612, 792];
 
 /** A stand-in XFA packet. Its contents are never read; its presence is what is being tested. */
-const XFA_PACKET = '<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"/>';
+const XFA_PACKET = '<xdp:xdp xmlns:xdp="http://ns.adobe.com/xdp/"/>'; // config-exempt: an XML namespace name, never fetched, XFA 3.3 §2
 
 /** Where the hand-built signature field sits on page 2, in points. */
 export const SIGNATURE_RECT = Object.freeze({ x: 100, y: 100, width: 200, height: 50 });
