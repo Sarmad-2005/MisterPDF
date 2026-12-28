@@ -138,3 +138,25 @@ export type { EditMetadataOptions } from './edit-metadata/edit-metadata.js';
 export { readDocumentMetadata } from './edit-metadata/read.js';
 export { METADATA_FIELDS, NO_METADATA } from './edit-metadata/metadata.js';
 export type { DocumentMetadata, MetadataField } from './edit-metadata/metadata.js';
+
+// FR-119 and FR-118's shared piece: what a document's AcroForm contains — each field's kind,
+// constraints, current value and widget positions — as plain data an island can render from.
+// Two reads over one inventory, served in workers through `apps/web`'s read bridge:
+// `readFillableForm` refuses what Fill forms refuses, by the same `checkFillable`;
+// `readDocumentForm` refuses nothing a valid document can hold, because Sign can still sign a
+// document FR-119 cannot fill. `fields.ts` argues why the technology is reported rather than a
+// boolean.
+export { checkFillable, readDocumentForm, readFillableForm } from './acroform/read.js';
+export {
+  FILLABLE_FIELD_KINDS,
+  FORM_FIELD_KINDS,
+  isFillableKind,
+} from './acroform/fields.js';
+export type {
+  FieldWidget,
+  FillableFieldKind,
+  FormField,
+  FormFieldKind,
+  FormInventory,
+  FormTechnology,
+} from './acroform/fields.js';
