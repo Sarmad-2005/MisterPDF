@@ -48,6 +48,7 @@ export const TOOL_IDS = [
   'add-header-footer',
   // Batch C: the four tools that convert between PDF pages and images (FR-111 to FR-114).
   'jpg-to-pdf',
+  'pdf-to-jpg',
 ] as const;
 
 /** A tool the product ships. */

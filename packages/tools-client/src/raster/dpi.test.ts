@@ -116,6 +116,7 @@ describe('the budget, before any page is rendered', () => {
     pageCount: 10,
     format: 'jpg' as const,
     maxOutputBytes: 400 * MEGABYTE,
+    maxDocuments: 500,
   });
 
   it('allows a run that fits', () => {
@@ -158,6 +159,31 @@ describe('the budget, before any page is rendered', () => {
     expect(tooManyPages?.detail).toEqual({ stage: 'assemble' });
   });
 
+  it('refuses more images than the device will hand out, at any resolution', () => {
+    // The limit the byte projection cannot express. These pages are small — 72 dpi on A4 is
+    // well under a megapixel — so the projected total fits comfortably, and 4,000 downloads
+    // is still not a thing a browser does (HW-02, REL-03).
+    expect(
+      checkRasterBudget({
+        ...affordable,
+        largestPagePixels: pixelsIn(pixelSizeFor(A4, 72)),
+        pageCount: 4_000,
+        maxDocuments: 500,
+      }),
+    ).toEqual({ kind: 'OutOfMemory', detail: { stage: 'assemble' } });
+  });
+
+  it('allows a run at exactly the document ceiling', () => {
+    expect(
+      checkRasterBudget({
+        ...affordable,
+        largestPagePixels: pixelsIn(pixelSizeFor(A4, 72)),
+        pageCount: 500,
+        maxDocuments: 500,
+      }),
+    ).toBeUndefined();
+  });
+
   it('refuses PNG where it allows JPEG, at the same page count and resolution', () => {
     // The reason FR-112 and FR-113 are separate routes rather than one with a toggle: the
     // choice has a cost, and the cost decides whether a long document converts at all.
@@ -165,6 +191,7 @@ describe('the budget, before any page is rendered', () => {
       largestPagePixels: pixelsIn(pixelSizeFor(A4, 300)),
       pageCount: 200,
       maxOutputBytes: 400 * MEGABYTE,
+      maxDocuments: 500,
     };
     expect(checkRasterBudget({ ...run, format: 'jpg' })).toBeUndefined();
     expect(checkRasterBudget({ ...run, format: 'png' })?.detail).toEqual({ stage: 'assemble' });

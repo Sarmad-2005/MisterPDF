@@ -339,6 +339,24 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-112. The reverse direction, and a separate route from FR-113 (PDF to PNG) for keyword
+  // coverage rather than because anything underneath differs — both are one rasteriser and a
+  // format. `many-documents`, because a page is a file: the route hands back an image per
+  // page, which is also what gives the mount its output bound.
+  Object.freeze({
+    id: 'pdf-to-jpg',
+    path: '/pdf-to-jpg',
+    category: 'convert',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    // One document, and the bound is the route's rather than the tool's (INV-5). Rendering
+    // two documents to images is two runs with two sets of page numbers, and the page grid
+    // the route shows has no reading for a second file.
+    maximumDocuments: 1,
+    outputShape: 'many-documents',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

@@ -58,14 +58,21 @@ import {
 export interface RasterRequest {
   /** The document, as bytes. */
   readonly bytes: Uint8Array;
-  /** Which pages to render, zero-based, already normalised and checked by the caller. */
-  readonly pages: readonly number[];
+  /**
+   * Which pages to render: every page, or a zero-based selection.
+   *
+   * `'all'` is resolved here rather than by the caller because only the opened document knows
+   * how many pages it has, and the alternative was for every tool to open it twice.
+   */
+  readonly pages: 'all' | readonly number[];
   readonly dpi: number;
   readonly format: RasterFormat;
   /** JPEG quality, 0 to 1. Ignored for PNG, which is lossless. */
   readonly quality: number;
   /** The output ceiling, from `packages/config` by way of the mount (D-17, DC-09). */
   readonly maxOutputBytes: number;
+  /** The most images one run may produce, from `packages/config` (INV-4, D-17). */
+  readonly maxDocuments: number;
 }
 
 /** One page, rendered. */
@@ -74,6 +81,14 @@ export interface RasterisedPage {
   readonly index: number;
   readonly bytes: Uint8Array;
   readonly size: PageSizePx;
+  /**
+   * How many pages the whole document has — not how many were selected.
+   *
+   * Here because the caller names the file after the page and has to pad the ordinal, and the
+   * width of the pad is a property of the document rather than of the selection: page 9 of 12
+   * is `09` whether the user asked for one page or all twelve.
+   */
+  readonly pageCount: number;
 }
 
 /**
@@ -106,7 +121,19 @@ export const openWithPdfJs: DocumentOpener = async (bytes) => {
   // No URL of any kind is configured — no `cMapUrl`, no range source — so the only thing the
   // engine can reach is what it was handed (INV-6, FR-100). The bytes are copied because
   // pdf.js takes ownership of the buffer it is given and the caller still owns its input.
-  const task = pdfjs.getDocument({ data: new Uint8Array(bytes) });
+  const task = pdfjs.getDocument({
+    data: new Uint8Array(bytes),
+    // Required, not a preference. pdf.js's font loader reads `globalThis.document`, which a
+    // worker does not have: with font faces enabled it calls `insertRule` on `undefined` for
+    // an embedded font, and `unreachable()` for a substituted one. Either throws on any
+    // document carrying text. Disabled, both paths return null and the glyphs are drawn
+    // through the canvas instead, which is what an image export wants anyway.
+    disableFontFace: true,
+    // Follows from the line above: a substituted system font is loaded through the same
+    // `FontFace` API that is not there. A non-embedded standard font renders in the
+    // fallback face pdf.js picks, positioned by the widths in the document.
+    useSystemFonts: false,
+  });
   const opened = await task.promise;
   return {
     numPages: opened.numPages,
@@ -170,7 +197,19 @@ export async function rasterisePages(
   try {
     ctx.signal.throwIfAborted();
 
-    for (const index of request.pages) {
+    const selected =
+      request.pages === 'all'
+        ? Array.from({ length: document.numPages }, (_unused, index) => index)
+        : request.pages;
+
+    if (selected.length === 0) {
+      // A document with no pages, or a caller that selected none. Either way there is nothing
+      // to render, and a run that produced no documents and reported success would look to
+      // the user exactly like one that lost their file.
+      throw new ToolErrorException(pageOutOfRange());
+    }
+
+    for (const index of selected) {
       if (index < 0 || index >= document.numPages) {
         throw new ToolErrorException(pageOutOfRange());
       }
@@ -180,7 +219,7 @@ export async function rasterisePages(
     // rather than the first. The largest is what the budget is decided against, because it is
     // the one that has to fit in a canvas.
     let largestPagePixels = 0;
-    for (const index of request.pages) {
+    for (const index of selected) {
       ctx.signal.throwIfAborted();
       const page = await document.getPage(index + 1);
       try {
@@ -197,7 +236,8 @@ export async function rasterisePages(
 
     const unaffordable = checkRasterBudget({
       largestPagePixels,
-      pageCount: request.pages.length,
+      pageCount: selected.length,
+      maxDocuments: request.maxDocuments,
       format: request.format,
       maxOutputBytes: request.maxOutputBytes,
     });
@@ -207,11 +247,11 @@ export async function rasterisePages(
       determinacy: 'determinate',
       stage: 'process',
       completed: 0,
-      total: request.pages.length,
+      total: selected.length,
     });
 
     let producedBytes = 0;
-    for (const [position, index] of request.pages.entries()) {
+    for (const [position, index] of selected.entries()) {
       ctx.signal.throwIfAborted();
 
       const page = await document.getPage(index + 1);
@@ -231,7 +271,7 @@ export async function rasterisePages(
         const overrun = checkRasterProduced(producedBytes, request.maxOutputBytes);
         if (overrun !== undefined) throw new ToolErrorException(overrun);
 
-        onPage({ index, bytes: encoded, size });
+        onPage({ index, bytes: encoded, size, pageCount: document.numPages });
       } finally {
         // pdf.js holds per-page structures until told otherwise. Released as soon as the page
         // is drawn, whether it was drawn successfully or not.
@@ -242,7 +282,7 @@ export async function rasterisePages(
         determinacy: 'determinate',
         stage: 'process',
         completed: position + 1,
-        total: request.pages.length,
+        total: selected.length,
       });
     }
   } catch (thrown: unknown) {

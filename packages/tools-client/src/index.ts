@@ -75,6 +75,11 @@ export {
   type RasterFormat,
 } from './raster/dpi.js';
 
+export { pdfToJpg } from './pdf-to-jpg/pdf-to-jpg.js';
+export type { PdfToJpgOptions } from './pdf-to-jpg/pdf-to-jpg.js';
+// The shared options shape, for an island that assembles them and for FR-113.
+export type { RasterToolOptions } from './raster/tool.js';
+
 export { jpgToPdf, IMAGE_FORMATS } from './jpg-to-pdf/jpg-to-pdf.js';
 export type { JpgToPdfOptions } from './jpg-to-pdf/jpg-to-pdf.js';
 export {

@@ -455,6 +455,30 @@ export type JpgToPdfUiStringId =
   | 'tool.jpg-to-pdf.ui.orientation.ignored'
   | 'tool.jpg-to-pdf.ui.margin';
 
+/**
+ * PDF to JPG's own vocabulary — FR-112.
+ *
+ * Resolution is this tool's one substantive choice, and it is the one place in the product
+ * where a user's selection can make the run impossible. So three of these keys are about the
+ * consequence rather than the control: `resolution.note` explains what DPI buys, and
+ * `budget.warning` and `budget.refusal` are the two halves of HW-02 — the first is shown while
+ * the choice is still changeable, the second after a refusal has already happened.
+ *
+ * Keyed under this tool rather than shared, because a sentence naming a resolution in dots per
+ * inch has no counterpart on any route that is not rendering pages to images. FR-113 gets its
+ * own copies for the same reason — the words are nearly identical and the file extension in
+ * them is not, and a shared key would have to interpolate the one thing the user chose.
+ */
+export type PdfToJpgUiStringId =
+  | 'tool.pdf-to-jpg.ui.resolution.heading'
+  | 'tool.pdf-to-jpg.ui.resolution.note'
+  | 'tool.pdf-to-jpg.ui.resolution.screen'
+  | 'tool.pdf-to-jpg.ui.resolution.print'
+  | 'tool.pdf-to-jpg.ui.resolution.high'
+  | 'tool.pdf-to-jpg.ui.budget.warning'
+  | 'tool.pdf-to-jpg.ui.budget.refusal'
+  | 'tool.pdf-to-jpg.ui.estimate';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -472,7 +496,8 @@ export type StringId =
   | PageNumbersUiStringId
   | WatermarkUiStringId
   | HeaderFooterUiStringId
-  | JpgToPdfUiStringId;
+  | JpgToPdfUiStringId
+  | PdfToJpgUiStringId;
 
 /**
  * A complete set of strings for one language.

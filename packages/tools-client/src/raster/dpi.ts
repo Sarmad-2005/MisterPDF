@@ -166,6 +166,14 @@ export interface RasterBudget {
   readonly format: RasterFormat;
   /** The ceiling, from `packages/config` by way of the mount (D-17, DC-09). */
   readonly maxOutputBytes: number;
+  /**
+   * The most images one run may produce, from the same place (INV-4, D-17).
+   *
+   * A separate limit from the byte ceiling and not a redundant one: a 4,000-page document at
+   * 72 dpi projects well under the byte ceiling and still asks the browser for 4,000
+   * downloads, which is a different way for the same run to be impossible.
+   */
+  readonly maxDocuments: number;
 }
 
 /**
@@ -181,6 +189,12 @@ export interface RasterBudget {
 export function checkRasterBudget(budget: RasterBudget): ToolError | undefined {
   if (budget.largestPagePixels > MAX_CANVAS_PIXELS) {
     return createError('OutOfMemory', { stage: 'process' });
+  }
+
+  // Before the byte projection, because it is the cheaper answer to give: a user asking for
+  // 4,000 pages is told to ask for fewer, whatever resolution they picked.
+  if (budget.pageCount > budget.maxDocuments) {
+    return createError('OutOfMemory', { stage: 'assemble' });
   }
 
   const projected = projectedOutputBytes(

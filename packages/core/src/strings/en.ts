@@ -745,6 +745,41 @@ export const en: StringCatalogue = Object.freeze({
   'tool.jpg-to-pdf.faq.3.answer':
     'No. A JPEG is copied into the PDF unchanged rather than being decoded and re-encoded, so the picture in the document is the picture you added, to the byte. What can change is how large it appears on the page, which is the page size and margin you chose rather than the image itself.',
 
+  'tool.pdf-to-jpg.title': 'Convert PDF to JPG in your browser | MisterPDF',
+  'tool.pdf-to-jpg.meta-description':
+    'Turn every page of a PDF into a JPG image, at the resolution you choose. Your file never leaves your device. Free, no sign-up.',
+
+  'tool.pdf-to-jpg.heading': 'PDF to JPG',
+  'tool.pdf-to-jpg.summary':
+    'Turn the pages of a PDF into JPG images, one image to a page, at a resolution you choose. Pick the pages you want or convert all of them.',
+  'tool.pdf-to-jpg.action': 'Convert to JPG',
+
+  'tool.pdf-to-jpg.steps.heading': 'How to convert PDF to JPG',
+  'tool.pdf-to-jpg.steps.1':
+    'Add your PDF. Drag it onto the page or choose it from your device.',
+  'tool.pdf-to-jpg.steps.2':
+    'Choose the pages you want and the resolution to render them at.',
+  'tool.pdf-to-jpg.steps.3': 'Press convert to JPG, then download the images.',
+
+  'tool.pdf-to-jpg.about.heading': 'About converting PDF pages to images',
+  'tool.pdf-to-jpg.about.body':
+    'Each page is drawn afresh at the resolution you pick and saved as its own JPG, named after the page it came from, so a twelve-page document becomes twelve files that sort in reading order. Resolution is the choice that matters, and it is a trade rather than a setting with a best value. At 72 dots per inch a page is about the size it would appear on screen, which is right for a preview or a web page and far too coarse to print. At 150 it is readable on paper and is the sensible default for most work. At 300 it is print quality, and it is also four times the pixels of 150 and four times the memory, which is why a long document at 300 can be more than your browser will hold. The estimate under the resolution choice tells you what the whole job will weigh before you start it. Converting a page to an image flattens it: the text becomes pixels, so it can no longer be selected, searched or copied, and that is the point if you want a picture and a loss if you wanted the words.',
+
+  'tool.pdf-to-jpg.privacy.heading': 'Your file never leaves your device',
+  'tool.pdf-to-jpg.privacy.body':
+    'The pages are rendered inside your browser and use your own device to do the drawing. Your file is not uploaded, not stored, and not sent to us, so there is no copy of it anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and convert anyway. It still works.',
+
+  'tool.pdf-to-jpg.faq.heading': 'Questions',
+  'tool.pdf-to-jpg.faq.1.question': 'Which resolution should I choose?',
+  'tool.pdf-to-jpg.faq.1.answer':
+    'For anything that will be looked at on a screen, 150 is enough and is the default. Choose 300 if the images will be printed, and 72 if you want small files for a web page and do not need the text to be readable. Higher is not better in itself: it only means more pixels, and four times the pixels is four times the file.',
+  'tool.pdf-to-jpg.faq.2.question': 'Why was my conversion refused?',
+  'tool.pdf-to-jpg.faq.2.answer':
+    'Because the images would not fit in the memory your browser allows a page to use. This happens with long documents at a high resolution, since every page is held until the whole job is finished. Converting fewer pages at a time, or choosing a lower resolution, fixes it. The estimate shown beside the resolution warns you before you start.',
+  'tool.pdf-to-jpg.faq.3.question': 'Will I still be able to select the text?',
+  'tool.pdf-to-jpg.faq.3.answer':
+    'No. An image is pixels, so the text in it cannot be selected, searched or copied by anything that reads the file. If you need the words rather than a picture of them, extract the text instead, or keep the PDF as it is.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -868,6 +903,13 @@ export const en: StringCatalogue = Object.freeze({
   'tool.jpg-to-pdf.ui.result.summary.one': 'Converted {count} image.',
   'tool.jpg-to-pdf.ui.result.summary.other': 'Converted {count} images.',
 
+  'tool.pdf-to-jpg.ui.selection.heading': 'Pages to convert',
+  'tool.pdf-to-jpg.ui.progress.stage.process': 'Rendering the pages',
+  'tool.pdf-to-jpg.ui.progress.stage.assemble': 'Preparing the images',
+  'tool.pdf-to-jpg.ui.result.heading': 'Your images are ready',
+  'tool.pdf-to-jpg.ui.result.summary.one': 'Converted {count} page.',
+  'tool.pdf-to-jpg.ui.result.summary.other': 'Converted {count} pages.',
+
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
   'tool.rotate-pages.ui.turn.heading': 'Which way to turn',
@@ -978,6 +1020,24 @@ export const en: StringCatalogue = Object.freeze({
     'Each page takes the shape of its own image, so orientation does not apply.',
 
   'tool.jpg-to-pdf.ui.margin': 'Margin in points, 72 to the inch',
+
+  // --- PDF to JPG (FR-112) -----------------------------------------------------------------
+  //
+  // The two budget sentences are the interface half of HW-02. `budget.warning` is shown while
+  // the choice is still changeable and names the fix; `budget.refusal` is what the user reads
+  // when a run was refused, and says the same thing in the past tense, because by then the
+  // advice to choose differently is the only advice there is.
+  'tool.pdf-to-jpg.ui.resolution.heading': 'Resolution',
+  'tool.pdf-to-jpg.ui.resolution.note':
+    'Higher means larger images, not better pages. 150 is right for most work.',
+  'tool.pdf-to-jpg.ui.resolution.screen': '72 dpi, for screens',
+  'tool.pdf-to-jpg.ui.resolution.print': '150 dpi, for reading and printing',
+  'tool.pdf-to-jpg.ui.resolution.high': '300 dpi, for print quality',
+  'tool.pdf-to-jpg.ui.budget.warning':
+    'These {count} pages at this resolution are likely to be more than your browser can hold. Choose fewer pages or a lower resolution.',
+  'tool.pdf-to-jpg.ui.budget.refusal':
+    'There was not enough memory to convert these pages at this resolution. Choose fewer pages or a lower resolution and try again.',
+  'tool.pdf-to-jpg.ui.estimate': 'About {size} in total',
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',

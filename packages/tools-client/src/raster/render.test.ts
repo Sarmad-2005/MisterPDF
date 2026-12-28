@@ -83,6 +83,7 @@ function requestOf(patch: Partial<RasterRequest> = {}): RasterRequest {
     format: 'jpg',
     quality: 0.8,
     maxOutputBytes: 400 * MEGABYTE,
+    maxDocuments: 500,
     ...patch,
   };
 }

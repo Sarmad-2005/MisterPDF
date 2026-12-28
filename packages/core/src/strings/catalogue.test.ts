@@ -55,6 +55,11 @@ describe('the English catalogue', () => {
     // spelling from `TOKEN_NAMES`, so a translator cannot mistype `{n}` into a token the
     // expander does not know — see `HeaderFooterUiStringId`.
     'token',
+    // FR-112's size estimate. The component formats the byte count — a unit, a thousands
+    // separator and a rounding, all of which are the locale's business rather than the
+    // catalogue's — and interpolates the finished string, so the sentence around it can put
+    // the figure wherever the language needs it.
+    'size',
   ];
 
   it('uses only placeholders the error renderer supplies', () => {
