@@ -137,8 +137,10 @@ export const en: StringCatalogue = Object.freeze({
 
   // --- The interface ------------------------------------------------------------------
   //
-  // Shared across every tool. The words do not change with the operation, and thirty
-  // copies of "Download" is thirty chances for one of them to go untranslated (UI-11).
+  // Shared across every tool, and only where that is true: forty-one copies of "Download"
+  // is forty-one chances for one of them to go untranslated (UI-11). The words that name
+  // what a tool is doing to the document live under `tool.<id>.ui.*` instead — see D-16,
+  // which was raised because "Files to merge" was the heading on every route.
 
   // Intake (UI-02). All three routes in, named, because a visitor who does not know a
   // page accepts a paste will never try it.
@@ -158,12 +160,14 @@ export const en: StringCatalogue = Object.freeze({
   'intake.no-script':
     'This tool needs JavaScript switched on, because your files are processed by your own device rather than on a server. Nothing about this page uploads your files.',
 
-  // The selection, and its order (FR-101).
-  'selection.heading': 'Files to merge',
+  // The selection, and its order (FR-101). The heading over it is per tool.
   'selection.count.one': '{count} file selected',
   'selection.count.other': '{count} files selected',
   'selection.reorder-hint': 'Drag a file to move it. The finished PDF follows this order.',
-  'selection.needs-more': 'Add one more file to merge.',
+  // Neutral rather than per tool: "to merge" was the only operation-specific word in it, and
+  // a tool whose minimum is one never shows this at all. The alternative was forty-one
+  // sentences differing by one verb.
+  'selection.needs-more': 'Add one more file.',
   'selection.move-up': 'Move up',
   'selection.move-down': 'Move down',
   'selection.remove': 'Remove',
@@ -176,17 +180,14 @@ export const en: StringCatalogue = Object.freeze({
   // Running (UI-04).
   'action.cancel': 'Cancel',
   'progress.stage.load': 'Reading your files',
-  'progress.stage.process': 'Copying pages',
-  'progress.stage.assemble': 'Building the finished file',
   'progress.count': '{completed} of {total}',
   'progress.working': 'Working',
   // Cancelling is not a failure, so it does not read like one. The reassurance is the
   // point: the user still has everything they started with.
   'progress.cancelled': 'Stopped. Your files are still here, unchanged.',
 
-  // Results (UI-05).
-  'result.heading': 'Your file is ready',
-  'result.summary': 'Merged {count} files into one document.',
+  // Results (UI-05). The heading and the sentence about what came out are per tool; these
+  // are the controls.
   'result.download': 'Download',
   'result.download-all': 'Download all as a ZIP',
   'result.start-over': 'Start again',
@@ -262,42 +263,60 @@ export const en: StringCatalogue = Object.freeze({
   'tool.merge-pdf.faq.3.answer':
     'Not as it is. A protected PDF has to be unlocked with its password before its pages can be copied, and we have no way to recover or get around a password. Open the file in a PDF reader, enter the password, save an unprotected copy, and merge that instead.',
 
+  // Merge's own interface copy (D-16). Six keys, each one a slot a shared component renders
+  // and each one naming the operation: before this they were `selection.heading`,
+  // `progress.stage.*` and `result.*`, which is to say they were every route's.
+  'tool.merge-pdf.ui.selection.heading': 'Files to merge',
+  'tool.merge-pdf.ui.progress.stage.process': 'Copying pages',
+  'tool.merge-pdf.ui.progress.stage.assemble': 'Building the finished PDF',
+  'tool.merge-pdf.ui.result.heading': 'Your merged PDF is ready',
+  // The count is the number of files that went in, and merge always produces exactly one
+  // document. The singular is unreachable from the web, where the action stays unavailable
+  // below two files, and correct for a programmatic caller merging one (FR-601).
+  'tool.merge-pdf.ui.result.summary.one': 'Merged {count} file into one document.',
+  'tool.merge-pdf.ui.result.summary.other': 'Merged {count} files into one document.',
+
   // --- Split PDF, the interface (FR-102) ------------------------------------------------
-  //
-  // Split's own vocabulary. See `SplitUiStringId` for why these are not additions to the
-  // shared `selection.*` and `result.*` groups: those hold merge's words, written when
-  // there was one tool, and split's sentences are the opposite ones.
 
-  'split.file.heading': 'File to split',
+  // Split's own interface copy (D-16). The same six slots, which is the point: the shape is
+  // the product of the tools and the slots, so a new tool produces six missing-key compile
+  // errors rather than six of merge's sentences.
+  'tool.split-pdf.ui.selection.heading': 'File to split',
+  'tool.split-pdf.ui.progress.stage.process': 'Finding the pages',
+  'tool.split-pdf.ui.progress.stage.assemble': 'Building your files',
+  'tool.split-pdf.ui.result.heading': 'Your files are ready',
+  'tool.split-pdf.ui.result.summary.one': 'Split into {count} file.',
+  'tool.split-pdf.ui.result.summary.other': 'Split into {count} files.',
 
-  'split.mode.heading': 'How to divide it',
-  'split.mode.ranges': 'By page range',
-  'split.mode.ranges.hint':
+  // Split's own vocabulary, which has no counterpart on any other route. See
+  // `SplitUiStringId` for why this is a third group rather than six more shared keys.
+  'tool.split-pdf.ui.mode.heading': 'How to divide it',
+  'tool.split-pdf.ui.mode.ranges': 'By page range',
+  'tool.split-pdf.ui.mode.ranges.hint':
     'Give the ranges you want, and you get one PDF for each. Pages you leave out are not included anywhere.',
-  'split.mode.interval': 'Every few pages',
-  'split.mode.interval.hint':
+  'tool.split-pdf.ui.mode.interval': 'Every few pages',
+  'tool.split-pdf.ui.mode.interval.hint':
     'Cut the document into equal pieces. The last piece holds whatever is left over.',
-  'split.mode.bookmarks': 'At bookmarks',
-  'split.mode.bookmarks.hint':
+  'tool.split-pdf.ui.mode.bookmarks': 'At bookmarks',
+  'tool.split-pdf.ui.mode.bookmarks.hint':
     'Cut wherever a top-level bookmark starts, so each chapter becomes its own PDF. Only works on a document that has bookmarks.',
 
-  'split.ranges.label': 'Page ranges',
+  'tool.split-pdf.ui.ranges.label': 'Page ranges',
   // The example is the whole of the instruction: a format described in words is a format
   // people get wrong, and one shown is one they copy.
-  'split.ranges.example': 'For example: 1-3, 7, 10-12',
-  'split.interval.label': 'Pages per file',
+  'tool.split-pdf.ui.ranges.example': 'For example: 1-3, 7, 10-12',
+  'tool.split-pdf.ui.interval.label': 'Pages per file',
 
-  'split.delivery.heading': 'How to get the files',
-  'split.delivery.files': 'As separate PDFs',
-  'split.delivery.archive': 'As one ZIP file',
+  'tool.split-pdf.ui.delivery.heading': 'How to get the files',
+  'tool.split-pdf.ui.delivery.files': 'As separate PDFs',
+  'tool.split-pdf.ui.delivery.archive': 'As one ZIP file',
 
-  'split.result.heading': 'Your files are ready',
-  'split.result.summary.one': 'Split into {count} file.',
-  'split.result.summary.other': 'Split into {count} files.',
-  'split.result.summary.archive': 'Packed {count} files into one ZIP.',
-  'split.result.download': 'Download',
-  'split.result.download-all': 'Download all',
-  'split.result.start-over': 'Split another file',
+  'tool.split-pdf.ui.result.summary.archive': 'Packed {count} files into one ZIP.',
+  // No ZIP in the words: on this route the archive is a delivery option the user has already
+  // chosen, so "Download all" means the pieces they asked for. The shared default says "as a
+  // ZIP" because packing one is what it does.
+  'tool.split-pdf.ui.result.download-all': 'Download all',
+  'tool.split-pdf.ui.result.start-over': 'Split another file',
 
   // --- Split PDF, the route (FR-102) ----------------------------------------------------
   //

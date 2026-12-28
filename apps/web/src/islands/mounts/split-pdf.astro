@@ -18,7 +18,7 @@
  * tool's needs.
  */
 import type { WebConfig } from '@misterpdf/config';
-import { toolStringId, type ToolRegistryEntry } from '@misterpdf/core';
+import type { ToolRegistryEntry } from '@misterpdf/core';
 
 import { SplitPdfTool } from '../SplitPdfTool';
 
@@ -37,5 +37,5 @@ const { tool, web } = Astro.props;
   limits={web.intake}
   deadlines={web.deadlines}
   maxOutputDocuments={web.output.maxDocuments}
-  actionLabelId={toolStringId(tool.id, 'action')}
+  toolId={tool.id}
 />

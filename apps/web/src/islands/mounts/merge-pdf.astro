@@ -20,7 +20,7 @@
  * worker's chunk, fetched when the worker is constructed on the user's first press (FR-501).
  */
 import type { WebConfig } from '@misterpdf/config';
-import { toolStringId, type ToolRegistryEntry } from '@misterpdf/core';
+import type { ToolRegistryEntry } from '@misterpdf/core';
 
 import { MergePdfTool } from '../MergePdfTool';
 
@@ -39,5 +39,5 @@ const { tool, web } = Astro.props;
   minimumDocuments={tool.minimumDocuments}
   limits={web.intake}
   deadlines={web.deadlines}
-  actionLabelId={toolStringId(tool.id, 'action')}
+  toolId={tool.id}
 />

@@ -35,10 +35,23 @@ export { moveItem, removeItem } from './selection/reorder.js';
 export { runTool, type ToolRunRequest } from './run/run.js';
 export { useToolRun, type ToolRun, type ToolRunPhase, type UseToolRunOptions } from './run/useToolRun.js';
 
-export { ProgressReport, type ProgressReportProps } from './progress/ProgressReport.js';
+export {
+  ProgressReport,
+  type ProgressReportProps,
+  type ProgressStrings,
+} from './progress/ProgressReport.js';
 
 export { ResultDelivery, type ResultDeliveryProps, type ResultStrings } from './result/ResultDelivery.js';
 export { blobOf, saveBlob, zipOf } from './result/deliver.js';
+
+// The per-tool words those three components take as props (D-16). One derivation, so a new
+// tool gets the correspondence rather than assembling it.
+export {
+  toolActionId,
+  toolProgressStrings,
+  toolResultStrings,
+  toolSelectionHeadingId,
+} from './tool-strings.js';
 
 export { ErrorNotice, type ErrorNoticeProps } from './error/ErrorNotice.js';
 export { RejectionList, type RejectionListProps } from './rejection/RejectionList.js';

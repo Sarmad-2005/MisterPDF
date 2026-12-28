@@ -20,7 +20,7 @@ import type {
   UnauthorizedReason,
 } from '../errors/kinds.js';
 import type { ToolCategory } from '../registry/categories.js';
-import type { ToolContentStringId } from '../registry/content.js';
+import type { ToolContentStringId, ToolUiStringId } from '../registry/content.js';
 
 /** Cause and corrective action for each error kind (UI-10). */
 export type ErrorStringId =
@@ -97,7 +97,7 @@ export type ListStringId = 'list.separator' | 'list.final-separator';
  * route template, this union and the registry's own content test each held a copy, and the
  * copies are what let a key be added to one of them and missed in the others.
  */
-export type { ToolContentStringId };
+export type { ToolContentStringId, ToolUiStringId };
 
 /**
  * The front page, which is the tools index — DC-03, FR-503.
@@ -129,11 +129,21 @@ export type SiteStringId =
 export type CategoryStringId = `category.${ToolCategory}.name`;
 
 /**
- * The interface itself: intake, progress, results and the controls between them.
+ * The interface itself, where it does not change with the operation — D-16, UI-11.
  *
- * Shared across tools rather than keyed per tool, because the words do not change with
- * the operation — a file that is too large is too large on every route, and thirty
- * copies of "Download" is thirty chances for one of them to go untranslated (UI-11).
+ * Shared across every tool, and the comment this one replaces claimed that of the whole
+ * interface: "the words do not change with the operation, and thirty copies of 'Download' is
+ * thirty chances for one of them to go untranslated". The second half of that is right and is
+ * why this group exists. The first half was false of five of its members —
+ * `selection.heading` was "Files to merge" on every route, `result.summary` was "Merged
+ * {count} files into one document", and `progress.stage.assemble` was singular on a tool that
+ * builds many files — which is what D-16 was raised about.
+ *
+ * Those moved to `ToolUiStringId`, derived per tool. What is left is the text that describes
+ * a *component's* mechanics rather than the operation it is serving: a file is removed the
+ * same way, a run is cancelled the same way, and a download is a download. The test is
+ * whether the sentence names what the tool does to the document. "Move up" does not. "Files
+ * to merge" does.
  */
 export type UiStringId =
   // Intake (UI-02): drag-and-drop, the picker, and paste from the clipboard.
@@ -156,8 +166,8 @@ export type UiStringId =
   // JavaScript off reads the whole page. What they cannot do is use the tool, and saying
   // why turns the limitation into the differentiator rather than a dead end.
   | 'intake.no-script'
-  // The selected files, and reordering them (FR-101).
-  | 'selection.heading'
+  // The selected files: how many, how they are reordered, how one is taken out. The heading
+  // over them is per tool, because it is the one line that names the operation.
   | 'selection.count.one'
   | 'selection.count.other'
   | 'selection.reorder-hint'
@@ -171,68 +181,70 @@ export type UiStringId =
   // failure. These are the labels around them, not the messages themselves.
   | 'rejection.heading'
   | 'rejection.dismiss'
-  // Running (UI-04).
+  // Running (UI-04). Only the reading stage is here: what is being done to the pages and
+  // what is being built are per tool.
   | 'action.cancel'
   | 'progress.stage.load'
-  | 'progress.stage.process'
-  | 'progress.stage.assemble'
   | 'progress.count'
   | 'progress.working'
   | 'progress.cancelled'
-  // Results (UI-05, FR-504).
-  | 'result.heading'
-  | 'result.summary'
+  // Results (UI-05, FR-504). The heading and the sentence are per tool; these are the
+  // controls, which are the same controls everywhere.
   | 'result.download'
   | 'result.download-all'
   | 'result.start-over';
 
 /**
- * Split PDF's own interface vocabulary — FR-102, UI-11.
+ * Split PDF's own vocabulary — FR-102, UI-11, D-16.
  *
- * A second group rather than additions to `UiStringId`, and the reason is that the shared
- * group turned out not to be shared. `selection.heading` is "Files to merge" and
- * `result.summary` is "Merged {count} files into one document" — both written when there
- * was one tool, both merge's words sitting in the group whose comment says the words do
- * not change with the operation. They do. Split takes one file and produces many, which is
- * the opposite sentence in both places.
+ * The third group, and D-16 asked for two. It is worth saying why there are three rather
+ * than quietly having three.
  *
- * Widening the merge keys to cover both would reword merge's interface, and this change is
- * not allowed to touch merge. So split states its own, the duplication is visible rather
- * than hidden behind a key that means two things, and the duplication report says what the
- * shape should be: either per-tool keys derived from `RegisteredToolId`, as
- * `ToolContentStringId` already does, or genuinely neutral shared text. Not a third copy
- * of a word.
+ * Two of these groups are about *slots*: `UiStringId` is the words a shared component renders
+ * identically for every tool, and `ToolUiStringId` is the words a shared component renders
+ * differently per tool. Both are products — every tool has every key — because every tool has
+ * those components. This group is neither. It is one tool's options form: three ways to
+ * divide a document, the inputs each one needs, and how the pieces come back. Merge has no
+ * analogue, a rotate tool will have none, and forcing `tool.merge-pdf.ui.mode.bookmarks` into
+ * existence to make the shape uniform would be inventing a sentence to satisfy a type.
+ *
+ * So the rule the three groups follow is not "two groups" but the namespace: anything
+ * specific to one tool is keyed under `tool.<id>.`, and whether it is a product depends on
+ * whether the component rendering it is shared. These keys were `split.*`, a parallel
+ * top-level group that read like a second shared namespace; under `tool.split-pdf.ui.*` they
+ * read as what they are.
+ *
+ * Two of them override a shared default rather than filling a gap, which is the mechanism
+ * that lets this group stay small: `ResultDelivery` takes its words as props, so a tool with
+ * a better word for its own route supplies one and every other tool keeps the shared
+ * sentence. Split's "Download all" says no ZIP because split's archive is a delivery option
+ * the user already chose; the shared "Download all as a ZIP" is right for the default, which
+ * packs one.
  */
 export type SplitUiStringId =
-  // The chosen document. One file, so no ordering and no drag: the merge vocabulary of
-  // positions and moves has nothing to say here, and there is no count to render — the page
-  // count is only known inside the worker, after the document is parsed.
-  | 'split.file.heading'
   // How to divide it — the three modes FR-102 names.
-  | 'split.mode.heading'
-  | 'split.mode.ranges'
-  | 'split.mode.ranges.hint'
-  | 'split.mode.interval'
-  | 'split.mode.interval.hint'
-  | 'split.mode.bookmarks'
-  | 'split.mode.bookmarks.hint'
+  | 'tool.split-pdf.ui.mode.heading'
+  | 'tool.split-pdf.ui.mode.ranges'
+  | 'tool.split-pdf.ui.mode.ranges.hint'
+  | 'tool.split-pdf.ui.mode.interval'
+  | 'tool.split-pdf.ui.mode.interval.hint'
+  | 'tool.split-pdf.ui.mode.bookmarks'
+  | 'tool.split-pdf.ui.mode.bookmarks.hint'
   // The inputs each mode needs. A range list is typed, an interval is a number, and
   // bookmarks need nothing.
-  | 'split.ranges.label'
-  | 'split.ranges.example'
-  | 'split.interval.label'
+  | 'tool.split-pdf.ui.ranges.label'
+  | 'tool.split-pdf.ui.ranges.example'
+  | 'tool.split-pdf.ui.interval.label'
   // How the results come back (UI-05): separate downloads, or one archive.
-  | 'split.delivery.heading'
-  | 'split.delivery.files'
-  | 'split.delivery.archive'
-  // Results. Counted, because the count is the thing a split user checks.
-  | 'split.result.heading'
-  | 'split.result.summary.one'
-  | 'split.result.summary.other'
-  | 'split.result.summary.archive'
-  | 'split.result.download'
-  | 'split.result.download-all'
-  | 'split.result.start-over';
+  | 'tool.split-pdf.ui.delivery.heading'
+  | 'tool.split-pdf.ui.delivery.files'
+  | 'tool.split-pdf.ui.delivery.archive'
+  // The third summary. One archive, one piece, or several: the first is the one no other
+  // tool has, because no other tool offers the choice that produces it.
+  | 'tool.split-pdf.ui.result.summary.archive'
+  // Overrides of a shared control, for the reason in the heading above.
+  | 'tool.split-pdf.ui.result.download-all'
+  | 'tool.split-pdf.ui.result.start-over';
 
 export type StringId =
   | ErrorStringId
@@ -240,6 +252,7 @@ export type StringId =
   | UnitStringId
   | ListStringId
   | ToolContentStringId
+  | ToolUiStringId
   | CategoryStringId
   | SiteStringId
   | UiStringId

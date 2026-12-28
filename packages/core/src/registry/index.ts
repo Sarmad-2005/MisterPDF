@@ -1,7 +1,12 @@
 export type { ToolCategory } from './categories.js';
 export { TOOL_CATEGORIES } from './categories.js';
-export type { ToolContentStringId, ToolContentSuffix } from './content.js';
-export { TOOL_CONTENT_SUFFIXES, toolStringId } from './content.js';
+export type {
+  ToolContentStringId,
+  ToolContentSuffix,
+  ToolUiStringId,
+  ToolUiSuffix,
+} from './content.js';
+export { TOOL_CONTENT_SUFFIXES, TOOL_UI_SUFFIXES, toolStringId, toolUiStringId } from './content.js';
 export type { RegisteredToolId } from './ids.js';
 export { TOOL_IDS } from './ids.js';
 export type {

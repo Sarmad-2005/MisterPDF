@@ -11,19 +11,35 @@
  * reader, and respects reduced-motion settings that a hand-rolled bar would not.
  */
 
-import type { ToolProgress } from '@misterpdf/core';
+import type { StringId, ToolProgress, ToolStage } from '@misterpdf/core';
 import type { JSX } from 'preact';
 
 import { useText } from '../catalogue.js';
 
+/**
+ * What to call each stage of a run — D-16, UI-04.
+ *
+ * A key per `ToolStage`, so a stage added to the contract stops every caller compiling
+ * rather than reporting a blank line, and a `StringId` per key because the catalogue is
+ * still the one place text lives (UI-11).
+ *
+ * Supplied by the caller rather than interpolated here, because two of the three stages
+ * name the operation: "Building the finished PDF" is merge's assemble stage and split
+ * builds several files. `toolProgressStrings` is how a tool assembles one of these from
+ * its registry identifier, and it is what keeps `progress.stage.load` shared — reading
+ * files is reading files on every route.
+ */
+export type ProgressStrings = Readonly<Record<ToolStage, StringId>>;
+
 export interface ProgressReportProps {
   readonly progress: ToolProgress;
+  readonly strings: ProgressStrings;
   readonly onCancel: () => void;
 }
 
-export function ProgressReport({ progress, onCancel }: ProgressReportProps): JSX.Element {
+export function ProgressReport({ progress, strings, onCancel }: ProgressReportProps): JSX.Element {
   const t = useText();
-  const stage = t(`progress.stage.${progress.stage}`);
+  const stage = t(strings[progress.stage]);
 
   return (
     <section class="mp-progress" aria-live="polite" aria-busy="true">

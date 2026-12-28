@@ -88,6 +88,54 @@ export type ToolContentSuffix = (typeof TOOL_CONTENT_SUFFIXES)[number];
 export type ToolContentStringId = `tool.${RegisteredToolId}.${ToolContentSuffix}`;
 
 /**
+ * The interface copy that changes with the operation — D-16.
+ *
+ * A second, much smaller product beside the content one, and the distinction between them is
+ * what a reader is looking at. `TOOL_CONTENT_SUFFIXES` is the *page*: the heading, the
+ * explanation, the answered questions — words a visitor reads before deciding to use the
+ * tool. These are the *controls*, rendered by components in `packages/ui` that every tool
+ * shares, where the words nonetheless have to name what this particular tool is doing.
+ *
+ * ## Why these six and not the whole interface
+ *
+ * Because most of the interface genuinely does not change with the operation, and keying it
+ * per tool would be forty-one copies of "Download" — forty-one chances for one of them to go
+ * untranslated (UI-11), which is the cost this list is deliberately avoiding. What is here is
+ * the set where a shared component would otherwise render one tool's sentence on another
+ * tool's route:
+ *
+ *   - `selection.heading` names the operation over the chosen files. It read "Files to merge"
+ *     on every route, and Split PDF declared a parallel `split.file.heading` rather than
+ *     reword it — which is the duplication D-16 was raised about.
+ *   - `progress.stage.process` and `progress.stage.assemble` say what is being done and what
+ *     is being built. "Building the finished file" is singular, and split builds many.
+ *   - `result.heading` and the two `result.summary` variants are the sentence about what came
+ *     out. "Merged {count} files into one document" is merge's, and nothing else's.
+ *
+ * `progress.stage.load` stays shared: reading files is reading files. So do the controls
+ * around them — cancel, remove, move up, download — which describe the mechanics of a
+ * component rather than the operation it is serving.
+ *
+ * Both summary variants are required of every tool, including the ones that can only ever
+ * produce one document. A plural form nobody reaches is one sentence a translator writes
+ * once; a missing one is "Split into 1 files" on somebody's phone.
+ */
+export const TOOL_UI_SUFFIXES = [
+  'selection.heading',
+  'progress.stage.process',
+  'progress.stage.assemble',
+  'result.heading',
+  'result.summary.one',
+  'result.summary.other',
+] as const;
+
+/** One piece of a tool's interface copy. */
+export type ToolUiSuffix = (typeof TOOL_UI_SUFFIXES)[number];
+
+/** A catalogue key for interface copy that changes with the operation. */
+export type ToolUiStringId = `tool.${RegisteredToolId}.ui.${ToolUiSuffix}`;
+
+/**
  * The catalogue key holding one piece of a tool's content.
  *
  * Typed rather than interpolated at the call site. The return type is the template literal
@@ -99,4 +147,19 @@ export function toolStringId<Suffix extends ToolContentSuffix>(
   suffix: Suffix,
 ): `tool.${RegisteredToolId}.${Suffix}` {
   return `tool.${id}.${suffix}`;
+}
+
+/**
+ * The catalogue key holding one piece of a tool's interface copy.
+ *
+ * The `.ui.` segment is the whole difference from `toolStringId`, and it is worth having:
+ * `tool.split-pdf.heading` is what the page calls the tool and `tool.split-pdf.ui.result.heading`
+ * is what the result screen says afterwards, which are different sentences that would
+ * otherwise be one key apart by accident.
+ */
+export function toolUiStringId<Suffix extends ToolUiSuffix>(
+  id: RegisteredToolId,
+  suffix: Suffix,
+): `tool.${RegisteredToolId}.ui.${Suffix}` {
+  return `tool.${id}.ui.${suffix}`;
 }

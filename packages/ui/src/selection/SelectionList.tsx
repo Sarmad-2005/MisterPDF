@@ -19,6 +19,7 @@
 
 import { useState } from 'preact/hooks';
 import type { JSX, TargetedDragEvent } from 'preact';
+import type { StringId } from '@misterpdf/core';
 
 import { useText } from '../catalogue.js';
 
@@ -35,6 +36,16 @@ export interface SelectedFile {
 
 export interface SelectionListProps {
   readonly documents: readonly SelectedFile[];
+  /**
+   * The words over the list, which name the operation — D-16.
+   *
+   * A `StringId` rather than a string, so the catalogue stays the one place text lives
+   * (UI-11), and a prop rather than `t('selection.heading')`, because this component
+   * rendered "Files to merge" on every route that used it. The caller supplies
+   * `toolUiStringId(id, 'selection.heading')` and the type system guarantees the key
+   * exists for every tool in the registry.
+   */
+  readonly headingId: StringId;
   readonly minimumDocuments: number;
   readonly onReorder: (from: number, to: number) => void;
   readonly onRemove: (index: number) => void;
@@ -44,6 +55,7 @@ export interface SelectionListProps {
 
 export function SelectionList({
   documents,
+  headingId,
   minimumDocuments,
   onReorder,
   onRemove,
@@ -59,7 +71,7 @@ export function SelectionList({
 
   return (
     <section class="mp-selection">
-      <h2 class="mp-selection__heading">{t('selection.heading')}</h2>
+      <h2 class="mp-selection__heading">{t(headingId)}</h2>
       <p class="mp-selection__count">
         {t(count === 1 ? 'selection.count.one' : 'selection.count.other', { count })}
       </p>

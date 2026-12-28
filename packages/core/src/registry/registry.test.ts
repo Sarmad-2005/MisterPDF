@@ -15,7 +15,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { TOOL_CATEGORIES } from './categories.js';
-import { TOOL_CONTENT_SUFFIXES, toolStringId, type ToolContentSuffix } from './content.js';
+import {
+  TOOL_CONTENT_SUFFIXES,
+  TOOL_UI_SUFFIXES,
+  toolStringId,
+  toolUiStringId,
+  type ToolContentSuffix,
+  type ToolUiSuffix,
+} from './content.js';
 import { TOOL_IDS, type RegisteredToolId } from './ids.js';
 import { TOOL_REGISTRY, acceptedMediaTypes, duplicateSlugs, findTool, toolsInCategory } from './tools.js';
 import { en } from '../strings/en.js';
@@ -206,5 +213,62 @@ describe('route content', () => {
     // not say so in words wastes it, and "not uploaded" in a small grey badge is not
     // saying so.
     expect(contentFor(entry.id, 'privacy.body').split(/\s+/).length).toBeGreaterThanOrEqual(30);
+  });
+});
+
+/**
+ * Every catalogue key a *shared component* reads for one tool — D-16, UI-11.
+ *
+ * The same argument as `route content` above, one layer in. `TOOL_UI_SUFFIXES` is the
+ * declaration of which interface words change with the operation, `StringCatalogue` makes
+ * their presence a compile-time property, and this is the part the type cannot see: that the
+ * words are there, that the two plural forms are actually two, and that a sentence promising
+ * a count contains one.
+ *
+ * It matters more here than for page content, because the failure mode is quieter. A missing
+ * heading on a route is visible to anyone who opens it. A plural form copied from the
+ * singular shows "Split into 1 files" only to the user who split one page, on a phone, and
+ * nobody reviewing the diff sees it at all.
+ */
+const uiCopyFor = (id: RegisteredToolId, suffix: ToolUiSuffix): string =>
+  en[toolUiStringId(id, suffix)];
+
+describe('interface copy', () => {
+  it.each(TOOL_REGISTRY)('$id names the operation in every shared slot', (entry) => {
+    for (const suffix of TOOL_UI_SUFFIXES) {
+      const text = uiCopyFor(entry.id, suffix);
+      expect(text, `tool.${entry.id}.ui.${suffix}`).toBeTypeOf('string');
+      expect(text.trim().length, `tool.${entry.id}.ui.${suffix}`).toBeGreaterThan(0);
+    }
+  });
+
+  /**
+   * Both summaries take a count, and they are not the same sentence.
+   *
+   * The placeholder, because a summary that silently drops it tells the user nothing about
+   * what happened; and the inequality, because two identical forms are what a plural
+   * distinction looks like after somebody has copied one line and changed the key.
+   */
+  it.each(TOOL_REGISTRY)('$id has two distinct plural summaries, both counting', (entry) => {
+    const one = uiCopyFor(entry.id, 'result.summary.one');
+    const other = uiCopyFor(entry.id, 'result.summary.other');
+    expect(one).toContain('{count}');
+    expect(other).toContain('{count}');
+    expect(one).not.toBe(other);
+  });
+
+  /**
+   * The split that D-16 was raised about, asserted from the other side.
+   *
+   * `progress.stage.load` stays in the shared group and the other two stages do not. Reading
+   * files is reading files; what is being done to the pages and what is being built are the
+   * operation. If a later change moves `load` per tool, this fails and the reasoning in
+   * `content.ts` has to be revisited rather than quietly inverted.
+   */
+  it('keeps the reading stage shared and the other two per tool', () => {
+    expect(en['progress.stage.load'].trim().length).toBeGreaterThan(0);
+    expect(TOOL_UI_SUFFIXES).toContain('progress.stage.process');
+    expect(TOOL_UI_SUFFIXES).toContain('progress.stage.assemble');
+    expect(TOOL_UI_SUFFIXES).not.toContain('progress.stage.load');
   });
 });

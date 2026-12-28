@@ -41,6 +41,7 @@ import {
   type FormatId,
   type MaximumDocuments,
   type OutputDocument,
+  type RegisteredToolId,
   type StringId,
   type ToolError,
   type ToolRunDeadlines,
@@ -55,6 +56,10 @@ import {
   ResultDelivery,
   blobOf,
   saveBlob,
+  toolActionId,
+  toolProgressStrings,
+  toolResultStrings,
+  toolSelectionHeadingId,
   useText,
   useToolRun,
   type AcceptedFile,
@@ -84,14 +89,70 @@ export interface SplitPdfToolProps {
    * count, which is not known until the document is parsed in the worker.
    */
   readonly maxOutputDocuments: number;
-  /** The label on the primary action, keyed per tool (UI-01). */
-  readonly actionLabelId: StringId;
+  /**
+   * Which registry entry this island is serving — D-16.
+   *
+   * See `MergePdfTool` for why one identifier replaced the action label it used to be
+   * handed: the action, the heading over the chosen file, the stage names and the result
+   * sentences are all `tool.<id>.*` keys derived from it.
+   *
+   * Split's own form is keyed literally rather than through this, because those words have
+   * no counterpart on another route — see `SplitUiStringId`.
+   */
+  readonly toolId: RegisteredToolId;
 }
 
 /** Which of FR-102's three divisions the user has chosen. */
 export type Mode = SplitPdfOptions['mode'];
 
 const MODES: readonly Mode[] = Object.freeze<Mode[]>(['ranges', 'interval', 'bookmarks']);
+
+/** How the two delivery choices are offered (UI-05). */
+const DELIVERIES: readonly SplitDelivery[] = Object.freeze<SplitDelivery[]>(['files', 'archive']);
+
+/**
+ * The words for each mode and each delivery, written out — FR-102, UI-11.
+ *
+ * A table rather than `` t(`split.mode.${candidate}` as StringId) ``, which is what these
+ * three call sites were. The cast was the problem: it manufactures an identifier the
+ * catalogue has never heard of just as happily as a correct one, so a renamed key became an
+ * empty radio label at runtime instead of a build failure. Written out, every key is checked,
+ * and a mode added to `SplitPdfOptions` stops this file compiling until it has words.
+ */
+const MODE_STRINGS: Readonly<Record<Mode, { readonly label: StringId; readonly hint: StringId }>> =
+  Object.freeze({
+    ranges: {
+      label: 'tool.split-pdf.ui.mode.ranges',
+      hint: 'tool.split-pdf.ui.mode.ranges.hint',
+    },
+    interval: {
+      label: 'tool.split-pdf.ui.mode.interval',
+      hint: 'tool.split-pdf.ui.mode.interval.hint',
+    },
+    bookmarks: {
+      label: 'tool.split-pdf.ui.mode.bookmarks',
+      hint: 'tool.split-pdf.ui.mode.bookmarks.hint',
+    },
+  });
+
+const DELIVERY_STRINGS: Readonly<Record<SplitDelivery, StringId>> = Object.freeze({
+  files: 'tool.split-pdf.ui.delivery.files',
+  archive: 'tool.split-pdf.ui.delivery.archive',
+});
+
+/**
+ * The two shared controls split has a better word for — D-16.
+ *
+ * Overrides rather than additions: `toolResultStrings` supplies the shared sentence to every
+ * other tool, so the cost of split's wording is two keys on split's route and nothing
+ * anywhere else. "Download all" says no ZIP here because on this route the archive is a
+ * delivery option the user has already chosen; the shared default says "as a ZIP" because
+ * packing one is what it does.
+ */
+const RESULT_OVERRIDES: Partial<ResultStrings> = Object.freeze({
+  downloadAll: 'tool.split-pdf.ui.result.download-all',
+  startOver: 'tool.split-pdf.ui.result.start-over',
+});
 
 /**
  * A `Worker` as the bridge holds it.
@@ -159,20 +220,23 @@ export function optionsFrom(
  * them on purpose: one archive, one piece, or several. Telling them which they got is how
  * they know the delivery option took effect.
  */
-function resultStringsFor(documents: readonly OutputDocument[]): ResultStrings {
+function resultStringsFor(
+  toolId: RegisteredToolId,
+  documents: readonly OutputDocument[],
+): ResultStrings {
+  // One document that is a ZIP is the archive the user asked for, not a split that produced
+  // a single piece — the two are the same length and a different sentence.
   const archived = documents.length === 1 && documents[0]?.format === 'zip';
-  const summary: StringId = archived
-    ? 'split.result.summary.archive'
-    : documents.length === 1
-      ? 'split.result.summary.one'
-      : 'split.result.summary.other';
-  return {
-    heading: 'split.result.heading',
-    summary,
-    download: 'split.result.download',
-    downloadAll: 'split.result.download-all',
-    startOver: 'split.result.start-over',
-  };
+  // The heading and the two plural summaries are `tool.split-pdf.ui.*` keys the derivation
+  // already found. Only the archive sentence is split's alone, because no other tool offers
+  // the choice that produces it.
+  return toolResultStrings(
+    toolId,
+    documents.length,
+    archived
+      ? { ...RESULT_OVERRIDES, summary: 'tool.split-pdf.ui.result.summary.archive' }
+      : RESULT_OVERRIDES,
+  );
 }
 
 export function SplitPdfTool({
@@ -181,7 +245,7 @@ export function SplitPdfTool({
   limits,
   deadlines,
   maxOutputDocuments,
-  actionLabelId,
+  toolId,
 }: SplitPdfToolProps): JSX.Element {
   const t = useText();
   const [selected, setSelected] = useState<AcceptedFile | undefined>(undefined);
@@ -191,7 +255,7 @@ export function SplitPdfTool({
   const [intervalText, setIntervalText] = useState('1');
   const [delivery, setDelivery] = useState<SplitDelivery>('files');
   const run = useToolRun<SplitPdfOptions>({
-    tool: 'split-pdf',
+    tool: toolId,
     createWorker: createSplitWorker,
     deadlines,
   });
@@ -241,7 +305,7 @@ export function SplitPdfTool({
     return (
       <ResultDelivery
         documents={run.output}
-        strings={resultStringsFor(run.output)}
+        strings={resultStringsFor(toolId, run.output)}
         summaryParams={{ count: run.output.length }}
         onStartOver={startOver}
         // A loop over the per-document download rather than a second packaging step: the
@@ -277,13 +341,13 @@ export function SplitPdfTool({
 
       {selected === undefined ? null : (
         <section class="mp-chosen">
-          <h2 class="mp-chosen__heading">{t('split.file.heading')}</h2>
+          <h2 class="mp-chosen__heading">{t(toolSelectionHeadingId(toolId))}</h2>
           <p class="mp-chosen__name">{selected.name}</p>
         </section>
       )}
 
       <fieldset class="mp-modes" disabled={run.running}>
-        <legend class="mp-modes__legend">{t('split.mode.heading')}</legend>
+        <legend class="mp-modes__legend">{t('tool.split-pdf.ui.mode.heading')}</legend>
         {MODES.map((candidate) => (
           <label class="mp-modes__option" key={candidate}>
             <input
@@ -298,8 +362,8 @@ export function SplitPdfTool({
                 run.clearOutcome();
               }}
             />
-            <span class="mp-modes__label">{t(`split.mode.${candidate}` as StringId)}</span>
-            <span class="mp-modes__hint">{t(`split.mode.${candidate}.hint` as StringId)}</span>
+            <span class="mp-modes__label">{t(MODE_STRINGS[candidate].label)}</span>
+            <span class="mp-modes__hint">{t(MODE_STRINGS[candidate].hint)}</span>
           </label>
         ))}
       </fieldset>
@@ -307,7 +371,7 @@ export function SplitPdfTool({
       {mode === 'ranges' ? (
         <p class="mp-field">
           <label class="mp-field__label" for="split-ranges">
-            {t('split.ranges.label')}
+            {t('tool.split-pdf.ui.ranges.label')}
           </label>
           <input
             id="split-ranges"
@@ -318,14 +382,14 @@ export function SplitPdfTool({
             disabled={run.running}
             onInput={(event) => setRangeText(event.currentTarget.value)}
           />
-          <span class="mp-field__hint">{t('split.ranges.example')}</span>
+          <span class="mp-field__hint">{t('tool.split-pdf.ui.ranges.example')}</span>
         </p>
       ) : null}
 
       {mode === 'interval' ? (
         <p class="mp-field">
           <label class="mp-field__label" for="split-interval">
-            {t('split.interval.label')}
+            {t('tool.split-pdf.ui.interval.label')}
           </label>
           <input
             id="split-interval"
@@ -341,8 +405,8 @@ export function SplitPdfTool({
       ) : null}
 
       <fieldset class="mp-delivery" disabled={run.running}>
-        <legend class="mp-delivery__legend">{t('split.delivery.heading')}</legend>
-        {(['files', 'archive'] as const).map((candidate) => (
+        <legend class="mp-delivery__legend">{t('tool.split-pdf.ui.delivery.heading')}</legend>
+        {DELIVERIES.map((candidate) => (
           <label class="mp-delivery__option" key={candidate}>
             <input
               type="radio"
@@ -351,7 +415,7 @@ export function SplitPdfTool({
               checked={delivery === candidate}
               onChange={() => setDelivery(candidate)}
             />
-            <span class="mp-delivery__label">{t(`split.delivery.${candidate}` as StringId)}</span>
+            <span class="mp-delivery__label">{t(DELIVERY_STRINGS[candidate])}</span>
           </label>
         ))}
       </fieldset>
@@ -360,7 +424,11 @@ export function SplitPdfTool({
       {run.cancelled ? <p class="mp-cancelled">{t('progress.cancelled')}</p> : null}
 
       {run.running && run.progress !== undefined ? (
-        <ProgressReport progress={run.progress} onCancel={run.cancel} />
+        <ProgressReport
+          progress={run.progress}
+          strings={toolProgressStrings(toolId)}
+          onCancel={run.cancel}
+        />
       ) : (
         <button
           type="button"
@@ -368,7 +436,7 @@ export function SplitPdfTool({
           disabled={!canStart}
           onClick={start}
         >
-          {t(actionLabelId)}
+          {t(toolActionId(toolId))}
         </button>
       )}
     </div>

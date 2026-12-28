@@ -327,6 +327,19 @@ a translation missing a key does not compile. The lint rule that catches inline 
 tripwire, not the boundary: it will not flag a two-word button label, so noticing one is
 still review's job.
 
+**A key is shared only if the sentence does not name the operation.** Two template-literal
+unions over `RegisteredToolId` carry the rest, both built from a suffix list in
+`packages/core/src/registry/content.ts`: `tool.<id>.*` is the route's own content, and
+`tool.<id>.ui.*` is the handful of places a *shared* component renders a sentence about what
+this tool is doing — the heading over the selection, two of the three progress stages, and
+the result screen's heading and summaries. The components take those as `StringId` props and
+`packages/ui` derives them from one `toolId`, so a new tool produces missing-key compile
+errors in `en.ts` rather than rendering merge's words on its route (D-16). The test is
+whether the sentence names what the tool does to the document: "Move up" does not, "Files to
+merge" does. A tool whose options have no counterpart elsewhere — split's three ways to
+divide a document — keys them under `tool.<id>.ui.*` too, but as its own vocabulary rather
+than as a slot every tool must fill.
+
 ### The tool contract
 
 A tool is `(buffers, options) => buffers`, and `packages/core/src/tool` is where that is

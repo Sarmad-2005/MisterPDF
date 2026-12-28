@@ -36,7 +36,7 @@ import type { JSX } from 'preact';
 import type {
   FormatId,
   MaximumDocuments,
-  StringId,
+  RegisteredToolId,
   ToolRunDeadlines,
   WorkerHostPort,
 } from '@misterpdf/core';
@@ -50,13 +50,16 @@ import {
   SelectionList,
   moveItem,
   removeItem,
+  toolActionId,
+  toolProgressStrings,
+  toolResultStrings,
+  toolSelectionHeadingId,
   useText,
   useToolRun,
   type AcceptedFile,
   type IntakeLimits,
   type IntakeOutcome,
   type Rejection,
-  type ResultStrings,
 } from '@misterpdf/ui';
 
 export interface MergePdfToolProps {
@@ -75,18 +78,21 @@ export interface MergePdfToolProps {
   readonly maximumDocuments: MaximumDocuments;
   readonly limits: IntakeLimits;
   readonly deadlines: ToolRunDeadlines;
-  /** The label on the primary action, keyed per tool (UI-01). */
-  readonly actionLabelId: StringId;
+  /**
+   * Which registry entry this island is serving — D-16.
+   *
+   * One prop in place of the `actionLabelId` it replaces, and it buys four: the action
+   * label, the heading over the selection, the two stage names and the result screen's
+   * sentences are all `tool.<id>.*` keys derived from it. Passing the words individually
+   * was tolerable at one key and would have been five props by the time this tool had a
+   * sibling.
+   *
+   * `'merge-pdf'` is what the mount passes, from the entry it is rendering. Typed as the
+   * registry's own union rather than a string, so a mount cannot name a tool that is not
+   * in it.
+   */
+  readonly toolId: RegisteredToolId;
 }
-
-/** Merge's words for the result screen. Shared component, per-tool copy (UI-11). */
-const RESULT_STRINGS: ResultStrings = Object.freeze({
-  heading: 'result.heading',
-  summary: 'result.summary',
-  download: 'result.download',
-  downloadAll: 'result.download-all',
-  startOver: 'result.start-over',
-});
 
 /**
  * A `Worker` as the bridge holds it.
@@ -113,13 +119,13 @@ export function MergePdfTool({
   maximumDocuments,
   limits,
   deadlines,
-  actionLabelId,
+  toolId,
 }: MergePdfToolProps): JSX.Element {
   const t = useText();
   const [selected, setSelected] = useState<readonly AcceptedFile[]>([]);
   const [rejections, setRejections] = useState<readonly Rejection[]>([]);
   const run = useToolRun<MergePdfOptions>({
-    tool: 'merge-pdf',
+    tool: toolId,
     createWorker: createMergeWorker,
     deadlines,
   });
@@ -158,7 +164,9 @@ export function MergePdfTool({
     return (
       <ResultDelivery
         documents={run.output}
-        strings={RESULT_STRINGS}
+        // The count is what went in, not what came out: merge always produces one document,
+        // and "merged 1 file into one document" is not the sentence about three files.
+        strings={toolResultStrings(toolId, run.inputCount)}
         summaryParams={{ count: run.inputCount }}
         onStartOver={startOver}
       />
@@ -181,6 +189,7 @@ export function MergePdfTool({
 
       <SelectionList
         documents={selected}
+        headingId={toolSelectionHeadingId(toolId)}
         minimumDocuments={minimumDocuments}
         disabled={run.running}
         onReorder={(from, to) => setSelected((current) => moveItem(current, from, to))}
@@ -192,7 +201,11 @@ export function MergePdfTool({
       {run.cancelled ? <p class="mp-cancelled">{t('progress.cancelled')}</p> : null}
 
       {run.running && run.progress !== undefined ? (
-        <ProgressReport progress={run.progress} onCancel={run.cancel} />
+        <ProgressReport
+          progress={run.progress}
+          strings={toolProgressStrings(toolId)}
+          onCancel={run.cancel}
+        />
       ) : (
         <button
           type="button"
@@ -200,7 +213,7 @@ export function MergePdfTool({
           disabled={!canStart}
           onClick={start}
         >
-          {t(actionLabelId)}
+          {t(toolActionId(toolId))}
         </button>
       )}
     </div>
