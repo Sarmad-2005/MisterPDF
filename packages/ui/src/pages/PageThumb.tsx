@@ -37,10 +37,10 @@ export function PageThumb({ page, thumbnail }: PageThumbProps): JSX.Element {
   return (
     <>
       {thumbnail === undefined ? (
-        <span class="mp-page__pending" aria-hidden="true" />
+        <span class="mp-sheet__pending" aria-hidden="true" />
       ) : (
         <img
-          class="mp-page__image"
+          class="mp-sheet__image"
           src={thumbnail.source}
           width={thumbnail.widthPx}
           height={thumbnail.heightPx}
@@ -55,7 +55,7 @@ export function PageThumb({ page, thumbnail }: PageThumbProps): JSX.Element {
           style={{ aspectRatio: `${thumbnail.widthPx} / ${thumbnail.heightPx}` }}
         />
       )}
-      <span class="mp-page__number" aria-hidden="true">
+      <span class="mp-sheet__number" aria-hidden="true">
         {page + 1}
       </span>
     </>

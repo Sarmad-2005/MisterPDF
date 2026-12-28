@@ -121,7 +121,7 @@ export function PageSelector({
             <li class="mp-pages__cell" key={page}>
               <button
                 type="button"
-                class={selected ? 'mp-page mp-page--selected' : 'mp-page'}
+                class={selected ? 'mp-sheet mp-sheet--selected' : 'mp-sheet'}
                 disabled={disabled}
                 aria-pressed={selected}
                 // The page's number, which is what the user counts from — one, not zero.

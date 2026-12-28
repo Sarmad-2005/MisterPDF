@@ -100,7 +100,7 @@ export function PageArranger({
             }}
           >
             <span
-              class="mp-page mp-page--static"
+              class="mp-sheet mp-sheet--static"
               // Both numbers, because either alone is ambiguous in a grid that is being
               // rearranged: which page this is, and where it now sits.
               aria-label={t('pages.at-position', {
