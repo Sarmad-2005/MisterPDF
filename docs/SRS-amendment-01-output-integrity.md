@@ -132,6 +132,11 @@ One user-visible question is left open and is **not** settled by FR-800 to FR-80
 that this system assembles from several sources — merge, split, extract — currently carry no
 metadata at all, because nothing is copied into them and FR-801 forbids inventing any.
 Whether such a document should inherit the metadata of its source, and of which source where
-there are several, is a product question this amendment deliberately does not answer, and no
-open issue has been raised for it. It is not a defect under FR-800, which concerns metadata
-an operation alters rather than metadata it declines to carry forward.
+there are several, is a product question this amendment deliberately does not answer. It is
+not a defect under FR-800, which concerns metadata an operation alters rather than metadata
+it declines to carry forward.
+
+It was subsequently raised as OI-11 against Phase 1 launch, in specification version 1.3, on
+the owner's direction. That is a separate decision from this amendment and is recorded as
+one: nothing in FR-800 to FR-802 settles it, and the current behaviour — such documents carry
+no metadata — holds while it is open.

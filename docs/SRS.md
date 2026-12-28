@@ -13,6 +13,7 @@ Prepared in accordance with IEEE Std 830-1998, Recommended Practice for Software
 | 1.0 | 2026-12-26 | Muhammad Sarmad Hassan | Initial specification. Phases 1–3. |
 | 1.1 | 2026-12-26 | Muhammad Sarmad Hassan | Product branded MisterPDF. DC-04 revised, OI-02 closed. |
 | 1.2 | 2026-12-28 | Muhammad Sarmad Hassan | Output integrity added as FR-800 to FR-802, following an implementation defect in the FR-100 series. |
+| 1.3 | 2026-12-28 | Muhammad Sarmad Hassan | OI-11 raised: metadata inheritance in tools that rebuild a document. |
 
 ### Approval
 
@@ -649,8 +650,11 @@ Regionally specific document preparation tools, discussed during scoping, are ex
 | OI-08 | Programmatic interface pricing model: per operation, per volume tier, or committed capacity | Project owner | Before Phase 3 |
 | OI-09 | Committed availability figure for FR-680, to be set from measured data per FR-681 | Project owner | After Phase 2 has operated for one quarter |
 | OI-10 | Validation of ASM-07: evidence of enterprise demand before the programmatic interface is built | Project owner | Before Phase 3 |
+| OI-11 | Whether a document assembled by rebuilding shall inherit the metadata of its source, and of which source where there are several. Affects FR-101 to FR-105. Current behaviour is that such a document carries none | Project owner | Before Phase 1 launch |
 
 OI-01, OI-03 and OI-04 can invalidate architectural decisions already recorded in this document and should be closed first. OI-10 should be closed before any Phase 3 enterprise work begins, since FR-600 to FR-683 represent substantial effort predicated on an unvalidated assumption.
+
+OI-11 is unlike the others and the difference is worth stating. Every other open issue blocks something not yet built; this one describes behaviour that is already implemented and will reach users whichever way it is decided, because a tool that rebuilds a document either carries its metadata forward or does not. Deciding it after launch changes the output of tools people are already using, which is why it is needed by launch rather than by implementation. It is not a defect under FR-800, which governs metadata an operation alters rather than metadata it declines to carry forward.
 
 ## Appendix C — Candidate Components
 
