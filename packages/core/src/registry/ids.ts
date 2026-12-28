@@ -40,6 +40,9 @@ export const TOOL_IDS = [
   'extract-pages',
   'organize-pages',
   'rotate-pages',
+  // Batch B: the four tools that place something onto a page (FR-107 to FR-110). Crop sits
+  // with Batch A's category because it is a page operation; the other three are `edit`.
+  'crop-pdf',
 ] as const;
 
 /** A tool the product ships. */

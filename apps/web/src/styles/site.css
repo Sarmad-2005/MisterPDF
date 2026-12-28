@@ -862,3 +862,15 @@ body {
   width: 100%;
   accent-color: var(--mp-accent);
 }
+
+/* Crop's honesty notice (FR-107, FR-122). Beside the control rather than only in the page
+   copy: a crop hides content and does not remove it, and somebody cropping an address off a
+   document is about to send it on. */
+.mp-overlay__warning {
+  margin: 0.75rem 0 0;
+  padding: 0.625rem 0.75rem;
+  border-left: 3px solid var(--mp-accent);
+  background: color-mix(in srgb, var(--mp-accent) 8%, transparent);
+  color: var(--mp-ink);
+  font-size: 0.9375rem;
+}

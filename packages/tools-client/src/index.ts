@@ -26,3 +26,9 @@ export type { OrganizePagesOptions } from './organize-pages/organize-pages.js';
 
 export { rotatePages } from './rotate-pages/rotate-pages.js';
 export type { QuarterTurns, RotatePagesOptions } from './rotate-pages/rotate-pages.js';
+
+// Batch B: the four tools that place something onto a page (FR-107 to FR-110). They share
+// `openSingleDocument` with Batch A and the placement geometry in `packages/core` with the
+// interface, so the preview and the output cannot disagree about where a mark lands.
+export { cropPdf } from './crop-pdf/crop-pdf.js';
+export type { CropPdfOptions } from './crop-pdf/crop-pdf.js';

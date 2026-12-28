@@ -553,6 +553,46 @@ export const en: StringCatalogue = Object.freeze({
   'tool.rotate-pages.faq.3.answer':
     'Yes, by rotating twice. Choose the pages that need turning one way and rotate them, then choose the pages that need the other and rotate again. Each run turns the pages you chose relative to where they are, so the second run does not undo the first.',
 
+  // --- Crop PDF (FR-107) ------------------------------------------------------------------
+
+  'tool.crop-pdf.title': 'Crop PDF pages in your browser | MisterPDF',
+  'tool.crop-pdf.meta-description':
+    'Trim the margins off PDF pages, or keep just one part of them. Your file never leaves your device: cropping happens in your browser. Free, no sign-up.',
+
+  'tool.crop-pdf.heading': 'Crop PDF',
+  'tool.crop-pdf.summary':
+    'Trim a PDF down to the part you want. Draw the area to keep on a preview of the page, then apply it to one page or the whole document.',
+  'tool.crop-pdf.action': 'Crop pages',
+
+  'tool.crop-pdf.steps.heading': 'How to crop a PDF',
+  'tool.crop-pdf.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.crop-pdf.steps.2':
+    'Set the area to keep on the preview, then choose the pages to crop or leave it set to all of them.',
+  'tool.crop-pdf.steps.3': 'Press crop, then download the trimmed PDF.',
+
+  'tool.crop-pdf.about.heading': 'About cropping pages',
+  'tool.crop-pdf.about.body':
+    'Cropping sets a new visible area for a page, which is how you get rid of the wide white margins a scanner leaves, the header a photocopier added, or everything but the one table you actually wanted. The area you choose is stored as a proportion of the page rather than as a fixed measurement, which matters on a document whose pages are not all the same size: a report with an A3 fold-out in the middle is cropped proportionally on every page rather than having the fold-out trimmed down to a corner of itself. Nothing is re-encoded and no page is rendered to an image, so text stays text and a scan stays exactly as sharp as it was. Pages you did not choose are left untouched, and you can crop the same document twice to narrow it further.',
+
+  'tool.crop-pdf.privacy.heading': 'Your file never leaves your device',
+  'tool.crop-pdf.privacy.body':
+    'Cropping runs inside your browser and uses your own device to do the work. Your document is not uploaded, not stored, and not sent to us, so there is no copy of it anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and crop anyway. It still works.',
+
+  'tool.crop-pdf.faq.heading': 'Questions',
+  'tool.crop-pdf.faq.1.question': 'Does cropping delete the part I cut off?',
+  // The honest answer, and the most important sentence on this route. A person cropping an
+  // address or a signature off a document is about to send it to somebody, and a tool that
+  // let them believe the content was gone would have done them real harm.
+  'tool.crop-pdf.faq.1.answer':
+    'No. Cropping changes which part of the page is shown, and the rest is still inside the file — somebody can recover it by cropping the other way, and text in that area can still be copied out. That is fine for tidying up margins, and it is not good enough for hiding anything. If you need content genuinely gone, use Redact PDF, which removes it from the file rather than hiding it.',
+  'tool.crop-pdf.faq.2.question': 'My document has pages of different sizes. Will one box work for all of them?',
+  'tool.crop-pdf.faq.2.answer':
+    'Yes, because the area you choose is kept as a proportion rather than a measurement. Trimming a tenth off each edge takes a tenth off each edge of every page, whatever size it is, so a document mixing portrait pages with a wide fold-out comes out looking consistent instead of having the fold-out ruined.',
+  'tool.crop-pdf.faq.3.question': 'Will cropping make the file smaller?',
+  'tool.crop-pdf.faq.3.answer':
+    'Barely, and usually not at all. The content that is now outside the visible area is still stored in the file, so the size stays about the same — only the instruction about what to display has changed. Compress PDF is the tool for making a file smaller.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -641,6 +681,13 @@ export const en: StringCatalogue = Object.freeze({
   'tool.extract-pages.ui.delivery.files': 'As separate PDFs',
   'tool.extract-pages.ui.delivery.archive': 'As one ZIP file',
 
+  'tool.crop-pdf.ui.selection.heading': 'Choose pages to crop',
+  'tool.crop-pdf.ui.progress.stage.process': 'Trimming the pages',
+  'tool.crop-pdf.ui.progress.stage.assemble': 'Building the cropped PDF',
+  'tool.crop-pdf.ui.result.heading': 'Your cropped PDF is ready',
+  'tool.crop-pdf.ui.result.summary.one': 'Cropped {count} page.',
+  'tool.crop-pdf.ui.result.summary.other': 'Cropped {count} pages.',
+
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
   'tool.rotate-pages.ui.turn.heading': 'Which way to turn',
@@ -649,4 +696,17 @@ export const en: StringCatalogue = Object.freeze({
   'tool.rotate-pages.ui.turn.left': 'Turn left',
   'tool.rotate-pages.ui.turn.right': 'Turn right',
   'tool.rotate-pages.ui.turn.half': 'Turn upside down',
+
+  // --- Crop PDF: its own form (FR-107) --------------------------------------------------
+
+  'tool.crop-pdf.ui.region.heading': 'Which part of the page to keep',
+  'tool.crop-pdf.ui.size.heading': 'How much to keep',
+  // Percentages rather than millimetres or points, because the box is a proportion of the
+  // page and saying so in the unit is what stops somebody expecting a fixed measurement.
+  'tool.crop-pdf.ui.size.width': 'Width (% of the page)',
+  'tool.crop-pdf.ui.size.height': 'Height (% of the page)',
+  'tool.crop-pdf.ui.nudge.x': 'Move right (% of the page)',
+  'tool.crop-pdf.ui.nudge.y': 'Move up (% of the page)',
+  'tool.crop-pdf.ui.not-redaction':
+    'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',
 });

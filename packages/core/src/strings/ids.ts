@@ -317,6 +317,29 @@ export type RotateUiStringId =
   | 'tool.rotate-pages.ui.turn.right'
   | 'tool.rotate-pages.ui.turn.half';
 
+/**
+ * Crop PDF's own form — FR-107, D-16.
+ *
+ * The same third group split's and rotate's vocabularies belong to. Two headings rather than
+ * one, which is the thing Batch B adds to the pattern: every one of these four routes asks
+ * two separate questions — which pages, and where on them — so the page grid's heading fills
+ * the shared `ui.selection.heading` slot and the positioner's heading is the tool's own.
+ *
+ * The size and nudge fields are fractions of the page rather than points, because the box is
+ * (see `layout/placement.ts`), and a document of mixed page sizes is the reason.
+ */
+export type CropUiStringId =
+  | 'tool.crop-pdf.ui.region.heading'
+  | 'tool.crop-pdf.ui.size.heading'
+  | 'tool.crop-pdf.ui.size.width'
+  | 'tool.crop-pdf.ui.size.height'
+  | 'tool.crop-pdf.ui.nudge.x'
+  | 'tool.crop-pdf.ui.nudge.y'
+  // The warning that keeps this tool honest. A crop hides content rather than removing it,
+  // and a person cropping an address off a document needs to be told so before they send it
+  // on — FR-122 is the tool for removing, and it is safety-critical.
+  | 'tool.crop-pdf.ui.not-redaction';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -329,7 +352,8 @@ export type StringId =
   | UiStringId
   | SplitUiStringId
   | ExtractUiStringId
-  | RotateUiStringId;
+  | RotateUiStringId
+  | CropUiStringId;
 
 /**
  * A complete set of strings for one language.

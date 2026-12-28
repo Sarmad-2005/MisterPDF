@@ -136,3 +136,57 @@ export async function pageRotationsOf(bytes: Uint8Array): Promise<number[]> {
   const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
   return document.getPages().map((page) => page.getRotation().angle);
 }
+
+/**
+ * A valid PDF whose pages have the given sizes — FR-107.
+ *
+ * The generalisation of `pdfWithPageWidths` that Batch B needs, and the distinction is not
+ * cosmetic: every tool that places something onto a page, or changes a page's boundaries,
+ * behaves differently on a document whose pages are different *shapes*, and a fixture of
+ * uniform pages lets an absolute-measurement bug pass every test. An A4 page beside an A3
+ * drawing is the common real document — a report with a fold-out — and the one that catches
+ * it.
+ *
+ * Shared rather than crop's own, because the property is a property of the format: "a
+ * document of mixed page sizes" means the same thing to the watermark tool, the page-number
+ * tool and the header tool, all three of which have to lay something out relative to a page
+ * whose size they did not choose.
+ */
+export async function pdfWithPageSizes(
+  sizes: readonly (readonly [number, number])[],
+): Promise<Uint8Array> {
+  const document = await PDFDocument.create();
+  for (const [width, height] of sizes) {
+    document.addPage([width, height]);
+  }
+  return document.save();
+}
+
+/**
+ * Read the crop boxes back, as a reader would — FR-107.
+ *
+ * pdf-lib resolves a page with no crop box of its own to its media box, which is what a
+ * conforming reader does too (ISO 32000-1, 14.11.2). So an uncropped page reports its full
+ * size here rather than reporting nothing, and a test can assert that a page was left alone
+ * in the same terms it asserts that a page was cropped.
+ */
+export async function cropBoxesOf(
+  bytes: Uint8Array,
+): Promise<{ x: number; y: number; width: number; height: number }[]> {
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  return document.getPages().map((page) => page.getCropBox());
+}
+
+/**
+ * Read the media boxes back — FR-107.
+ *
+ * The other half of the crop assertion. A crop sets the crop box and must leave the media
+ * box alone: the media box is the physical sheet, it governs what the page prints as, and
+ * changing it is not what somebody trimming a scan's margins asked for.
+ */
+export async function mediaBoxesOf(
+  bytes: Uint8Array,
+): Promise<{ x: number; y: number; width: number; height: number }[]> {
+  const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  return document.getPages().map((page) => page.getMediaBox());
+}

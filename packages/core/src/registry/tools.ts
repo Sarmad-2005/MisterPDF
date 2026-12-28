@@ -255,6 +255,25 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // --- Batch B: the four tools that place something onto a page (FR-107 to FR-110) ---
+  //
+  // All four take exactly one document and produce exactly one, bar the watermark, which also
+  // accepts an image to stamp and therefore declares two.
+  //
+  // FR-107. `organise` rather than `edit`: cropping changes a page's boundaries rather than
+  // adding anything to it, which puts it with the page operations a visitor is already on this
+  // part of the site for. The category taxonomy says so too — FR-101 to FR-107 is `organise`.
+  Object.freeze({
+    id: 'crop-pdf',
+    path: '/crop-pdf',
+    category: 'organise',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**
