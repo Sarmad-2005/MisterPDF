@@ -1,0 +1,41 @@
+---
+/**
+ * Protect PDF's island, mounted — FR-116, INV-5, D-15.
+ *
+ * One file per tool, named for its slug, holding the two things INV-5's generated route cannot
+ * derive: which component this tool mounts, and what that component is handed. The route finds
+ * it by name and never learns which tool it is looking at — see `../registry.ts` for why this
+ * is a directory rather than a lookup table in TypeScript.
+ *
+ * The shortest prop set in the product. No output bound, because the registry entry says
+ * `one-document` and an encrypted document is one document (D-17); no minimum, because one
+ * file is the operation; and no `thumbnailEdgePx`, because there is no page grid to draw —
+ * encryption applies to the document rather than to pages, so this route ships no rasteriser.
+ *
+ * `client:load` rather than `client:idle`, as everywhere: the file input is real markup in the
+ * pre-rendered document, so the picker opens whether or not anything has hydrated, and a picker
+ * that opens and then does nothing with the chosen file is worse than hydrating a moment later.
+ * Neither engine is in this bundle — qpdf is two chunks away, behind the worker and then behind
+ * a dynamic import inside it (FR-501).
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { ProtectPdfTool } from '../ProtectPdfTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<ProtectPdfTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  toolId={tool.id}
+/>

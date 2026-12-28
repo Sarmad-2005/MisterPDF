@@ -94,3 +94,14 @@ export {
   type PageSizeName,
   type Placement,
 } from './jpg-to-pdf/pages.js';
+
+// Batch D: the four tools that transform the document as a whole (FR-116, FR-117, FR-120,
+// FR-121). The first two are the only tools in the product not built on pdf-lib — AES-256 is
+// beyond it — and reach qpdf through one dynamic import in `qpdf/program.ts`, which is what
+// keeps 355KB of WebAssembly out of every other route's chunk (FR-501).
+//
+// The engine loader is deliberately not exported. `runProtectPdf` and its siblings take one so
+// that the suites can drive the real qpdf under Node, and a caller able to supply its own
+// loader could supply one that uploads — the same reason `runPdfToJpg` stays inside its module.
+export { protectPdf, passwordIsUsable, ALL_PERMITTED } from './protect-pdf/protect-pdf.js';
+export type { DocumentPermissions, ProtectPdfOptions } from './protect-pdf/protect-pdf.js';

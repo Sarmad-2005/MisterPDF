@@ -535,12 +535,20 @@ through `corepack` otherwise.
 | `make lint` | ESLint (INV-1 to INV-4, UI-11), the dependency-cruiser graph rules (INV-1 to INV-3) and the INV-4 config gate |
 | `make typecheck` | Type-check the whole tree under strict mode |
 | `make licence` | Fail on AGPL, GPL, SSPL or unknown licences anywhere in the tree |
-| `make verify` | **The gate**: typecheck, lint, test, licence, in that order |
+| `make verify` | **The gate**: typecheck, lint, build, test, licence, in that order |
 | `make licence-register` | Write the third-party component register to `LICENCES.md` |
 | `make clean` | Remove build output, caches and installed dependencies |
 
 `make verify` is exactly what CI runs on every push and pull request. There is no second,
 stricter pipeline. If it passes locally it passes in CI.
+
+`build` is in the gate for one test. [apps/web/src/bundle.test.ts](apps/web/src/bundle.test.ts)
+reads `dist` to assert that qpdf is fetched when a run starts rather than shipped in a page
+bundle (FR-501, FR-116, FR-117). No arrangement of source can answer that — a bundler may hoist
+a dynamic import into the chunk that reaches it, and every source-level assertion would still
+pass — and the test deliberately does not build for itself, because spawning a process outside
+`packages/engines` is INV-2 and a test is not an exception to an invariant. The build is about a
+second.
 
 ---
 
@@ -548,7 +556,7 @@ stricter pipeline. If it passes locally it passes in CI.
 
 A change is done when all of the following are true. Not most of them.
 
-1. **`make verify` passes.** Typecheck, lint, test and licence, from a clean install.
+1. **`make verify` passes.** Typecheck, lint, build, test and licence, from a clean install.
 2. **No invariant is weakened.** If the change touches one of INV-1 to INV-6, the pull
    request says which, and why that is the right call.
 3. **The requirement is named.** Every change traces to an SRS identifier. A change that

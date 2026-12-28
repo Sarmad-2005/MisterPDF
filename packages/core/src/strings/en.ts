@@ -780,6 +780,43 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-jpg.faq.3.answer':
     'No. An image is pixels, so the text in it cannot be selected, searched or copied by anything that reads the file. If you need the words rather than a picture of them, extract the text instead, or keep the PDF as it is.',
 
+  // --- Protect PDF (FR-116) ----------------------------------------------------------------
+
+  'tool.protect-pdf.title': 'Password protect a PDF in your browser | MisterPDF',
+  'tool.protect-pdf.meta-description':
+    'Add a password to a PDF with AES-256 encryption, and choose what the recipient may print, copy or change. Your file never leaves your device.',
+
+  'tool.protect-pdf.heading': 'Protect PDF',
+  'tool.protect-pdf.summary':
+    'Put a password on a PDF with AES-256 encryption, and choose what somebody who opens it is still allowed to do.',
+  'tool.protect-pdf.action': 'Protect PDF',
+
+  'tool.protect-pdf.steps.heading': 'How to password protect a PDF',
+  'tool.protect-pdf.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.protect-pdf.steps.2':
+    'Type the password twice, and switch off anything you do not want the recipient to be able to do.',
+  'tool.protect-pdf.steps.3': 'Press protect PDF, then download the encrypted file.',
+
+  'tool.protect-pdf.about.heading': 'About protecting a PDF',
+  'tool.protect-pdf.about.body':
+    'The document is encrypted with AES-256, which is the strongest encryption the PDF format defines and the only one offered here. Older readers also understand 40-bit and 128-bit encryption, and both are broken: the reason they still exist is compatibility with software from before 2008, and a tool that offered you a weaker option would be offering you a worse one. A PDF has two passwords. The one you will think of as the password opens the document. The second, the owner password, opens it and also lifts the restrictions, which is how a document can be readable by anybody and printable by nobody. The permission flags are what the restrictions are: printing, copying text out, changing the content, and adding comments. They are recorded in the file and honoured by readers rather than enforced by the encryption itself, which is the one thing worth understanding before you rely on them.',
+
+  'tool.protect-pdf.privacy.heading': 'Your file never leaves your device',
+  'tool.protect-pdf.privacy.body':
+    'The encryption runs inside your browser and uses your own device to do the work. Your document and your password are not uploaded, not stored, and not sent to us, so there is no copy of either anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and protect a file anyway. It still works.',
+
+  'tool.protect-pdf.faq.heading': 'Questions',
+  'tool.protect-pdf.faq.1.question': 'What happens if I forget the password?',
+  'tool.protect-pdf.faq.1.answer':
+    'The document cannot be opened, by you or by us. There is no recovery, no reset and no back door, which is what makes the encryption worth having. Write the password down somewhere you trust before you send the file anywhere, and keep the original unprotected copy if you can.',
+  'tool.protect-pdf.faq.2.question': 'Can the recipient really not print it if I switch printing off?',
+  'tool.protect-pdf.faq.2.answer':
+    'Most readers will honour it, and some will not. The permission flags are stored in the document and respected by readers that choose to respect them; the content itself is readable to anything that can open the file. Treat them as a clear instruction rather than as a lock, and do not rely on them for anything that matters.',
+  'tool.protect-pdf.faq.3.question': 'Why do I need to give a second password?',
+  'tool.protect-pdf.faq.3.answer':
+    'You do not have to. If you leave the owner password empty it is set to the same thing as your password, which is what most people want. Give a different one only if you want some people to open the document with full rights and others to open it with the restrictions applied.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -910,6 +947,16 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-jpg.ui.result.summary.one': 'Converted {count} page.',
   'tool.pdf-to-jpg.ui.result.summary.other': 'Converted {count} pages.',
 
+  'tool.protect-pdf.ui.selection.heading': 'File to protect',
+  'tool.protect-pdf.ui.progress.stage.process': 'Encrypting the document',
+  'tool.protect-pdf.ui.progress.stage.assemble': 'Building the protected PDF',
+  'tool.protect-pdf.ui.result.heading': 'Your protected PDF is ready',
+  // Both forms are required of every tool even where only one can be reached (D-16). This
+  // tool protects exactly one document, so the plural is the sentence nobody sees — written
+  // once by a translator rather than missing on somebody's phone.
+  'tool.protect-pdf.ui.result.summary.one': 'Protected {count} document.',
+  'tool.protect-pdf.ui.result.summary.other': 'Protected {count} documents.',
+
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
   'tool.rotate-pages.ui.turn.heading': 'Which way to turn',
@@ -1038,6 +1085,38 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-jpg.ui.budget.refusal':
     'There was not enough memory to convert these pages at this resolution. Choose fewer pages or a lower resolution and try again.',
   'tool.pdf-to-jpg.ui.estimate': 'About {size} in total',
+
+  // --- Protect PDF: its own form (FR-116, LEG-04) ---------------------------------------
+  //
+  // Two passwords and four permissions. The three notes are the load-bearing part: FR-116's
+  // trap is that an empty owner password with AES-256 leaves the document openable by anybody,
+  // so an omitted one becomes the user's password and the permissions stop being enforceable
+  // against whoever can open it. Saying that where the flags are set is the difference between
+  // a control that works and a control somebody trusted.
+
+  'tool.protect-pdf.ui.password.heading': 'Password',
+  'tool.protect-pdf.ui.password.user': 'Password to open the document',
+  'tool.protect-pdf.ui.password.user.hint':
+    'Anyone who opens the document will need this. Leave it empty to let anybody open the file and still apply the restrictions below.',
+  'tool.protect-pdf.ui.password.confirm': 'Type it again',
+  'tool.protect-pdf.ui.password.mismatch': 'The two passwords are different.',
+  'tool.protect-pdf.ui.password.owner': 'Owner password, for full rights',
+  'tool.protect-pdf.ui.password.owner.note':
+    'Leave this empty and it becomes the same as the password above, which is what most people want. The restrictions then apply to anybody who can open the document, including you.',
+  // The engine limitation, stated rather than presented as a mysterious refusal.
+  'tool.protect-pdf.ui.password.unusable':
+    'A password cannot begin with a dash. Everything else, spaces and other alphabets included, is fine.',
+  'tool.protect-pdf.ui.password.needed': 'Type a password to continue.',
+
+  'tool.protect-pdf.ui.permissions.heading': 'What the recipient may do',
+  'tool.protect-pdf.ui.permissions.note':
+    'Readers are asked to honour these and most of them do, but the content stays readable to anything that can open the file. Treat them as an instruction rather than a lock.',
+  'tool.protect-pdf.ui.permissions.printing': 'Print the document',
+  'tool.protect-pdf.ui.permissions.copying': 'Copy text and images out of it',
+  'tool.protect-pdf.ui.permissions.modifying': 'Change the content, fill forms, reorder pages',
+  'tool.protect-pdf.ui.permissions.annotating': 'Add comments and mark-up',
+  'tool.protect-pdf.ui.encryption.note':
+    'Encrypted with AES-256, the strongest the PDF format defines. Reading the document aloud is never restricted, so a screen reader always works.',
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',

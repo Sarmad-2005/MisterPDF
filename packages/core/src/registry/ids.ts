@@ -49,6 +49,12 @@ export const TOOL_IDS = [
   // Batch C: the four tools that convert between PDF pages and images (FR-111 to FR-114).
   'jpg-to-pdf',
   'pdf-to-jpg',
+  // Batch D: the four tools that transform the document as a whole rather than page by page
+  // (FR-116, FR-117, FR-120, FR-121). The first two are the first tools in the product not
+  // built on pdf-lib — AES-256 is beyond it — and reach qpdf through `packages/tools-client`'s
+  // one dynamic import, which is what keeps 355KB of WebAssembly off every other route
+  // (FR-501).
+  'protect-pdf',
 ] as const;
 
 /** A tool the product ships. */

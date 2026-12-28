@@ -1,8 +1,14 @@
 # MisterPDF.
 #
-# `make verify` is the gate. It runs typecheck, lint, test and licence in that order,
-# and it is what CI runs on every push and pull request. If it passes locally it passes
-# in CI; there is no second, stricter pipeline.
+# `make verify` is the gate. It runs typecheck, lint, build, test and licence in that
+# order, and it is what CI runs on every push and pull request. If it passes locally it
+# passes in CI; there is no second, stricter pipeline.
+#
+# `build` is in the gate for one test: `apps/web/src/bundle.test.ts` reads `dist` to check
+# that qpdf is fetched on interaction rather than shipped in a page bundle (FR-501). Source
+# cannot answer that question — a bundler is free to hoist a dynamic import — and the test
+# will not build for itself, because spawning a process outside `packages/engines` is INV-2.
+# The build takes about a second.
 
 # pnpm if it is on PATH, otherwise through corepack, which ships with Node.
 PNPM := $(shell command -v pnpm >/dev/null 2>&1 && echo pnpm || echo corepack pnpm)
@@ -38,7 +44,7 @@ licence: ## Fail on AGPL, GPL, SSPL or unknown licences anywhere in the tree (LI
 licence-register: ## Write the third-party component register (LIC-01)
 	node scripts/check-licences.mjs --register LICENCES.md
 
-verify: typecheck lint test licence ## The gate: typecheck, lint, test, licence
+verify: typecheck lint build test licence ## The gate: typecheck, lint, build, test, licence
 	@echo "verify: passed"
 
 clean: ## Remove build output, caches and installed dependencies

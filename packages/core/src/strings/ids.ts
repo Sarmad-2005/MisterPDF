@@ -479,6 +479,39 @@ export type PdfToJpgUiStringId =
   | 'tool.pdf-to-jpg.ui.budget.refusal'
   | 'tool.pdf-to-jpg.ui.estimate';
 
+/**
+ * Protect PDF's own form — FR-116, D-16, LEG-04.
+ *
+ * Two passwords and four permissions, which is one tool's vocabulary and nothing else's: no
+ * other route in the product asks what a recipient may do with the result.
+ *
+ * Three of these keys are not controls at all, and they are the ones this group exists for.
+ * `owner.note` explains what happens when only one password is given, which is the trap in
+ * FR-116 — with AES-256 an empty owner password lets anybody open the document, so an omitted
+ * one becomes the user password and the permissions stop being enforceable. `permissions.note`
+ * says so in the place the flags are set. `password.unusable` is the refusal for a password
+ * beginning with a dash, which the pinned engine cannot carry: a greyed-out button with no
+ * explanation is the version of that which leaves somebody retyping a password that was never
+ * going to work.
+ */
+export type ProtectUiStringId =
+  | 'tool.protect-pdf.ui.password.heading'
+  | 'tool.protect-pdf.ui.password.user'
+  | 'tool.protect-pdf.ui.password.user.hint'
+  | 'tool.protect-pdf.ui.password.owner'
+  | 'tool.protect-pdf.ui.password.owner.note'
+  | 'tool.protect-pdf.ui.password.confirm'
+  | 'tool.protect-pdf.ui.password.mismatch'
+  | 'tool.protect-pdf.ui.password.unusable'
+  | 'tool.protect-pdf.ui.password.needed'
+  | 'tool.protect-pdf.ui.permissions.heading'
+  | 'tool.protect-pdf.ui.permissions.note'
+  | 'tool.protect-pdf.ui.permissions.printing'
+  | 'tool.protect-pdf.ui.permissions.copying'
+  | 'tool.protect-pdf.ui.permissions.modifying'
+  | 'tool.protect-pdf.ui.permissions.annotating'
+  | 'tool.protect-pdf.ui.encryption.note';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -497,7 +530,8 @@ export type StringId =
   | WatermarkUiStringId
   | HeaderFooterUiStringId
   | JpgToPdfUiStringId
-  | PdfToJpgUiStringId;
+  | PdfToJpgUiStringId
+  | ProtectUiStringId;
 
 /**
  * A complete set of strings for one language.

@@ -11,6 +11,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@jspawn/qpdf-wasm": "0.0.2",
     "@misterpdf/archive": "workspace:*",
     "@misterpdf/core": "workspace:*",
     "pdf-lib": "^1.17.1",

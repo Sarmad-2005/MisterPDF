@@ -357,6 +357,28 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'many-documents',
     structuredDataType: 'WebApplication',
   }),
+  // --- Batch D: the four tools that transform the document as a whole (FR-116 to FR-121) ---
+  //
+  // FR-116. The first entry in the `secure` category, which the taxonomy has carried empty
+  // since it was written — `categories.ts` argues for naming the whole specification's groups
+  // up front, and this is that argument paying off rather than a category invented for one
+  // tool.
+  //
+  // Exactly one document, for the reason split takes one: encryption is a property of a file,
+  // and "protect these three documents with this password" is three operations with three
+  // outputs rather than one. A visitor with three files runs it three times, which is the
+  // honest shape; a route that accepted them and produced an archive would be a different tool.
+  Object.freeze({
+    id: 'protect-pdf',
+    path: '/protect-pdf',
+    category: 'secure',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**
