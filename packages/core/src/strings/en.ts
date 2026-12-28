@@ -861,6 +861,50 @@ export const en: StringCatalogue = Object.freeze({
   'tool.unlock-pdf.faq.3.answer':
     'No. The restrictions live in the encryption, so taking the encryption off takes them with it. The result opens without a password and can be printed, copied and edited by anything that reads a PDF, which is worth knowing before you pass it on to somebody.',
 
+  // --- Flatten PDF (FR-120) ----------------------------------------------------------------
+  //
+  // The copy's job here is one idea the audience does not already have: that a filled form and a
+  // flattened one look identical and behave completely differently. Somebody arrives because a
+  // form they filled printed blank, or because a colleague moved their signature stamp, and the
+  // word "flatten" explains neither. So the summary leads with the symptom rather than the term,
+  // and the answered questions carry the warning that the fields stop being fields.
+
+  'tool.flatten-pdf.title': 'Flatten a PDF form in your browser | MisterPDF',
+  'tool.flatten-pdf.meta-description':
+    'Turn filled form fields, signatures and comments into part of the page, so they print and show the same everywhere. Your file never leaves your device.',
+
+  'tool.flatten-pdf.heading': 'Flatten PDF',
+  'tool.flatten-pdf.summary':
+    'Make the filled-in values, stamps and comments part of the page itself, so they look the same everywhere and nobody can move or delete them.',
+  'tool.flatten-pdf.action': 'Flatten PDF',
+
+  'tool.flatten-pdf.steps.heading': 'How to flatten a PDF',
+  'tool.flatten-pdf.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.flatten-pdf.steps.2':
+    'Choose what to flatten: everything, the form fields alone, or the comments and stamps alone.',
+  'tool.flatten-pdf.steps.3':
+    'Press flatten PDF, then download the document. Keep the original if you may need to edit it.',
+
+  'tool.flatten-pdf.about.heading': 'About flattening a PDF',
+  'tool.flatten-pdf.about.body':
+    'A filled form does not really contain the words you typed. It contains boxes, and each box carries its value separately from the page it sits on, which is why a form that looks right on screen can print blank, show nothing in a preview, or lose everything when somebody opens it in a different reader. Signatures, stamps and comments work the same way. Flattening draws all of it into the page, in the position and at the size it appears now, and then takes the boxes away. What is left is an ordinary PDF page that every reader, printer and preview draws identically, and that nobody can edit by clicking on it. This is what to do before you send a completed form on, before you print one that matters, and before you publish a document somebody has signed. It is not reversible, which is the one thing worth being careful about: the boxes do not come back, so keep the original if the answers may still change.',
+
+  'tool.flatten-pdf.privacy.heading': 'Your file never leaves your device',
+  'tool.flatten-pdf.privacy.body':
+    'The work runs inside your browser and uses your own device to do it. Your document is not uploaded, not stored, and not sent to us, so there is no copy anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and flatten a file anyway. It still works.',
+
+  'tool.flatten-pdf.faq.heading': 'Questions',
+  'tool.flatten-pdf.faq.1.question': 'Can I edit the form again afterwards?',
+  'tool.flatten-pdf.faq.1.answer':
+    'No. The boxes are gone and the answers are part of the page, in the same way the printed words around them are. That is the point of flattening, and it is why the original is worth keeping: if an answer may still change, flatten a copy and send that instead.',
+  'tool.flatten-pdf.faq.2.question': 'Why did my filled form print blank?',
+  'tool.flatten-pdf.faq.2.answer':
+    'Because the values live in the form boxes rather than on the page, and the reader or printer you used did not draw them. Flattening puts them on the page, which is the reliable fix. It is also worth doing before sending a form to anyone whose reader you cannot predict.',
+  'tool.flatten-pdf.faq.3.question': 'Does this remove my comments?',
+  'tool.flatten-pdf.faq.3.answer':
+    'It draws them into the page, so they stay visible and stop being editable. Choose the form fields alone if you would rather keep the comments as comments. Links are left working either way, and anything hidden in the document stays hidden rather than being drawn in.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -1007,6 +1051,13 @@ export const en: StringCatalogue = Object.freeze({
   'tool.unlock-pdf.ui.result.heading': 'Your unlocked PDF is ready',
   'tool.unlock-pdf.ui.result.summary.one': 'Unlocked {count} document.',
   'tool.unlock-pdf.ui.result.summary.other': 'Unlocked {count} documents.',
+
+  'tool.flatten-pdf.ui.selection.heading': 'File to flatten',
+  'tool.flatten-pdf.ui.progress.stage.process': 'Drawing the fields into the pages',
+  'tool.flatten-pdf.ui.progress.stage.assemble': 'Building the flattened PDF',
+  'tool.flatten-pdf.ui.result.heading': 'Your flattened PDF is ready',
+  'tool.flatten-pdf.ui.result.summary.one': 'Flattened {count} document.',
+  'tool.flatten-pdf.ui.result.summary.other': 'Flattened {count} documents.',
 
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
@@ -1184,6 +1235,21 @@ export const en: StringCatalogue = Object.freeze({
     'You need the password, and you need to be allowed to remove it. If this document is not yours, ask whoever it belongs to first.',
   'tool.unlock-pdf.ui.no-recovery':
     'A forgotten password cannot be recovered, here or anywhere. Nothing on this site guesses passwords or tries lists of them.',
+
+  // --- Flatten PDF: what to flatten (FR-120) --------------------------------------------
+  //
+  // Three choices and a warning. The warning is not a courtesy: flattening is the one operation
+  // in the product whose result silently lacks something the input had, and the interface is the
+  // last place anybody will read that before it happens.
+
+  'tool.flatten-pdf.ui.target.heading': 'What to flatten',
+  'tool.flatten-pdf.ui.target.everything': 'Everything: form fields, signatures and comments',
+  'tool.flatten-pdf.ui.target.form-fields': 'Form fields only, keeping comments editable',
+  'tool.flatten-pdf.ui.target.annotations': 'Comments and stamps only, keeping the form fillable',
+  'tool.flatten-pdf.ui.target.note':
+    'Anything hidden in the document stays hidden, and links keep working.',
+  'tool.flatten-pdf.ui.irreversible':
+    'This cannot be undone. The fields stop being fields, so keep the original if the answers may still change.',
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',

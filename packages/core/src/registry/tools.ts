@@ -396,6 +396,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-120. `edit` rather than `secure`: flattening is not a protection measure and must not be
+  // presented beside the two tools that are. A flattened form cannot be edited by accident, but
+  // nothing about it is confidential — the values are page content, and content is readable.
+  Object.freeze({
+    id: 'flatten-pdf',
+    path: '/flatten-pdf',
+    category: 'edit',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

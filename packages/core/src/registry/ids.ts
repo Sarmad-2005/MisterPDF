@@ -56,6 +56,9 @@ export const TOOL_IDS = [
   // (FR-501).
   'protect-pdf',
   'unlock-pdf',
+  // The other two of Batch D stay on pdf-lib: flattening and metadata are page-tree and
+  // catalogue work, which is what pdf-lib is for, and neither route loads qpdf.
+  'flatten-pdf',
 ] as const;
 
 /** A tool the product ships. */

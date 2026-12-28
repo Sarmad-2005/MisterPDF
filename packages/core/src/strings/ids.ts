@@ -535,6 +535,27 @@ export type UnlockUiStringId =
   | 'tool.unlock-pdf.ui.authorisation'
   | 'tool.unlock-pdf.ui.no-recovery';
 
+/**
+ * Flatten PDF's own vocabulary — FR-120.
+ *
+ * Three words for the three things that can be flattened, and one sentence saying the change
+ * cannot be undone. None of it has a counterpart on another route: nothing else in the product
+ * offers "the form but not the comments", so this is its own vocabulary rather than a slot every
+ * tool fills.
+ *
+ * `irreversible` is the one that earns its place. Flattening is the only client-tier operation
+ * whose output silently loses a capability the input had — the fields stop being fields, and
+ * nothing in the resulting file records that they ever were. UI-10 asks for cause and corrective
+ * action on a failure; this is the same courtesy before a success nobody can reverse.
+ */
+export type FlattenUiStringId =
+  | 'tool.flatten-pdf.ui.target.heading'
+  | 'tool.flatten-pdf.ui.target.everything'
+  | 'tool.flatten-pdf.ui.target.form-fields'
+  | 'tool.flatten-pdf.ui.target.annotations'
+  | 'tool.flatten-pdf.ui.target.note'
+  | 'tool.flatten-pdf.ui.irreversible';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -555,7 +576,8 @@ export type StringId =
   | JpgToPdfUiStringId
   | PdfToJpgUiStringId
   | ProtectUiStringId
-  | UnlockUiStringId;
+  | UnlockUiStringId
+  | FlattenUiStringId;
 
 /**
  * A complete set of strings for one language.

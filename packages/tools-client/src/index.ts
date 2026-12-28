@@ -112,3 +112,14 @@ export type { DocumentPermissions, ProtectPdfOptions } from './protect-pdf/prote
 // rather than a line in a policy, and the suite counts the invocations.
 export { unlockPdf } from './unlock-pdf/unlock-pdf.js';
 export type { UnlockPdfOptions } from './unlock-pdf/unlock-pdf.js';
+
+// FR-120. Form fields and annotations become page content. pdf-lib, not qpdf: this is page-tree
+// and content-stream work, and `apps/web/src/bundle.test.ts` derives which routes reach the
+// engine from the source, so a tool that does not import `../qpdf/` is asserted not to ship it.
+//
+// `FlattenTarget` is exported because the island renders one control per member and a
+// programmatic caller (FR-601) needs to name one; the geometry in `appearance.ts` and the
+// annotation walk in `annotations.ts` are not, because they are how this tool works rather than
+// what it offers.
+export { flattenPdf } from './flatten-pdf/flatten-pdf.js';
+export type { FlattenPdfOptions, FlattenTarget } from './flatten-pdf/flatten-pdf.js';
