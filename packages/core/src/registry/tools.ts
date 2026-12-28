@@ -274,6 +274,19 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-108. `edit` rather than `organise`: it adds something to a page rather than changing
+  // which pages there are, and the category taxonomy puts FR-108 to FR-110 here.
+  Object.freeze({
+    id: 'add-page-numbers',
+    path: '/add-page-numbers',
+    category: 'edit',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

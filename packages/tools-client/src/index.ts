@@ -32,3 +32,6 @@ export type { QuarterTurns, RotatePagesOptions } from './rotate-pages/rotate-pag
 // interface, so the preview and the output cannot disagree about where a mark lands.
 export { cropPdf } from './crop-pdf/crop-pdf.js';
 export type { CropPdfOptions } from './crop-pdf/crop-pdf.js';
+
+export { addPageNumbers } from './add-page-numbers/add-page-numbers.js';
+export type { AddPageNumbersOptions } from './add-page-numbers/add-page-numbers.js';

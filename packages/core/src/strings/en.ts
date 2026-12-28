@@ -593,6 +593,43 @@ export const en: StringCatalogue = Object.freeze({
   'tool.crop-pdf.faq.3.answer':
     'Barely, and usually not at all. The content that is now outside the visible area is still stored in the file, so the size stays about the same — only the instruction about what to display has changed. Compress PDF is the tool for making a file smaller.',
 
+  // --- Add page numbers (FR-108) ----------------------------------------------------------
+
+  'tool.add-page-numbers.title': 'Add page numbers to a PDF | MisterPDF',
+  'tool.add-page-numbers.meta-description':
+    'Number the pages of a PDF, starting from any value, in the position and format you choose. Your file never leaves your device. Free, no sign-up.',
+
+  'tool.add-page-numbers.heading': 'Add page numbers',
+  'tool.add-page-numbers.summary':
+    'Number the pages of a PDF. Choose where the number sits, what it says, and which page counts as the first one.',
+  'tool.add-page-numbers.action': 'Add page numbers',
+
+  'tool.add-page-numbers.steps.heading': 'How to add page numbers to a PDF',
+  'tool.add-page-numbers.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.add-page-numbers.steps.2':
+    'Pick a position on the preview, choose a format, and set the number the first page should get.',
+  'tool.add-page-numbers.steps.3': 'Press add page numbers, then download the numbered PDF.',
+
+  'tool.add-page-numbers.about.heading': 'About page numbers',
+  'tool.add-page-numbers.about.body':
+    'Numbers are drawn onto the pages as real text, in a standard font that every PDF reader already has, so nothing is rendered to an image and the file barely grows even on a long document. You choose the position from a grid of nine points and nudge it from there, which is how you get a number that clears a header your document already has. The starting value exists because documents rarely begin at page one: a report with a cover and a contents page in front of it should have its body numbered from one, and setting the start to one while choosing only the body pages does exactly that. Numbering follows the pages you chose rather than their position in the file, so the first page you selected gets the first number. Pages you did not choose are left completely untouched.',
+
+  'tool.add-page-numbers.privacy.heading': 'Your file never leaves your device',
+  'tool.add-page-numbers.privacy.body':
+    'Numbering runs inside your browser and uses your own device to do the work. Your document is not uploaded, not stored, and not sent to us, so there is no copy of it anywhere for us to delete afterwards. You can check this for yourself: once the page has loaded, turn off your internet connection and add numbers anyway. It still works.',
+
+  'tool.add-page-numbers.faq.heading': 'Questions',
+  'tool.add-page-numbers.faq.1.question': 'My document already has a cover page. Can I start numbering at the third page?',
+  'tool.add-page-numbers.faq.1.answer':
+    'Yes, and it is what the starting value is for. Choose the pages from the third onward and leave the start at one, and the third page of the file becomes page one. The cover and the contents page are left with nothing on them.',
+  'tool.add-page-numbers.faq.2.question': 'Can I remove the numbers afterwards?',
+  'tool.add-page-numbers.faq.2.answer':
+    'Not with this tool. The number becomes part of the page content once it is drawn, in the same way text typed in a word processor becomes part of the document. Keep your original file if you might want to go back, or number a copy.',
+  'tool.add-page-numbers.faq.3.question': 'Which languages can the numbers be in?',
+  'tool.add-page-numbers.faq.3.answer':
+    'Any language written in the Latin alphabet, including the words around the number such as "Page" and "of". Scripts outside it, Urdu and Arabic among them, cannot be drawn with the built-in font this tool uses and are refused rather than drawn as empty boxes. Plain digits work everywhere.',
+
   // --- The overlay positioner (FR-107 to FR-110) ------------------------------------------
   //
   // Shared, because none of it names the operation. "Move right" is the same instruction
@@ -688,6 +725,13 @@ export const en: StringCatalogue = Object.freeze({
   'tool.crop-pdf.ui.result.summary.one': 'Cropped {count} page.',
   'tool.crop-pdf.ui.result.summary.other': 'Cropped {count} pages.',
 
+  'tool.add-page-numbers.ui.selection.heading': 'Choose pages to number',
+  'tool.add-page-numbers.ui.progress.stage.process': 'Numbering the pages',
+  'tool.add-page-numbers.ui.progress.stage.assemble': 'Building the numbered PDF',
+  'tool.add-page-numbers.ui.result.heading': 'Your numbered PDF is ready',
+  'tool.add-page-numbers.ui.result.summary.one': 'Numbered {count} page.',
+  'tool.add-page-numbers.ui.result.summary.other': 'Numbered {count} pages.',
+
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
   'tool.rotate-pages.ui.turn.heading': 'Which way to turn',
@@ -707,6 +751,25 @@ export const en: StringCatalogue = Object.freeze({
   'tool.crop-pdf.ui.size.height': 'Height (% of the page)',
   'tool.crop-pdf.ui.nudge.x': 'Move right (% of the page)',
   'tool.crop-pdf.ui.nudge.y': 'Move up (% of the page)',
+  // --- Add page numbers: its own form (FR-108) ------------------------------------------
+
+  'tool.add-page-numbers.ui.position.heading': 'Where the number goes',
+  'tool.add-page-numbers.ui.format.heading': 'What it says',
+  // Each format is a label somebody reads and a template drawn into their document. The
+  // template is the translated artefact: a German catalogue changes what appears on the page,
+  // which is not something a format name in code could ever have allowed.
+  'tool.add-page-numbers.ui.format.plain': '1',
+  'tool.add-page-numbers.ui.format.plain.template': '{n}',
+  'tool.add-page-numbers.ui.format.of-total': '1 of 10',
+  'tool.add-page-numbers.ui.format.of-total.template': '{n} of {total}',
+  'tool.add-page-numbers.ui.format.page-number': 'Page 1',
+  'tool.add-page-numbers.ui.format.page-number.template': 'Page {n}',
+  'tool.add-page-numbers.ui.format.page-of-total': 'Page 1 of 10',
+  'tool.add-page-numbers.ui.format.page-of-total.template': 'Page {n} of {total}',
+
+  'tool.add-page-numbers.ui.start-at': 'First page is numbered',
+  'tool.add-page-numbers.ui.font-size': 'Text size (points)',
+
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',
 });

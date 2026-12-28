@@ -340,6 +340,33 @@ export type CropUiStringId =
   // on — FR-122 is the tool for removing, and it is safety-critical.
   | 'tool.crop-pdf.ui.not-redaction';
 
+/**
+ * Add page numbers' own form — FR-108, D-16, UI-11.
+ *
+ * The four formats FR-108 asks for are here as **pairs**: a label somebody reads while
+ * choosing, and a template that is drawn into their document. The second is the unusual one
+ * and is the point — "Page 3 of 10" contains two English words that end up inside the output
+ * file, where no translation could ever reach them if the tool assembled the sentence itself.
+ * So the tool takes a template, the catalogue holds it, and a translator who changes
+ * `format.page-of-total.template` changes what appears on the page.
+ *
+ * `{n}` and `{total}` are substituted by the tool. A translator moves them; they are not
+ * words.
+ */
+export type PageNumbersUiStringId =
+  | 'tool.add-page-numbers.ui.position.heading'
+  | 'tool.add-page-numbers.ui.format.heading'
+  | 'tool.add-page-numbers.ui.format.plain'
+  | 'tool.add-page-numbers.ui.format.plain.template'
+  | 'tool.add-page-numbers.ui.format.of-total'
+  | 'tool.add-page-numbers.ui.format.of-total.template'
+  | 'tool.add-page-numbers.ui.format.page-number'
+  | 'tool.add-page-numbers.ui.format.page-number.template'
+  | 'tool.add-page-numbers.ui.format.page-of-total'
+  | 'tool.add-page-numbers.ui.format.page-of-total.template'
+  | 'tool.add-page-numbers.ui.start-at'
+  | 'tool.add-page-numbers.ui.font-size';
+
 export type StringId =
   | ErrorStringId
   | LabelStringId
@@ -353,7 +380,8 @@ export type StringId =
   | SplitUiStringId
   | ExtractUiStringId
   | RotateUiStringId
-  | CropUiStringId;
+  | CropUiStringId
+  | PageNumbersUiStringId;
 
 /**
  * A complete set of strings for one language.

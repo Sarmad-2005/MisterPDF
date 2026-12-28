@@ -190,3 +190,4 @@ export async function mediaBoxesOf(
   const document = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
   return document.getPages().map((page) => page.getMediaBox());
 }
+

@@ -874,3 +874,12 @@ body {
   color: var(--mp-ink);
   font-size: 0.9375rem;
 }
+
+/* A radio inside the positioner's control column (FR-108, FR-109, FR-110). */
+.mp-overlay__option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  cursor: pointer;
+}

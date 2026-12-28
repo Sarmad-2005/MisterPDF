@@ -14,6 +14,7 @@ import { formatDuration, formatList, formatMegabytes, interpolate, renderString 
 import { ERROR_BRANCH_FIXTURES, ERROR_FIXTURES } from '../errors/fixtures.js';
 import { ERROR_KINDS } from '../errors/kinds.js';
 import { renderUserMessage } from '../errors/render.js';
+import { TOKEN_NAMES } from '../layout/tokens.js';
 
 const entries = Object.entries(en);
 
@@ -39,7 +40,18 @@ describe('the English catalogue', () => {
   // rest. Checking both against one merged set would let a typo in an error template be
   // satisfied by a parameter only a component passes.
   const RENDERER_PARAMS = ['expectation', 'detected', 'accepted', 'limit', 'actual', 'wait', 'phase', 'value'];
-  const COMPONENT_PARAMS = ['count', 'position', 'completed', 'total', 'limit'];
+  const COMPONENT_PARAMS = [
+    'count',
+    'position',
+    'completed',
+    'total',
+    'limit',
+    // The overlay positioner's own readouts (FR-107 to FR-110). The value is inside the
+    // sentence rather than beside it in the markup, because a language that writes the unit
+    // before the number cannot be translated by a catalogue that owns only the label.
+    'percent',
+    'degrees',
+  ];
 
   it('uses only placeholders the error renderer supplies', () => {
     const known = new Set(RENDERER_PARAMS);
@@ -54,10 +66,36 @@ describe('the English catalogue', () => {
   it('uses only placeholders a component supplies', () => {
     const known = new Set(COMPONENT_PARAMS);
     for (const [id, text] of entries) {
-      const componentPrefixes = ['tool.', 'selection.', 'progress.', 'result.', 'split.'];
+      const componentPrefixes = ['tool.', 'selection.', 'progress.', 'result.', 'split.', 'overlay.'];
       if (!componentPrefixes.some((prefix) => id.startsWith(prefix))) continue;
+      // A template is not rendered by a component at all — see the block below.
+      if (id.endsWith('.template')) continue;
       for (const match of text.matchAll(/\{(\w+)\}/g)) {
         expect(known, `${id} uses {${match[1]}}`).toContain(match[1]);
+      }
+    }
+  });
+
+  /**
+   * The third producer — FR-108, FR-110.
+   *
+   * A `.template` entry is not rendered by anything in the interface. It is handed to a tool,
+   * which substitutes its tokens and draws the result **into the user's document** — which is
+   * why the words live in the catalogue at all: a tool that assembled "Page 3 of 10" itself
+   * would have baked English into every output file, in the one place no translation could
+   * reach (UI-11).
+   *
+   * So a template's placeholders are checked against the token list rather than against the
+   * component parameters, and the check that matters is the one `expandTokens` makes: a
+   * template whose token the expander does not know is drawn onto somebody's page with the
+   * braces still in it.
+   */
+  it('uses only tokens a tool substitutes, in the templates it draws', () => {
+    const templates = entries.filter(([id]) => id.endsWith('.template'));
+    expect(templates.length).toBeGreaterThan(0);
+    for (const [id, text] of templates) {
+      for (const match of text.matchAll(/\{(\w+)\}/g)) {
+        expect(TOKEN_NAMES as readonly string[], `${id} uses {${match[1]}}`).toContain(match[1]);
       }
     }
   });

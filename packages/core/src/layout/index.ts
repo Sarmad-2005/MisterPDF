@@ -21,3 +21,6 @@ export {
   OVERLAY_ANCHORS,
   WHOLE_PAGE,
 } from './placement.js';
+
+export type { TokenName, TokenValues } from './tokens.js';
+export { expandTokens, TOKEN_NAMES } from './tokens.js';
