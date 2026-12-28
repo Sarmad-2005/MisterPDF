@@ -32,6 +32,30 @@ export {
 export { SelectionList, type SelectedFile, type SelectionListProps } from './selection/SelectionList.js';
 export { moveItem, removeItem } from './selection/reorder.js';
 
+// The page grid (FR-103 to FR-106), in three pieces: the set arithmetic a pointing device
+// produces, the render lifecycle, and the shell that draws it. The engine is not among them
+// — a renderer arrives as a function, for the reason `useToolRun` takes a worker factory.
+export { PageSelector, type PageSelectorProps } from './pages/PageSelector.js';
+export {
+  NO_PAGES,
+  clearPages,
+  extendSelection,
+  invertPages,
+  isPageSelected,
+  selectEveryPage,
+  togglePage,
+  type PageSelection,
+} from './pages/selection.js';
+export {
+  thumbnailFailureOf,
+  usePageThumbnails,
+  type PageThumbnail,
+  type RenderThumbnails,
+  type ThumbnailRequest,
+  type ThumbnailState,
+  type UsePageThumbnailsOptions,
+} from './pages/thumbnails.js';
+
 export { runTool, type ToolRunRequest } from './run/run.js';
 export { useToolRun, type ToolRun, type ToolRunPhase, type UseToolRunOptions } from './run/useToolRun.js';
 

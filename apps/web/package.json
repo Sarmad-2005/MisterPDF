@@ -12,6 +12,7 @@
     "@misterpdf/tools-client": "workspace:*",
     "@misterpdf/ui": "workspace:*",
     "astro": "^7.5.3",
+    "pdfjs-dist": "6.5.438",
     "preact": "^10.29.8"
   },
   "devDependencies": {

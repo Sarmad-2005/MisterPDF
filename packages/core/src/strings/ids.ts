@@ -177,6 +177,19 @@ export type UiStringId =
   | 'selection.remove'
   | 'selection.clear'
   | 'selection.position'
+  // The page grid (FR-103 to FR-106). Four tools show a document's pages and ask the user to
+  // choose among them, and every word here describes the grid rather than the operation: the
+  // heading above it is per tool and arrives as a prop, exactly as the selection list's does.
+  // `page-label` is the accessible name of one page's button, which is the whole of UI-07 for
+  // this component — a grid of pictures with no names is the classic way to fail it.
+  | 'pages.chosen.one'
+  | 'pages.chosen.other'
+  | 'pages.select-hint'
+  | 'pages.page-label'
+  | 'pages.select-all'
+  | 'pages.invert'
+  | 'pages.clear'
+  | 'pages.drawing'
   // Rejections at intake, which are taxonomy errors rendered the same way as any other
   // failure. These are the labels around them, not the messages themselves.
   | 'rejection.heading'

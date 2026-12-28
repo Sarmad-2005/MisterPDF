@@ -174,6 +174,34 @@ export const en: StringCatalogue = Object.freeze({
   'selection.clear': 'Remove all',
   'selection.position': 'Position {position} of {total}',
 
+  // --- The page grid (FR-103 to FR-106) -------------------------------------------------
+  //
+  // Shared, because none of these sentences names what the tool is doing to the document —
+  // the heading over the grid does, and it is per tool (D-16).
+
+  // The plural turns on `total`, not on `count`, because `pages` agrees with the document's
+  // length rather than with how much of it is chosen: "0 of 1 page chosen" and "3 of 10 pages
+  // chosen" are both right, and keying it the other way produces "1 of 10 page chosen".
+  'pages.chosen.one': '{count} of {total} page chosen.',
+  'pages.chosen.other': '{count} of {total} pages chosen.',
+  // Both the pointer gesture and its keyboard equivalent, because the keyboard one is
+  // invisible and the people who need it are the people UI-07 is about. Shift+Enter and
+  // Shift+Space carry the same modifier the mouse does, so there is one code path and two
+  // ways in.
+  'pages.select-hint': 'Press a page to choose it. Hold Shift to choose a run of pages.',
+  // The accessible name of one page. A grid of pictures with no names is the classic way to
+  // fail WCAG, and the number is what the user counts from — one, not zero.
+  'pages.page-label': 'Page {page}',
+  'pages.select-all': 'Select all',
+  // Not "Invert selection": the shorter one is what fits on a 360px viewport beside two
+  // other controls (CON-07), and there is nothing else on the screen it could invert.
+  'pages.invert': 'Invert',
+  'pages.clear': 'Clear',
+  // Shown while the pages are still being drawn. A long document is drawn a page at a time
+  // and the grid is usable before it finishes, so this says what is still happening rather
+  // than standing in for the grid.
+  'pages.drawing': 'Drawing your pages…',
+
   'rejection.heading': 'Some files were not added',
   'rejection.dismiss': 'Dismiss',
 
