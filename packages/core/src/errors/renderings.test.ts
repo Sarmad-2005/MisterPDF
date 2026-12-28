@@ -148,6 +148,23 @@ describe('the user-facing message (UI-10)', () => {
     // read "can't work with  files" with a hole where the format name would be.
     expect(renderUserMessage(unknown, en)).toContain("couldn't tell what kind of file");
   });
+
+  it('does not tell someone their PDF is not a PDF when the problem is inside it', () => {
+    const featured = ERROR_BRANCH_FIXTURES.filter(
+      (error) => error.kind === 'UnsupportedFormat' && error.detail.feature !== undefined,
+    );
+    // One fixture per feature, so a value added to the union without a fixture shows here.
+    expect(featured).toHaveLength(2);
+    const messages = featured.map((error) => renderUserMessage(error, en));
+    for (const message of messages) {
+      // The contradiction the variant exists to avoid: "can't work with PDF files … PDF".
+      expect(message).not.toContain("can't work with");
+      expect(message).not.toContain('Upload one of these instead');
+      expect(message).toContain('Choose a different document.');
+    }
+    expect(messages[0]).toContain('XFA form');
+    expect(messages[1]).toContain("doesn't have any form fields");
+  });
 });
 
 describe('the API rendering (CI-08)', () => {

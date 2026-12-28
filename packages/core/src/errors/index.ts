@@ -3,6 +3,7 @@ export { asFileContent, asFileName } from './forbidden.js';
 export type {
   CorruptionStage,
   DetailFor,
+  DocumentFeature,
   EngineCapability,
   ErrorDetail,
   ErrorKind,

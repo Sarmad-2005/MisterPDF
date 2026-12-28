@@ -47,6 +47,13 @@ export const ERROR_FIXTURES: Readonly<Record<ErrorKind, ToolError>> = Object.fre
 export const ERROR_BRANCH_FIXTURES: readonly ToolError[] = Object.freeze([
   // Unidentifiable file: takes the `cause-unknown` entry instead of `cause`.
   createError('UnsupportedFormat', { detected: 'unknown', accepted: ['pdf'] }),
+  // The right format with the wrong contents: each feature takes its own cause entry.
+  createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'xfa-form' }),
+  createError('UnsupportedFormat', {
+    detected: 'pdf',
+    accepted: ['pdf'],
+    feature: 'no-form-fields',
+  }),
   // Single accepted format: exercises the list formatter's one-item path.
   createError('UnsupportedFormat', { detected: 'zip', accepted: ['pdf'] }),
   // Under two minutes: seconds rather than minutes.

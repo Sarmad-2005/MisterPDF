@@ -86,6 +86,29 @@ export type InputExpectation =
   | 'position';
 
 /**
+ * What about an accepted file's own contents stops a tool working on it.
+ *
+ * `UnsupportedFormat` on its own says "wrong kind of file", and for a PDF handed to a PDF
+ * tool that is a contradiction: the format is right and something inside it is not. The
+ * two directions this can take are a feature present in a flavour the tool cannot handle,
+ * and a feature the operation requires that the document does not have — so the union
+ * names the obstacle rather than the file type, and the renderer gives each value its own
+ * sentence instead of filling one sentence with a format name that was never the problem.
+ *
+ * Enumerated, like every other detail field in this file, so nothing read out of the
+ * document can travel with it (SEC-11, FR-720).
+ *
+ * Values are added when a tool needs one, and each addition owes a catalogue entry: the
+ * cause key is a template literal over this union, so a new value is a compile error in
+ * `en.ts` until the words exist.
+ */
+export type DocumentFeature =
+  /** FR-119: an XFA form rather than an AcroForm. A different technology, not a variant. */
+  | 'xfa-form'
+  /** FR-119: no interactive form in the document, so there is nothing to fill in. */
+  | 'no-form-fields';
+
+/**
  * Where a document failed to parse. Structural only: the stage is about the file's
  * architecture, never its content.
  */
@@ -134,10 +157,17 @@ export interface ErrorDetail {
   /** What the input was supposed to be. Never what was entered. */
   InvalidInput: { readonly expectation: InputExpectation };
 
-  /** `detected` is `'unknown'` when content inspection could not identify the file. */
+  /**
+   * `detected` is `'unknown'` when content inspection could not identify the file.
+   *
+   * `feature` is present only when the format itself was acceptable and something in the
+   * document was not — see `DocumentFeature`. When it is present the renderer uses it and
+   * ignores `detected`, because a message naming the format would contradict itself.
+   */
   UnsupportedFormat: {
     readonly detected: FormatId | 'unknown';
     readonly accepted: readonly FormatId[];
+    readonly feature?: DocumentFeature;
   };
 
   /** FR-221: the limit is stated to the user, so both figures are needed. */

@@ -27,6 +27,11 @@ export const en: StringCatalogue = Object.freeze({
   'error.unsupported-format.cause': "This tool can't work with {detected} files.",
   'error.unsupported-format.cause-unknown': "We couldn't tell what kind of file this is.",
   'error.unsupported-format.action': 'Upload one of these instead: {accepted}.',
+  'error.unsupported-format.cause-feature.xfa-form':
+    "This PDF's form is an XFA form, which is a different kind of form from the one this tool can fill in.",
+  'error.unsupported-format.cause-feature.no-form-fields':
+    "This PDF doesn't have any form fields to fill in.",
+  'error.unsupported-format.action-feature': 'Choose a different document.',
 
   'error.file-too-large.cause':
     'This file is {actual}, which is larger than the {limit} we can accept.',

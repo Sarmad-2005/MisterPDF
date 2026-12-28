@@ -47,6 +47,16 @@ function resolveMessage(error: ToolError, catalogue: StringCatalogue): ResolvedM
 
     case 'UnsupportedFormat': {
       const accepted = error.detail.accepted.map((format) => catalogue[`label.format.${format}`]);
+      // The format was right and something inside the document was not. Naming the format
+      // here would tell the person their PDF is not a PDF, so the feature gets its own
+      // sentence and the format is not mentioned at all.
+      if (error.detail.feature !== undefined) {
+        return {
+          cause: `error.unsupported-format.cause-feature.${error.detail.feature}`,
+          action: 'error.unsupported-format.action-feature',
+          params: { accepted: formatList(catalogue, accepted) },
+        };
+      }
       return {
         cause:
           error.detail.detected === 'unknown'

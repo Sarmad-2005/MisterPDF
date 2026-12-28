@@ -14,6 +14,7 @@
  */
 
 import type {
+  DocumentFeature,
   FormatId,
   InputExpectation,
   NetworkPhase,
@@ -30,6 +31,8 @@ export type ErrorStringId =
   | 'error.unsupported-format.cause'
   | 'error.unsupported-format.cause-unknown'
   | 'error.unsupported-format.action'
+  | `error.unsupported-format.cause-feature.${DocumentFeature}`
+  | 'error.unsupported-format.action-feature'
   | 'error.file-too-large.cause'
   | 'error.file-too-large.action'
   | 'error.password-required.cause'
