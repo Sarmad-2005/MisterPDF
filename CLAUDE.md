@@ -142,14 +142,28 @@ saying what it does. A variable that is not in that file does not exist.
 ### INV-5 — Routes, navigation, sitemap and metadata come from the registry
 
 The tool registry in `packages/core` is the single source of truth for which tools
-exist. Routes, navigation, the sitemap, and per-route title, meta description, canonical
-URL and structured data are all generated from it. Adding a tool means adding a registry
-entry and a tool module. It touches no routing code.
+exist. Routes, navigation, the tools index, the sitemap, `robots.txt`, and per-route
+title, meta description, canonical URL and structured data are all generated from it.
+Adding a tool means adding a registry entry and a tool module. It touches no routing code.
 
-Enforced by a test that fails on a registry/route mismatch, in both directions: a
-registry entry with no route, and a route with no registry entry. That test does not
-exist yet because neither routes nor the registry do. **It is required by the change that
-introduces them** — see the definition of done.
+An entry carries structural facts only — slug, route, category, tier, accepted formats,
+minimum input, output shape, structured-data type — and no prose. The display name,
+description, search-result title and meta description are catalogue entries derived from
+the slug by `toolStringId`, because UI-11 requires Urdu to be addable without a code
+change and a sentence on a registry entry is a second place text lives, invisible to the
+catalogue's completeness type. `category` exists for the set rather than for the tool, is
+what the index groups by, and is never a path segment: DC-02 keeps routes flat.
+
+Enforced by tests that fail on a mismatch in every direction there is one: a registry
+entry with no route, a route with no registry entry, a client-tier entry with no island
+mount, a client-tier entry whose tool module the package does not export, and two entries
+sharing a slug. The duplicate check is a function exercised against a registry that *is*
+broken — asserting that today's entries are distinct asserts nothing about the code.
+
+The claim itself is also asserted, not inferred: `routes.test.ts` scans the shared route
+sources for any tool identifier, so a template that branches on which tool it is rendering
+fails. That assertion would not have passed before the island mounting moved out of
+`[tool].astro` (D-15).
 
 Each generated route is still a static document, complete before any JavaScript runs,
 carrying the substantive explanatory content the advertising network requires. WASM
@@ -183,7 +197,7 @@ A pnpm workspace. `apps/*` are deployables; `packages/*` are libraries.
 
 | Path | Owns |
 | --- | --- |
-| `apps/web` | The public site; one statically pre-rendered route per tool |
+| `apps/web` | The public site; one statically pre-rendered route per tool. `src/islands/mounts/` is one `.astro` file per client tool, found by slug, which is the part of a route the registry cannot generate (D-15) |
 | `apps/api` | The server tier: HTTP surface, job lifecycle, isolated workers, accounts, programmatic interface |
 | `packages/core` | Tool contract, tool registry, error taxonomy, page ranges, output-name derivation, the analytics event, shared types. The registry is what routes and metadata are generated from (INV-5) |
 | `packages/tools-client` | Client tool modules that run in the browser, off the main thread. `src/pdf-lib/` is the shared engine module every pdf-lib tool uses; `src/testing/` is the shared harness and the generated INV-1/INV-6 proofs |
@@ -235,11 +249,23 @@ would quietly become the real rule.
 
 **None of the three sees a `.astro` file.** dependency-cruiser parses JavaScript and
 TypeScript, and the lint rules' `files` globs are `.ts`/`.tsx`, so the route templates in
-`apps/web/src/pages` are outside all of it. `astro check` type-checks their frontmatter and
-the registry/route test covers what they generate, but a route template importing something
-it should not would compile and pass. Narrow — a route's job is to mount an island, and
-`[tool].astro` is the one file in that position — and it is the gap D-15 would close, by
-moving the island mounting into a `.ts` registry the rules can see.
+`apps/web/src/pages` and the island mounts in `apps/web/src/islands/mounts` are outside all
+of it. `astro check` type-checks their frontmatter and the registry/route test covers what
+they generate, but a template importing something it should not would compile and pass.
+
+D-15 expected to shrink that gap by moving the island mounting into a `.ts` registry the
+rules can see. It grew instead, by one file per client tool, and the reason is a constraint
+rather than a preference: Astro resolves a `client:*` directive from the imports of the
+template carrying it, so a component arriving from a TypeScript lookup table fails the build
+with `NoMatchingImport`. The table was written first; the build refused it. What does
+resolve dynamically is an Astro component, so each tool owns one `.astro` file under
+`islands/mounts`, named for its slug, holding its own directive beside its own import.
+
+What holds the line there is `routes.test.ts`, which asserts the correspondence in both
+directions and checks each mount names its own island, takes configuration as props rather
+than importing the config module, and is given an output bound exactly when its registry
+entry says it produces many documents. Weaker than a graph rule, and the trade is explicit:
+a per-tool file nothing lints, in exchange for shared route code no tool appears in.
 
 The same `no-restricted-imports` rule carries INV-2 and INV-3: process-spawning modules
 and known engine libraries are banned outside `packages/engines`, and queue and database

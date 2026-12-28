@@ -403,8 +403,22 @@ describe('route content', () => {
     // UI-09 asks for a persistent indicator, and FR-100 is the product's differentiator. Both
     // are worth least if they appear only once processing has started.
     const source = sourceOf(GENERATED_PAGE);
-    expect(source).toContain("ui('intake.no-upload-notice')");
+    expect(source).toContain('intake.no-upload-notice');
     expect(en['intake.no-upload-notice' as StringId].length).toBeGreaterThan(20);
+  });
+
+  it('states the claim that is true for the tier, and not the other one', () => {
+    // Found by putting a server-tier entry through the generated route: the footer rendered
+    // "Your files are not uploaded" on a page for a conversion that uploads. UI-09 says the
+    // indicator must not appear where it would be false, and FR-200 requires the disclosure
+    // the other way round. Which one is true is `tier`, which the registry already carries.
+    const source = sourceOf(GENERATED_PAGE);
+    expect(source).toContain("tool.tier === 'client'");
+    expect(source).toContain('intake.upload-notice');
+    expect(en['intake.upload-notice' as StringId].length).toBeGreaterThan(20);
+    // The two must not say the same thing, which is the only way this can be got wrong
+    // without anybody noticing.
+    expect(en['intake.upload-notice' as StringId]).not.toBe(en['intake.no-upload-notice' as StringId]);
   });
 
   it('gives the index its own words rather than a tool route\'s', () => {

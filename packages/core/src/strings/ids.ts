@@ -144,7 +144,14 @@ export type UiStringId =
   | 'intake.accepted-formats'
   // UI-09: a persistent indicator that the file is not uploaded. Persistent means it is
   // in the pre-rendered document, not drawn once processing starts.
+  //
+  // Two notices, chosen by the registry entry's tier, because UI-09's indicator must not
+  // appear on a route where it would be false and FR-200 requires the opposite disclosure:
+  // a server-tier route has to say that the file *is* uploaded. The route template rendered
+  // the client notice unconditionally until a server-tier entry was put through it and the
+  // generated page claimed nothing was uploaded about a conversion that uploads.
   | 'intake.no-upload-notice'
+  | 'intake.upload-notice'
   // DC-01: the route is a complete document before any script runs, so a visitor with
   // JavaScript off reads the whole page. What they cannot do is use the tool, and saying
   // why turns the limitation into the differentiator rather than a dead end.

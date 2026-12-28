@@ -195,7 +195,8 @@ const structuredData = [
     </section>
 
     <footer class="mp-page__footer">
-      <p>{ui('intake.no-upload-notice')}</p>
+      {/* UI-09, FR-200: which claim is true here is the registry's `tier`, not the page's. */}
+      <p>{ui(tool.tier === 'client' ? 'intake.no-upload-notice' : 'intake.upload-notice')}</p>
     </footer>
   </main>
 </Base>

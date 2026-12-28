@@ -33,16 +33,22 @@
  * ## What it does not see: .astro files
  *
  * dependency-cruiser parses JavaScript and TypeScript, not Astro components, so the route
- * templates in `apps/web/src/pages` are absent from the graph — and so are the imports they
- * make, which today includes both islands. The ESLint boundary rules do not cover them
- * either; their `files` globs are `.ts`/`.tsx`.
+ * templates in `apps/web/src/pages` are absent from the graph — and so are the island mounts
+ * in `apps/web/src/islands/mounts`, one per client tool, which is where the imports now are.
+ * The ESLint boundary rules do not cover them either; their `files` globs are `.ts`/`.tsx`.
  *
  * What covers them is `astro check` inside `make typecheck`, which type-checks the
  * frontmatter, and the registry/route test (INV-5). That is weaker than the graph rules and
- * it is worth knowing which way: a route template importing something it should not would
- * compile and pass. It is a narrow gap — a route's job is to mount an island, and
- * `[tool].astro` is the one file in that position — but it is a gap, and D-15 is where it
- * would be closed, by moving the island mounting into a `.ts` registry the rules can see.
+ * it is worth knowing which way: a template importing something it should not would compile
+ * and pass.
+ *
+ * D-15 was expected to close that gap by moving the island mounting into a `.ts` registry.
+ * It widened it instead, because Astro resolves a `client:*` directive from the imports of
+ * the template carrying it: a component from a TypeScript table fails the build with
+ * `NoMatchingImport`, so the directive has to sit beside its own import, in an `.astro` file,
+ * one per tool. The trade was taken deliberately — a per-tool file nothing lints, in exchange
+ * for shared route code that names no tool at all — and `routes.test.ts` is what checks the
+ * mounts in its place.
  *
  * ## Keeping this in step with the lint config
  *

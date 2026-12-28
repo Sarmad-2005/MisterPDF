@@ -150,6 +150,11 @@ export const en: StringCatalogue = Object.freeze({
   // UI-09, and the product's whole differentiator. In the pre-rendered document, so it is
   // read before anything is chosen rather than appearing once work starts.
   'intake.no-upload-notice': 'Your files are not uploaded. Everything happens on your device.',
+  // FR-200's disclosure, for the tiers that cannot keep the file on the device. No retention
+  // figure in the words: the period is runtime-configurable (DC-09) and a number written into
+  // prose is a number that goes stale silently. The route's own privacy section states it.
+  'intake.upload-notice':
+    'This tool converts on our server, so your file is uploaded. It is deleted as soon as you have downloaded the result.',
   'intake.no-script':
     'This tool needs JavaScript switched on, because your files are processed by your own device rather than on a server. Nothing about this page uploads your files.',
 
