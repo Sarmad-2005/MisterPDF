@@ -15,9 +15,9 @@
  *   `in a container` — passed, and none was skipped. The same files' `on this machine`
  *   suites are free to skip: the runner has no engines installed outside the image.
  *
- * Chromium is not in the second list yet: the browser refuses to start inside the job
- * container without its own sandbox, which the container's dropped capabilities forbid,
- * and whether to run it there without one is an open decision rather than a default.
+ * Chromium's container-hosted suites include the check that lets it run without its own
+ * sandbox (`CONTAINER_CHECK, in a container`): that it confirms the job container and
+ * refuses a container lacking any property the confirmation relies on.
  *
  * Usage: node scripts/check-required-suites.mjs results.json
  */
@@ -30,6 +30,7 @@ const CONTAINER_HOSTED = [
   'packages/engines/src/qpdf/',
   'packages/engines/src/libreoffice/',
   'packages/engines/src/tesseract/',
+  'packages/engines/src/chromium/',
 ];
 const CONTAINER_TITLE = 'in a container';
 

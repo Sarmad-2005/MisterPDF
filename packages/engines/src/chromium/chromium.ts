@@ -29,16 +29,18 @@
  *   - **A resource the page asks for from a host not on the allowlist** is not a failure.
  *     The network rules in `network.ts` make the request fail, and the page renders without
  *     it.
- *   - **Running as root without a sandbox.** Chromium refuses to start as root unless its
- *     sandbox is disabled, and this adapter never disables it: the sandbox is the second
- *     wall around a renderer parsing hostile markup. The process exits at once and the
- *     outcome is `EngineFailure`. Run the job as an unprivileged user, as FR-227 requires
- *     anyway.
- *   - **A host that does not permit the sandbox** — Ubuntu 24.04 and later restrict the
- *     unprivileged user namespaces it is built on unless an AppArmor profile allows them —
- *     stops the browser before it answers on the pipe. Every render is then
- *     `EngineFailure` with no exit code, and `availability()` reports `cannot-start`, which
- *     is how an operator finds out at startup rather than from users.
+ *   - **Not inside a job container.** The browser runs with its own sandbox disabled
+ *     (`--no-sandbox`): the job container is the isolation boundary instead (FR-227,
+ *     SEC-02). Chromium's sandbox is built on user namespaces, which Docker's default
+ *     seccomp profile forbids without capabilities the container deliberately does not
+ *     have, and keeping it would mean weakening the container for this one engine. So the
+ *     adapter never starts the browser itself: it starts `CONTAINER_CHECK`, which runs in
+ *     the environment the browser is about to run in, confirms positively that it is a job
+ *     container, and only then executes the browser unsandboxed. Anywhere else the check
+ *     exits with `REFUSED_EXIT_CODE` before the browser exists, and the outcome is
+ *     `EngineFailure` with the refusal `unsandboxed-outside-container`; `availability()`
+ *     reports `cannot-start`. There is no host mode: the browser cannot be run by this
+ *     adapter outside a container at all.
  *   - **Deadline.** A page that never finishes loading is killed with its whole process
  *     group — the browser forks a renderer, a GPU process and a network service — and the
  *     outcome is `Timeout`.
@@ -71,8 +73,7 @@ export const CHROMIUM_ENGINE: EngineDescription = Object.freeze({
     { symptom: 'address-not-allowlisted', becomes: 'InvalidInput' },
     { symptom: 'private-address', becomes: 'InvalidInput' },
     { symptom: 'page-failed-to-load', becomes: 'NetworkFailure' },
-    { symptom: 'running-as-root-without-sandbox', becomes: 'EngineFailure' },
-    { symptom: 'sandbox-not-permitted-by-host', becomes: 'EngineFailure' },
+    { symptom: 'not-inside-a-job-container', becomes: 'EngineFailure' },
     { symptom: 'deadline-passed', becomes: 'Timeout' },
     { symptom: 'protocol-pipe-closed', becomes: 'EngineFailure' },
     { symptom: 'unexplained-exit', becomes: 'EngineFailure' },
@@ -150,6 +151,43 @@ const QUIET = [
 ] as const;
 
 /**
+ * The shell every launch goes through. Not a tunable: `/bin/sh` is in every image and on
+ * every host this runs on, and the check is written for POSIX `sh` alone.
+ */
+const SHELL = '/bin/sh'; // config-exempt: the POSIX shell, not a tunable
+
+/** What `CONTAINER_CHECK` exits with when it refuses. Distinct from anything Chromium uses. */
+export const REFUSED_EXIT_CODE = 97; // config-exempt: a private protocol between the check and the adapter
+
+/**
+ * Run as `sh -c CONTAINER_CHECK <browser> <switches...>`, in the environment the browser is
+ * about to run in. Executes the browser with `--no-sandbox` only if all four hold, each a
+ * property the job container is started with and an ordinary host does not have:
+ *
+ *   1. `/.dockerenv` exists — the runtime creates it in every container it starts;
+ *   2. the root filesystem is mounted read-only — the container's `--read-only`;
+ *   3. the only network interface is loopback — the container's `--network none`;
+ *   4. the process is not root — the container's `--user`.
+ *
+ * Positive evidence, not an assumption: nothing here trusts a setting, a variable or the
+ * launcher's own description of itself. Anything missing — no `/proc`, as on macOS, or a
+ * container started with a network — and it exits `REFUSED_EXIT_CODE` without starting
+ * anything.
+ */
+export const CONTAINER_CHECK = [
+  'refuse() { exit ' + String(REFUSED_EXIT_CODE) + '; }',
+  '[ -f /.dockerenv ] || refuse',
+  'root=""',
+  '[ -r /proc/mounts ] || refuse',
+  'while read -r _ point _ options _; do [ "$point" = / ] && root="$options"; done < /proc/mounts',
+  'case "$root" in ro|ro,*) ;; *) refuse ;; esac',
+  '[ -d /sys/class/net ] || refuse',
+  'for interface in /sys/class/net/*; do [ "${interface##*/}" = lo ] || refuse; done',
+  '[ "$(id -u)" != 0 ] || refuse',
+  'exec "$0" --no-sandbox "$@"',
+].join('\n'); // config-exempt: a shell program, not a tunable
+
+/**
  * The profile directory of one launch: inside that launch's own `mkdtemp` workspace, which
  * `withWorkspace` removes however the launch ends. Without it the browser opens the host's
  * real user-data directory — a person's own browser profile on a developer's machine.
@@ -168,9 +206,9 @@ export class ChromiumHtmlRenderer implements HtmlRenderer {
 
   /**
    * The version, and then a real start: a browser that prints a supported version can still
-   * be unable to run here — most often because the host forbids the sandbox it needs, which
-   * this adapter will not switch off. Starting it the way a render does, and asking it for
-   * its version over the pipe, is the only check that finds that before a user's job does.
+   * be unable to run here — most often because this is not a job container, and
+   * `CONTAINER_CHECK` refuses. Starting it the way a render does, and asking it for its
+   * version over the pipe, is the only check that finds that before a user's job does.
    */
   async availability(call: EngineCall): Promise<EngineAvailability> {
     // Even a version probe gets a profile of its own: no launch of this program may ever
@@ -219,8 +257,8 @@ export class ChromiumHtmlRenderer implements HtmlRenderer {
   /** Start the browser in a workspace, with the switches every use of it gets. */
   private launch(directory: string, network: readonly string[], call: EngineCall): RunningProcess {
     return this.settings.launcher.start({
-      executable: this.settings.executable,
-      args: [...QUIET, profileSwitch(directory), ...network, 'about:blank'],
+      executable: SHELL,
+      args: ['-c', CONTAINER_CHECK, this.settings.executable, ...QUIET, profileSwitch(directory), ...network, 'about:blank'],
       cwd: directory,
       timeoutMs: this.settings.timeoutMs,
       signal: call.signal,
@@ -263,6 +301,15 @@ export class ChromiumHtmlRenderer implements HtmlRenderer {
 
         if (result.aborted) return ABORTED;
         if (outcome !== undefined) return outcome;
+        if (result.exitCode === REFUSED_EXIT_CODE) {
+          return failed(
+            createError('EngineFailure', {
+              capability: 'html-render',
+              exitCode: null,
+              refusal: 'unsandboxed-outside-container',
+            }),
+          );
+        }
         return (
           processEnding(result, 'html-render', this.settings.timeoutMs) ??
           engineFailure('html-render', result.exitCode)

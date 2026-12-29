@@ -15,6 +15,7 @@
 
 import type {
   DocumentFeature,
+  EngineRefusal,
   FormatId,
   InputExpectation,
   NetworkPhase,
@@ -52,6 +53,8 @@ export type ErrorStringId =
   | 'error.quota-exceeded.action-account'
   | 'error.engine-failure.cause'
   | 'error.engine-failure.action'
+  | `error.engine-failure.cause.${EngineRefusal}`
+  | 'error.engine-failure.action-refused'
   | 'error.network-failure.cause'
   | 'error.network-failure.action'
   | `error.unauthorized.cause.${UnauthorizedReason}`

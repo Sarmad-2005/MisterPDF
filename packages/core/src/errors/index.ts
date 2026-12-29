@@ -5,6 +5,7 @@ export type {
   DetailFor,
   DocumentFeature,
   EngineCapability,
+  EngineRefusal,
   ErrorDetail,
   ErrorKind,
   FormatId,

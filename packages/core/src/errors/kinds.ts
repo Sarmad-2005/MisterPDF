@@ -154,6 +154,16 @@ export type EngineCapability =
   /** FR-227, SEC-02: the per-job sandbox every server job runs inside. */
   | 'isolation';
 
+/**
+ * Why an adapter refused to start its engine at all.
+ *
+ * `unsandboxed-outside-container`: Chromium runs with its own sandbox disabled, relying on
+ * the job container as the isolation boundary (FR-227, SEC-02), and the adapter could not
+ * confirm, from inside the environment it was about to start the browser in, that this
+ * was such a container.
+ */
+export type EngineRefusal = 'unsandboxed-outside-container';
+
 /** What a rate limit was counted against (FR-228, FR-603). */
 export type RateLimitScope = 'ip-address' | 'api-key' | 'account';
 
@@ -231,6 +241,8 @@ export interface ErrorDetail {
   EngineFailure: {
     readonly capability: EngineCapability;
     readonly exitCode: number | null;
+    /** Present when the adapter refused to start the engine, rather than the engine failing. */
+    readonly refusal?: EngineRefusal;
   };
 
   NetworkFailure: { readonly phase: NetworkPhase };

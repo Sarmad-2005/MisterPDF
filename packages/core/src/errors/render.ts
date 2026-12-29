@@ -140,7 +140,15 @@ function resolveMessage(error: ToolError, catalogue: StringCatalogue): ResolvedM
 
     case 'EngineFailure':
       // The capability and exit code are for the operator, not the user. Naming the engine
-      // to a visitor who wanted a Word file is noise.
+      // to a visitor who wanted a Word file is noise. A refusal is the exception: it is a
+      // deployment that is wrong, never a document, and the message says exactly that.
+      if (error.detail.refusal !== undefined) {
+        return {
+          cause: `error.engine-failure.cause.${error.detail.refusal}`,
+          action: 'error.engine-failure.action-refused',
+          params: {},
+        };
+      }
       return {
         cause: 'error.engine-failure.cause',
         action: 'error.engine-failure.action',

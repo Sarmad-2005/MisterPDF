@@ -16,11 +16,17 @@ import path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { en, renderUserMessage } from '@misterpdf/core';
+
 import { describeHtmlRendererContract } from '../testing/contracts.js';
 import { HOST_LAUNCHER } from '../process/host.js';
 import { engineHosts, type EngineHost } from '../testing/hosts.js';
 import { isPdf } from '../testing/fixtures.js';
-import { ChromiumHtmlRenderer, type ChromiumSettings } from './chromium.js';
+import type { Launcher } from '../process/launcher.js';
+import { run } from '../process/run.js';
+import { ContainerLauncher } from '../sandbox/container.js';
+import { TEST_SANDBOX_IMAGE, usableSandboxRuntime } from '../testing/sandbox.js';
+import { CONTAINER_CHECK, ChromiumHtmlRenderer, REFUSED_EXIT_CODE, type ChromiumSettings } from './chromium.js';
 
 /**
  * Whether the installed browser can actually be run here, decided before the suite is
@@ -50,7 +56,7 @@ const RENDER_TIMEOUT_MS = 30_000;
 // Shorter than the test timeout, so a render that hangs is reported as its outcome.
 const ADAPTER_TIMEOUT_MS = 20_000;
 
-for (const host of await engineHosts('html-render')) {
+for (const host of (await engineHosts('html-render')).filter((candidate) => candidate.name === 'container')) {
   const usable = await runnable(host);
   describe.skipIf(!usable)(`ChromiumHtmlRenderer, run ${host.name === 'host' ? 'on this machine' : 'in a container'}`, () => {
     let workRoot: string;
@@ -180,6 +186,166 @@ for (const host of await engineHosts('html-render')) {
   });
 }
 
+/**
+ * A launcher for the stand-in suites below, which run on any machine: it does what
+ * `CONTAINER_CHECK` does once the check has passed — start the browser with `--no-sandbox`
+ * — without the check, so stand-in programs can be driven on a host. It also asserts that
+ * every launch it is handed is the checked form, so a launch that skipped the check fails.
+ */
+const AS_IF_CONFIRMED: Launcher = Object.freeze({
+  isolation: 'container' as const,
+  start: (request: Parameters<Launcher['start']>[0]) => {
+    const [flag, script, browser = '', ...switches] = request.args;
+    if (request.executable === '/bin/sh' && flag === '-c' && script === CONTAINER_CHECK) {
+      return HOST_LAUNCHER.start({ ...request, executable: browser, args: ['--no-sandbox', ...switches] });
+    }
+    // The version probe starts the browser directly; it disables nothing.
+    expect(request.args).toContain('--version');
+    expect(request.args).not.toContain('--no-sandbox');
+    return HOST_LAUNCHER.start(request);
+  },
+});
+
+/**
+ * Outside a container the adapter refuses to start the browser at all, because it would be
+ * starting it unsandboxed. This runs on every machine — the check refuses before any browser
+ * exists, so none needs to be installed — and the stand-in browser records every launch
+ * that reaches it, so the suite shows the refusal happened before the browser, not after.
+ */
+describe('ChromiumHtmlRenderer outside a container', () => {
+  let workRoot = '';
+  let browser = '';
+  let launches = '';
+  beforeAll(() => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'engines-uncontained-'));
+    browser = path.join(workRoot, 'chromium');
+    launches = path.join(workRoot, 'launches');
+    writeFileSync(launches, '');
+    writeFileSync(
+      browser,
+      [
+        '#!/bin/sh',
+        'for a in "$@"; do [ "$a" = --version ] && { echo "Chromium 130.0.6723.58"; exit 0; }; done',
+        `echo "$*" >> '${launches}'`,
+        'exec sleep 30',
+        '',
+      ].join('\n'),
+      { mode: 0o755 },
+    );
+  });
+  afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
+
+  const renderer = (): ChromiumHtmlRenderer =>
+    new ChromiumHtmlRenderer({ launcher: HOST_LAUNCHER, executable: browser, workRoot, timeoutMs: 10_000, allowedHosts: [] });
+  const call = (): { signal: AbortSignal } => ({ signal: new AbortController().signal });
+
+  it('refuses a render, as an engine failure naming the refusal, without starting the browser', async () => {
+    const outcome = await renderer().render(
+      { source: { kind: 'markup', html: '<p>x</p>' }, pageSize: 'a4', orientation: 'portrait', backgrounds: false },
+      call(),
+    );
+    expect(outcome).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'EngineFailure',
+        detail: { capability: 'html-render', exitCode: null, refusal: 'unsandboxed-outside-container' },
+      },
+    });
+    expect(readFileSync(launches, 'utf8')).toBe('');
+  });
+
+  it('tells the user it is the set-up that is wrong, and why', async () => {
+    const outcome = await renderer().render(
+      { source: { kind: 'markup', html: '<p>x</p>' }, pageSize: 'a4', orientation: 'portrait', backgrounds: false },
+      call(),
+    );
+    if (outcome.status !== 'failed') throw new Error(`expected a refusal, got ${outcome.status}`);
+    expect(renderUserMessage(outcome.error, en)).toMatch(/may not run unsandboxed outside a container/);
+  });
+
+  it('reports itself unable to start, so an operator learns at startup', async () => {
+    expect(await renderer().availability(call())).toEqual({ available: false, reason: 'cannot-start' });
+    expect(readFileSync(launches, 'utf8')).toBe('');
+  });
+
+  it('refuses straight from the check, with nothing to exec', async () => {
+    // The check on its own, on this host, given a program that would succeed if it ran.
+    const result = await run({
+      executable: '/bin/sh',
+      args: ['-c', CONTAINER_CHECK, '/bin/echo', 'ran'],
+      cwd: workRoot,
+      timeoutMs: 10_000,
+      signal: call().signal,
+    });
+    expect(result.exitCode).toBe(REFUSED_EXIT_CODE);
+    expect(result.stdout).toBe('');
+  });
+
+  it('leaves no working files behind', () => {
+    expect(readdirSync(workRoot).sort()).toEqual(['chromium', 'launches']);
+  });
+});
+
+/**
+ * The check itself, in real containers: it passes in the job container exactly as the
+ * launcher starts it, and refuses in a container that lacks any one of the properties it
+ * relies on. Without this, "refuses outside a container" could be a check that refuses
+ * everywhere, and "renders in a container" one that confirms anything.
+ */
+const runtimeRoot = mkdtempSync(path.join(tmpdir(), 'engines-check-runtime-'));
+const dockerClient = await usableSandboxRuntime(runtimeRoot);
+rmSync(runtimeRoot, { recursive: true, force: true });
+
+describe.skipIf(dockerClient === undefined)('CONTAINER_CHECK, in a container', () => {
+  let workRoot = '';
+  beforeAll(() => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'engines-check-'));
+  });
+  afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
+  const signal = (): AbortSignal => new AbortController().signal;
+
+  it('confirms the job container, and executes the program with --no-sandbox', async () => {
+    const launcher = new ContainerLauncher({
+      runtime: dockerClient ?? '',
+      image: TEST_SANDBOX_IMAGE,
+      memoryBytes: 256 * 1024 * 1024,
+      cpuMillis: 1_000,
+      pidsLimit: 64,
+      clientRoot: workRoot,
+      instance: 'container-check-suite',
+    });
+    const result = await launcher.start({
+      executable: '/bin/sh',
+      args: ['-c', CONTAINER_CHECK, '/bin/echo', 'ran'],
+      cwd: workRoot,
+      timeoutMs: 60_000,
+      signal: signal(),
+    }).done;
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.trim()).toBe('--no-sandbox ran');
+  }, 90_000);
+
+  // Each container lacks exactly one property the job container has.
+  const lacking: ReadonlyArray<readonly [string, readonly string[]]> = [
+    ['refuses in a container with a network', ['--read-only', '--user', '65534:65534']],
+    ['refuses in a container whose root is writable', ['--network', 'none', '--user', '65534:65534']],
+    ['refuses in a container running as root', ['--network', 'none', '--read-only', '--user', '0:0']],
+  ];
+  for (const [title, switches] of lacking) {
+    it(title, async () => {
+      const result = await run({
+        executable: dockerClient ?? '',
+        args: ['run', '--rm', '--pull', 'never', ...switches, TEST_SANDBOX_IMAGE, '/bin/sh', '-c', CONTAINER_CHECK, '/bin/echo', 'ran'],
+        cwd: workRoot,
+        timeoutMs: 60_000,
+        signal: signal(),
+      });
+      expect(result.exitCode).toBe(REFUSED_EXIT_CODE);
+      expect(result.stdout).toBe('');
+    }, 90_000);
+  }
+});
+
 describe('ChromiumHtmlRenderer, given a program that claims to be a browser and cannot run', () => {
   let workRoot = '';
   let impostor = '';
@@ -193,7 +359,7 @@ describe('ChromiumHtmlRenderer, given a program that claims to be a browser and 
   afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
 
   const impostorRenderer = (): ChromiumHtmlRenderer =>
-    new ChromiumHtmlRenderer({ launcher: HOST_LAUNCHER, executable: impostor, workRoot, timeoutMs: 10_000, allowedHosts: [] });
+    new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: impostor, workRoot, timeoutMs: 10_000, allowedHosts: [] });
 
   it('reports it as unable to start, not as available', async () => {
     expect(await impostorRenderer().availability({ signal: new AbortController().signal })).toEqual({
@@ -267,9 +433,9 @@ describe('ChromiumHtmlRenderer launch profile', () => {
     workRoots.push(workRoot);
     writeFileSync(record, '');
     const call = { signal: new AbortController().signal };
-    await new ChromiumHtmlRenderer({ launcher: HOST_LAUNCHER, executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [] }).availability(call);
-    await new ChromiumHtmlRenderer({ launcher: HOST_LAUNCHER, executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [] }).render(markup, call);
-    const timedOut = await new ChromiumHtmlRenderer({ launcher: HOST_LAUNCHER, executable: hanging, workRoot, timeoutMs: 2_000, allowedHosts: [] }).render(markup, call);
+    await new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [] }).availability(call);
+    await new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [] }).render(markup, call);
+    const timedOut = await new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: hanging, workRoot, timeoutMs: 2_000, allowedHosts: [] }).render(markup, call);
     expect(timedOut).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 2_000 } } });
 
     const launches = readFileSync(record, 'utf8').split('\n').filter((line) => line !== '');

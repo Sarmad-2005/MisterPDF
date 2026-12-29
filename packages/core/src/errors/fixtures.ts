@@ -82,4 +82,10 @@ export const ERROR_BRANCH_FIXTURES: readonly ToolError[] = Object.freeze([
   createError('Unauthorized', { reason: 'role-forbidden' }),
   // An engine that failed without an exit code, e.g. killed by the timeout reaper.
   createError('EngineFailure', { capability: 'ocr', exitCode: null }),
+  // An adapter that refused to start its engine: its own cause, and the set-up action.
+  createError('EngineFailure', {
+    capability: 'html-render',
+    exitCode: null,
+    refusal: 'unsandboxed-outside-container',
+  }),
 ]);

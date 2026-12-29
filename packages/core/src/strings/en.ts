@@ -79,6 +79,10 @@ export const en: StringCatalogue = Object.freeze({
   'error.engine-failure.cause': 'Something went wrong while processing this document.',
   'error.engine-failure.action':
     "Try again. If it keeps happening, this document may use something we don't handle yet.",
+  'error.engine-failure.cause.unsandboxed-outside-container':
+    'Chromium may not run unsandboxed outside a container, and this server could not confirm it was running in one.',
+  'error.engine-failure.action-refused':
+    'This is a problem with how the service is set up, not with your document. Try again later.',
 
   'error.network-failure.cause': 'The connection dropped while {phase}.',
   'error.network-failure.action': 'Check your connection and try again.',

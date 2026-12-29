@@ -65,7 +65,7 @@ jobs:
       # that proved nothing. What counts as required is in the script.
       - name: Isolation suites ran, none skipped
         run: |
-          corepack pnpm exec vitest run packages/engines/src/sandbox apps/api packages/engines/src/qpdf packages/engines/src/libreoffice packages/engines/src/tesseract --reporter=json --outputFile=isolation-results.json
+          corepack pnpm exec vitest run packages/engines/src/sandbox apps/api packages/engines/src/qpdf packages/engines/src/libreoffice packages/engines/src/tesseract packages/engines/src/chromium --reporter=json --outputFile=isolation-results.json
           node scripts/check-required-suites.mjs isolation-results.json
 
       - name: Third-party component register
