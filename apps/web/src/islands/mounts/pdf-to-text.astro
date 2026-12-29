@@ -1,0 +1,28 @@
+---
+/**
+ * PDF to text's island, mounted — FR-123, INV-5, D-15.
+ *
+ * One document in, one text file out, so no output bound (D-17) and no minimum beyond the one
+ * file the operation is. No page grid either: the whole text layer is the operation.
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { PdfToTextTool } from '../PdfToTextTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<PdfToTextTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  toolId={tool.id}
+/>

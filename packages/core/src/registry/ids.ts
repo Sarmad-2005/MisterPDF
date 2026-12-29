@@ -67,6 +67,10 @@ export const TOOL_IDS = [
   // replaces a redacted page with a picture of itself, because covering text removes nothing.
   'redact-pdf',
   'compress-pdf',
+  // Batch G: the last four client tools (FR-123 to FR-126). The three that read text stand on
+  // `text/` in `packages/tools-client`, which reads the text layer with pdf.js; the fourth turns
+  // camera pictures into pages.
+  'pdf-to-text',
 ] as const;
 
 /** A tool the product ships. */

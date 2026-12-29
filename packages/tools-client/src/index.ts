@@ -205,3 +205,8 @@ export {
   type TextRun,
 } from './text/extract.js';
 export { linesOf, paragraphsOf, type TextLine } from './text/lines.js';
+
+// FR-123. The text layer as a plain UTF-8 file, a line for a line. A scan is refused with
+// `no-text-layer` rather than answered with an empty file.
+export { pdfToText } from './pdf-to-text/pdf-to-text.js';
+export type { PdfToTextOptions } from './pdf-to-text/pdf-to-text.js';

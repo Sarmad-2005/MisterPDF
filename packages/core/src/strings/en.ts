@@ -1134,6 +1134,43 @@ export const en: StringCatalogue = Object.freeze({
   'tool.redact-pdf.faq.3.answer':
     'It removes everything inside the areas you mark, and the comments, form fields and links on those pages. It does not change the document\'s title, author or other properties, its bookmarks, or files attached to it, any of which could mention what you redacted. Edit metadata will show you the properties and can remove them all.',
 
+  // --- PDF to text (FR-123) ----------------------------------------------------------------
+  //
+  // The people who arrive here want the words out of a document to paste somewhere else. What
+  // they need told is the one case it cannot help with: a scan has no words in it, only a
+  // picture of them.
+
+  'tool.pdf-to-text.title': 'Convert PDF to text in your browser | MisterPDF',
+  'tool.pdf-to-text.meta-description':
+    'Copy all the text out of a PDF into a plain text file you can open, search and paste anywhere. Your file never leaves your device.',
+  'tool.pdf-to-text.heading': 'PDF to text',
+  'tool.pdf-to-text.summary':
+    'Take every word out of a PDF and save it as a plain text file, laid out line by line as it was on the page.',
+  'tool.pdf-to-text.action': 'Extract text',
+  'tool.pdf-to-text.steps.heading': 'How to convert a PDF to text',
+  'tool.pdf-to-text.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.pdf-to-text.steps.2':
+    'Press extract text. Every page is read, in order, from the first to the last.',
+  'tool.pdf-to-text.steps.3':
+    'Download the text file and open it in any editor, or paste it wherever you need it.',
+  'tool.pdf-to-text.about.heading': 'About converting a PDF to text',
+  'tool.pdf-to-text.about.body':
+    'Most PDFs made on a computer carry their words as text, which is why you can select and search them. This reads that text from every page and writes it into a plain text file: no fonts, no pictures, no layout, just the words, so they can go into an email, a spreadsheet, a translation tool or a program of your own. Each line on the page becomes a line in the file, so addresses, lists and short rows keep their shape, and a blank line separates one paragraph or page from the next. Text in other scripts, including Urdu and Arabic, comes out in reading order. The file is saved as UTF-8, which every current editor opens correctly. Pictures are not text, so a scanned page or a photo saved as a PDF has nothing to read; if that is the whole document, you are told so rather than given an empty file.',
+  'tool.pdf-to-text.privacy.heading': 'Your file never leaves your device',
+  'tool.pdf-to-text.privacy.body':
+    'The text is read inside your browser, using your own device. Your document is not uploaded, not stored, and not sent to us, and neither is the text taken from it, so there is no copy of either anywhere for us to delete. You can check this for yourself: once the page has loaded, turn off your internet connection and extract the text anyway. It still works.',
+  'tool.pdf-to-text.faq.heading': 'Questions',
+  'tool.pdf-to-text.faq.1.question': 'Why does it say my PDF has no text?',
+  'tool.pdf-to-text.faq.1.answer':
+    'Because its pages are pictures of text rather than text, which is what a scanner or a phone camera makes. You can usually tell by trying to select a word in a PDF viewer: if you cannot, there is no text to extract. Text has to be recognised from the picture first, which is a different job called OCR.',
+  'tool.pdf-to-text.faq.2.question': 'Will the layout be kept?',
+  'tool.pdf-to-text.faq.2.answer':
+    'Line breaks and paragraph breaks are kept, but nothing else: a text file has no columns, fonts, tables or pictures. Columns are read one after the other, in the order the document was written. If you need the formatting, a Word document is the better choice.',
+  'tool.pdf-to-text.faq.3.question': 'Why are some words in the wrong order?',
+  'tool.pdf-to-text.faq.3.answer':
+    'A PDF stores where each piece of text goes on the page, not the order to read it in. Text comes out in the order the program that made the PDF wrote it, which is almost always the reading order, but a heavily designed page, such as a magazine spread or a form, can come out jumbled.',
+
   // --- The region drawer (FR-122) ---------------------------------------------------------
   //
   // Shared, because none of it names the operation. The whole-page button is the UI-07
@@ -1334,6 +1371,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.redact-pdf.ui.result.summary.one': 'Redacted {count} page. Look through it before you send it.',
   'tool.redact-pdf.ui.result.summary.other':
     'Redacted {count} pages. Look through them before you send it.',
+  'tool.pdf-to-text.ui.selection.heading': 'File to extract text from',
+  'tool.pdf-to-text.ui.progress.stage.process': 'Reading the text on each page',
+  'tool.pdf-to-text.ui.progress.stage.assemble': 'Writing the text file',
+  'tool.pdf-to-text.ui.result.heading': 'Your text file is ready',
+  'tool.pdf-to-text.ui.result.summary.one': 'Extracted the text of {count} document.',
+  'tool.pdf-to-text.ui.result.summary.other': 'Extracted the text of {count} documents.',
 
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 

@@ -485,6 +485,22 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // --- Batch G: text out of a document, and pages in from a camera (FR-123 to FR-126) -------
+  //
+  // FR-123. The first entry in `extract`, carried empty since the taxonomy was written. One
+  // document: the output is one file of text, and two documents' text run together is a file
+  // nobody can tell apart again.
+  Object.freeze({
+    id: 'pdf-to-text',
+    path: '/pdf-to-text',
+    category: 'extract',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**
