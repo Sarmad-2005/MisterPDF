@@ -1,0 +1,87 @@
+/**
+ * The LibreOffice adapter: what it offers, and the adapter against a real LibreOffice
+ * where one is installed.
+ */
+
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { OFFICE_FORMATS } from '../capabilities/document-converter.js';
+import { installedProgram } from '../testing/binaries.js';
+import { describeDocumentConverterContract, valueOf } from '../testing/contracts.js';
+import { isPdf, onePagePdf } from '../testing/fixtures.js';
+import { LIBREOFFICE_CONVERSIONS, LibreOfficeConverter } from './libreoffice.js';
+
+describe('what LibreOffice is offered for', () => {
+  it('converts every office format to PDF (FR-202, FR-204, FR-206)', () => {
+    for (const from of OFFICE_FORMATS) expect(LIBREOFFICE_CONVERSIONS).toContainEqual({ from, to: 'pdf' });
+  });
+
+  it('converts PDF to Word and PowerPoint (FR-201, FR-205), and not to a spreadsheet (FR-203)', () => {
+    expect(LIBREOFFICE_CONVERSIONS).toContainEqual({ from: 'pdf', to: 'docx' });
+    expect(LIBREOFFICE_CONVERSIONS).toContainEqual({ from: 'pdf', to: 'pptx' });
+    expect(LIBREOFFICE_CONVERSIONS).not.toContainEqual({ from: 'pdf', to: 'xlsx' });
+  });
+
+  it('refuses PDF to spreadsheet without starting anything', async () => {
+    const converter = new LibreOfficeConverter({ executable: '/nonexistent', workRoot: '/nonexistent', timeoutMs: 1 });
+    const outcome = await converter.convert(
+      { document: onePagePdf('table'), conversion: { from: 'pdf', to: 'xlsx' } },
+      { signal: new AbortController().signal },
+    );
+    expect(outcome.status === 'failed' ? outcome.error.kind : outcome.status).toBe('UnsupportedFormat');
+  });
+
+  it('reports a program that is not there as an engine failure, never by throwing', async () => {
+    const workRoot = mkdtempSync(path.join(tmpdir(), 'engines-missing-'));
+    try {
+      const converter = new LibreOfficeConverter({ executable: path.join(workRoot, 'absent'), workRoot, timeoutMs: 5_000 });
+      const outcome = await converter.convert(
+        { document: new TextEncoder().encode('x'), conversion: { from: 'txt', to: 'pdf' } },
+        { signal: new AbortController().signal },
+      );
+      expect(outcome).toEqual({
+        status: 'failed',
+        error: { kind: 'EngineFailure', detail: { capability: 'office-conversion', exitCode: null } },
+      });
+      expect(await converter.availability({ signal: new AbortController().signal })).toEqual({
+        available: false,
+        reason: 'missing',
+      });
+      expect(readdirSync(workRoot)).toEqual([]);
+    } finally {
+      rmSync(workRoot, { recursive: true, force: true });
+    }
+  });
+});
+
+const executable = installedProgram('office-conversion');
+const TIMEOUT_MS = 120_000;
+
+describe.skipIf(executable === undefined)('LibreOfficeConverter, against the installed LibreOffice', () => {
+  let workRoot = '';
+  beforeAll(() => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'engines-office-'));
+  });
+  afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
+
+  const converter = (): LibreOfficeConverter =>
+    new LibreOfficeConverter({ executable: executable ?? '', workRoot, timeoutMs: TIMEOUT_MS });
+
+  describeDocumentConverterContract(converter, { skipped: false, slow: true });
+
+  it('converts a CSV of Urdu text to a PDF', async () => {
+    const outcome = await converter().convert(
+      { document: new TextEncoder().encode('شہر,آبادی\nلاہور,1\n'), conversion: { from: 'csv', to: 'pdf' } },
+      { signal: new AbortController().signal },
+    );
+    expect(isPdf(valueOf(outcome))).toBe(true);
+  }, TIMEOUT_MS);
+
+  it('leaves no working files behind', () => {
+    expect(readdirSync(workRoot)).toEqual([]);
+  });
+});

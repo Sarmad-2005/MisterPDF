@@ -1,0 +1,62 @@
+/**
+ * @misterpdf/engines — server engine adapters behind capability interfaces (DC-10, MNT-03).
+ *
+ * The only package that imports an engine library or starts a program (INV-2). Calling code
+ * holds one of the four capability interfaces and names no program: which adapter serves a
+ * capability is configuration (`ENGINE_*` in `.env.example`), so replacing an engine whose
+ * licence position changed touches the adapter and the configuration, not the caller.
+ *
+ * Fakes for tests are a separate entry point, `@misterpdf/engines/fakes`.
+ */
+
+export type {
+  Engine,
+  EngineAvailability,
+  EngineCall,
+  EngineDescription,
+  EngineOutcome,
+  FailureMode,
+  PermittedEngineLicence,
+  VersionRange,
+} from './capabilities/engine.js';
+
+export type {
+  Conversion,
+  ConversionRequest,
+  DocumentConverter,
+  OfficeFormat,
+} from './capabilities/document-converter.js';
+export { OFFICE_FORMATS, supportsConversion } from './capabilities/document-converter.js';
+
+export type {
+  DecryptionRequest,
+  DocumentPermissions,
+  EncryptionRequest,
+  PdfStructureTool,
+  StructureRequest,
+} from './capabilities/pdf-structure-tool.js';
+export { ALL_PERMISSIONS } from './capabilities/pdf-structure-tool.js';
+
+export type {
+  OcrEngine,
+  PageImageFormat,
+  Recognition,
+  RecognitionLanguage,
+  RecognitionRequest,
+  RecognizedLine,
+  RecognizedParagraph,
+  RecognizedWord,
+} from './capabilities/ocr-engine.js';
+
+export type { HtmlRenderer, RenderPageSize, RenderRequest, RenderSource } from './capabilities/html-renderer.js';
+
+export type { ChromiumSettings } from './chromium/chromium.js';
+export { ChromiumHtmlRenderer } from './chromium/chromium.js';
+export type { LibreOfficeSettings } from './libreoffice/libreoffice.js';
+export { LibreOfficeConverter } from './libreoffice/libreoffice.js';
+export type { QpdfSettings } from './qpdf/qpdf.js';
+export { QpdfStructureTool } from './qpdf/qpdf.js';
+export type { TesseractSettings } from './tesseract/tesseract.js';
+export { TesseractOcrEngine } from './tesseract/tesseract.js';
+
+export { ENGINE_REGISTER } from './register.js';

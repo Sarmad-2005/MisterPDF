@@ -40,7 +40,18 @@ const packageName = (dir) =>
  * is a privilege and isolation problem (FR-227). Importing an engine library elsewhere
  * is the substitutability problem DC-10 exists to prevent.
  */
-const PROCESS_SPAWN_MODULES = ['child_process', 'node:child_process', 'execa', 'cross-spawn'];
+const PROCESS_SPAWN_MODULES = [
+  'child_process',
+  'node:child_process',
+  'execa',
+  'cross-spawn',
+  'shelljs',
+  'zx',
+  'node-pty',
+  'tinyexec',
+  'nano-spawn',
+  '@npmcli/promise-spawn',
+];
 
 /**
  * Candidates recorded in SRS Appendix C, plus the usual wrappers. The list is not

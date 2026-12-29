@@ -1,0 +1,221 @@
+/**
+ * `PdfStructureTool` over the qpdf command-line program.
+ *
+ * ## The binary
+ *
+ * `qpdf`, from the qpdf project (packaged as `qpdf` by every major distribution and by
+ * Homebrew). Apache-2.0 since 7.0. Written against **11.x and 12.x**: the adapter relies on
+ * the `--encrypt` block's named options (`--user-password=`, `--bits=`), which arrived in
+ * 11.0, and on reading its whole argument list from a file with `@file`.
+ *
+ * This is the server-side counterpart of the client tier's qpdf-wasm (FR-116, FR-117):
+ * same engine, same licence, reached through a spawn rather than a WebAssembly module, so
+ * a programmatic caller (FR-601) gets the result the browser would have produced.
+ *
+ * ## Known failure modes, and what each becomes
+ *
+ *   - **Wrong or missing password.** qpdf reports `invalid password` for both. Which one it
+ *     was is decided by whether a password was supplied: `PasswordRequired` if not,
+ *     `PasswordIncorrect` if so. Encrypting or linearizing a document that is already
+ *     encrypted fails the same way, as `PasswordRequired` — it has to be unlocked first.
+ *   - **Not a PDF, or damaged past recovery.** qpdf repairs what it can silently and exits
+ *     3 (warnings) when it did; that is success. When it cannot, it exits 2, and what it
+ *     names decides the stage: the header, the cross-reference table or trailer, the page
+ *     tree, or a stream. All `CorruptDocument`.
+ *   - **A password with a line break or NUL** cannot be expressed in the argument file and
+ *     is refused before qpdf runs, as `InvalidInput` (`text-value`). An empty permissions
+ *     password is refused the same way: qpdf itself refuses AES-256 with one unless told the
+ *     result may be insecure, and this adapter never tells it that.
+ *   - **Deadline.** The process group is killed and the outcome is `Timeout`.
+ *   - **Anything else** — a crash, an exit status nothing above explains, an output file
+ *     that was not written — is `EngineFailure` with qpdf's exit status.
+ *
+ * Passwords never appear on a command line, where any user on the host can read them in a
+ * process listing. They are written, with the rest of the arguments, to a file in the job's
+ * private directory, which qpdf reads with `@file` and the workspace removes afterwards.
+ */
+
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import { createError, type CorruptionStage, type ToolError } from '@misterpdf/core';
+
+import type { EngineAvailability, EngineCall, EngineDescription, EngineOutcome } from '../capabilities/engine.js';
+import {
+  decryptionRefusal,
+  encryptionRefusal,
+  type DecryptionRequest,
+  type DocumentPermissions,
+  type EncryptionRequest,
+  type PdfStructureTool,
+  type StructureRequest,
+} from '../capabilities/pdf-structure-tool.js';
+import { completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
+import { run } from '../process/run.js';
+import { withWorkspace } from '../process/workspace.js';
+
+export const QPDF_ENGINE: EngineDescription = Object.freeze({
+  capability: 'pdf-structure',
+  binary: 'qpdf',
+  versions: { minimum: [11, 0], belowMajor: 13 },
+  licence: 'Apache-2.0',
+  failureModes: [
+    { symptom: 'invalid-password-none-supplied', becomes: 'PasswordRequired' },
+    { symptom: 'invalid-password-supplied', becomes: 'PasswordIncorrect' },
+    { symptom: 'already-encrypted-input', becomes: 'PasswordRequired' },
+    { symptom: 'password-not-expressible', becomes: 'InvalidInput' },
+    { symptom: 'no-pdf-header', becomes: 'CorruptDocument' },
+    { symptom: 'unrecoverable-cross-reference', becomes: 'CorruptDocument' },
+    { symptom: 'broken-page-tree', becomes: 'CorruptDocument' },
+    { symptom: 'unreadable-stream', becomes: 'CorruptDocument' },
+    { symptom: 'deadline-passed', becomes: 'Timeout' },
+    { symptom: 'unexplained-exit', becomes: 'EngineFailure' },
+  ],
+} satisfies EngineDescription);
+
+/** Where the adapter finds qpdf, where it works, and how long it waits. From configuration. */
+export interface QpdfSettings {
+  /** Absolute path to the program (`ENGINE_PDF_STRUCTURE_BINARY`). */
+  readonly executable: string;
+  /** Ephemeral directory job workspaces are created under (`API_WORK_DIR`). */
+  readonly workRoot: string;
+  /** How long one operation may run before it is killed (FR-223). */
+  readonly timeoutMs: number;
+}
+
+/** qpdf's documented exit statuses. */
+const EXIT_SUCCESS = 0; // config-exempt: qpdf exit status, documented by the program
+const EXIT_WARNINGS = 3; // config-exempt: qpdf exit status — succeeded, with warnings
+
+const INPUT = 'document.pdf'; // config-exempt: file name inside the private workspace
+const OUTPUT = 'result.pdf'; // config-exempt: file name inside the private workspace
+const ARGUMENTS = 'arguments'; // config-exempt: file name inside the private workspace
+
+const yesNo = (value: boolean): string => (value ? 'y' : 'n');
+
+/** The `--encrypt` block for a set of permissions, in qpdf's AES-256 vocabulary. */
+function permissionArguments(permissions: DocumentPermissions): readonly string[] {
+  const printing = { none: 'none', 'low-resolution': 'low', full: 'full' }[permissions.printing];
+  return [
+    `--print=${printing}`,
+    `--modify-other=${yesNo(permissions.changing)}`,
+    `--extract=${yesNo(permissions.copying)}`,
+    `--annotate=${yesNo(permissions.annotating)}`,
+    `--form=${yesNo(permissions.fillingForms)}`,
+    `--assemble=${yesNo(permissions.assembling)}`,
+  ];
+}
+
+/** Which part of the file qpdf could not read, from what it said about it. */
+function corruptionStage(diagnostic: string): CorruptionStage | undefined {
+  if (/can't find pdf header|not a pdf file/.test(diagnostic)) return 'header';
+  if (/trailer|xref|cross-reference/.test(diagnostic)) return 'cross-reference-table';
+  if (/\/pages|page tree|pages tree/.test(diagnostic)) return 'page-tree';
+  if (/stream/.test(diagnostic)) return 'stream';
+  return undefined;
+}
+
+/** What qpdf's diagnostics say went wrong, if it is something the taxonomy names. */
+export function classifyQpdfFailure(stderr: string, passwordSupplied: boolean): ToolError | undefined {
+  const diagnostic = stderr.toLowerCase();
+  if (diagnostic.includes('invalid password')) {
+    return passwordSupplied ? createError('PasswordIncorrect', {}) : createError('PasswordRequired', {});
+  }
+  const stage = corruptionStage(diagnostic);
+  return stage === undefined ? undefined : createError('CorruptDocument', { stage });
+}
+
+export class QpdfStructureTool implements PdfStructureTool {
+  readonly capability = 'pdf-structure' as const;
+
+  constructor(private readonly settings: QpdfSettings) {}
+
+  availability(call: EngineCall): Promise<EngineAvailability> {
+    return probeVersion(
+      {
+        executable: this.settings.executable,
+        args: ['--version'],
+        versions: QPDF_ENGINE.versions,
+        cwd: this.settings.workRoot,
+        timeoutMs: this.settings.timeoutMs,
+      },
+      call,
+    );
+  }
+
+  encrypt(request: EncryptionRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    const refusal = encryptionRefusal(request);
+    if (refusal !== undefined) return Promise.resolve(failed(refusal));
+    return this.transform(
+      request.document,
+      [
+        INPUT,
+        '--encrypt',
+        `--user-password=${request.openPassword}`,
+        `--owner-password=${request.permissionsPassword}`,
+        '--bits=256',
+        ...permissionArguments(request.permissions),
+        '--',
+        OUTPUT,
+      ],
+      false,
+      call,
+    );
+  }
+
+  decrypt(request: DecryptionRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    const refusal = decryptionRefusal(request);
+    if (refusal !== undefined) return Promise.resolve(failed(refusal));
+    const supplied = request.password.length > 0;
+    return this.transform(
+      request.document,
+      [...(supplied ? [`--password=${request.password}`] : []), '--decrypt', INPUT, OUTPUT],
+      supplied,
+      call,
+    );
+  }
+
+  repair(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    return this.transform(request.document, [INPUT, OUTPUT], false, call);
+  }
+
+  linearize(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    return this.transform(request.document, ['--linearize', INPUT, OUTPUT], false, call);
+  }
+
+  /** Write the document, run qpdf over it with these arguments, read the result back. */
+  private transform(
+    document: Uint8Array,
+    args: readonly string[],
+    passwordSupplied: boolean,
+    call: EngineCall,
+  ): Promise<EngineOutcome<Uint8Array>> {
+    return guarded('pdf-structure', call, () =>
+      withWorkspace(this.settings.workRoot, async (directory) => {
+        await writeFile(path.join(directory, INPUT), document);
+        // One argument per line, read by qpdf itself. Keeps passwords off the command line.
+        await writeFile(path.join(directory, ARGUMENTS), `${args.join('\n')}\n`, { mode: 0o600 });
+
+        const result = await run({
+          executable: this.settings.executable,
+          args: [`@${ARGUMENTS}`],
+          cwd: directory,
+          timeoutMs: this.settings.timeoutMs,
+          signal: call.signal,
+        });
+
+        const ending = processEnding(result, 'pdf-structure', this.settings.timeoutMs);
+        if (ending !== undefined) return ending;
+        if (result.exitCode !== EXIT_SUCCESS && result.exitCode !== EXIT_WARNINGS) {
+          const known = classifyQpdfFailure(result.stderr, passwordSupplied);
+          return known === undefined ? engineFailure('pdf-structure', result.exitCode) : failed(known);
+        }
+        try {
+          return completed(new Uint8Array(await readFile(path.join(directory, OUTPUT))));
+        } catch {
+          return engineFailure('pdf-structure', result.exitCode);
+        }
+      }),
+    );
+  }
+}

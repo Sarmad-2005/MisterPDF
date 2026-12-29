@@ -1,0 +1,325 @@
+/**
+ * Fake adapters, one per capability, for testing code that calls an engine on a machine
+ * that has none installed.
+ *
+ * A fake is not a stub that answers `completed` to everything. Each one applies the same
+ * refusals its real counterpart applies — through the same shared functions, not a copy of
+ * them — and returns a well-formed result, so a server tool tested against a fake meets the
+ * failures it will meet in production. What a fake cannot do is the engine's actual work:
+ * its PDFs are one blank-ish page, its recognised text is whatever it was told to find.
+ *
+ * Each also accepts `failWith`, which makes every call that passes the shared checks fail
+ * with that error, so a caller can test how it handles a timeout or an engine crash without
+ * contriving one. None of them starts a process: `inv-2-fakes-start-nothing` in
+ * `.dependency-cruiser.cjs` fails the build if one can reach `src/process`.
+ */
+
+import { createHash } from 'node:crypto';
+
+import { createError, type ToolError } from '@misterpdf/core';
+
+import { allowlistOf, refusalFor } from '../capabilities/address-policy.js';
+import {
+  conversionRefusal,
+  OFFICE_FORMATS,
+  type Conversion,
+  type ConversionRequest,
+  type DocumentConverter,
+} from '../capabilities/document-converter.js';
+import type { EngineAvailability, EngineCall, EngineOutcome } from '../capabilities/engine.js';
+import type { HtmlRenderer, RenderRequest } from '../capabilities/html-renderer.js';
+import {
+  recognitionRefusal,
+  recognitionText,
+  type OcrEngine,
+  type Recognition,
+  type RecognitionLanguage,
+  type RecognitionRequest,
+  type RecognizedLine,
+  type RecognizedParagraph,
+} from '../capabilities/ocr-engine.js';
+import {
+  decryptionRefusal,
+  encryptionRefusal,
+  type DecryptionRequest,
+  type EncryptionRequest,
+  type PdfStructureTool,
+  type StructureRequest,
+} from '../capabilities/pdf-structure-tool.js';
+import { isEncryptedPdf } from '../inspection/encryption.js';
+import { onePagePdf } from './documents.js';
+
+/** What every fake can be told. */
+export interface FakeBehaviour {
+  /** Fail every call that passes the shared checks with this, as a real engine might. */
+  readonly failWith?: ToolError;
+  /** What `availability()` reports. Available, by default. */
+  readonly availability?: EngineAvailability;
+}
+
+const FAKE_VERSION: EngineAvailability = Object.freeze({ available: true, version: '0.0.0' });
+
+/** The common shape of a fake call: cancelled, refused, scripted to fail, or done. */
+function answer<T>(
+  call: EngineCall,
+  behaviour: FakeBehaviour,
+  refusal: ToolError | undefined,
+  produce: () => EngineOutcome<T>,
+): Promise<EngineOutcome<T>> {
+  if (call.signal.aborted) return Promise.resolve({ status: 'aborted' });
+  if (refusal !== undefined) return Promise.resolve({ status: 'failed', error: refusal });
+  if (behaviour.failWith !== undefined) return Promise.resolve({ status: 'failed', error: behaviour.failWith });
+  return Promise.resolve(produce());
+}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+const startsWithPdfHeader = (document: Uint8Array): boolean =>
+  decoder.decode(document.subarray(0, 5)) === '%PDF-';
+
+const corruptHeader = (): ToolError => createError('CorruptDocument', { stage: 'header' });
+
+// ---------------------------------------------------------------------------------------
+// DocumentConverter
+// ---------------------------------------------------------------------------------------
+
+/** Every direction there is: each office format to PDF and back. */
+const EVERY_CONVERSION: readonly Conversion[] = OFFICE_FORMATS.flatMap((format): Conversion[] => [
+  { from: format, to: 'pdf' },
+  { from: 'pdf', to: format },
+]);
+
+/** Office Open XML and OpenDocument files are ZIPs; this is enough of one to be recognised. */
+const ZIP_LOCAL_HEADER = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+
+export interface FakeDocumentConverterOptions extends FakeBehaviour {
+  /** The directions it offers. Every direction, by default. */
+  readonly conversions?: readonly Conversion[];
+}
+
+export class FakeDocumentConverter implements DocumentConverter {
+  readonly capability = 'office-conversion' as const;
+  readonly conversions: readonly Conversion[];
+  /** Every conversion asked for, in order, so a caller's test can see what it requested. */
+  readonly requested: Conversion[] = [];
+
+  constructor(private readonly options: FakeDocumentConverterOptions = {}) {
+    this.conversions = options.conversions ?? EVERY_CONVERSION;
+  }
+
+  availability(): Promise<EngineAvailability> {
+    return Promise.resolve(this.options.availability ?? FAKE_VERSION);
+  }
+
+  convert(request: ConversionRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    this.requested.push(request.conversion);
+    return answer(call, this.options, conversionRefusal(this, request), () => {
+      if (request.conversion.from === 'pdf' && !startsWithPdfHeader(request.document)) {
+        return { status: 'failed', error: corruptHeader() };
+      }
+      const value =
+        request.conversion.to === 'pdf'
+          ? onePagePdf(`converted from ${request.conversion.from}`)
+          : new Uint8Array([...ZIP_LOCAL_HEADER, ...encoder.encode(`converted to ${request.conversion.to}`)]);
+      return { status: 'completed', value };
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// PdfStructureTool
+// ---------------------------------------------------------------------------------------
+
+/**
+ * The fake's encryption: the document, followed by a comment carrying `/Encrypt` — so the
+ * shared byte check sees it as encrypted, exactly as it would a real one — and digests of
+ * the two passwords, so decryption can tell a right password from a wrong one. Nothing
+ * about the document is hidden; this is a fake.
+ */
+const SEAL = '\n% /Encrypt fake '; // config-exempt: marker in a fake document, never parsed by a reader
+
+const digest = (password: string): string => createHash('sha256').update(password).digest('hex');
+
+function sealed(document: Uint8Array, request: EncryptionRequest): Uint8Array {
+  const seal = `${SEAL}${digest(request.openPassword)} ${digest(request.permissionsPassword)}\n%%EOF\n`;
+  return new Uint8Array([...document, ...encoder.encode(seal)]);
+}
+
+function unsealed(document: Uint8Array): { readonly body: Uint8Array; readonly digests: readonly string[] } | undefined {
+  const text = decoder.decode(document);
+  const at = text.lastIndexOf(SEAL);
+  if (at === -1) return undefined;
+  const digests = text.slice(at + SEAL.length).split('\n')[0]?.split(' ') ?? [];
+  return { body: encoder.encode(text.slice(0, at)), digests };
+}
+
+export class FakePdfStructureTool implements PdfStructureTool {
+  readonly capability = 'pdf-structure' as const;
+
+  constructor(private readonly options: FakeBehaviour = {}) {}
+
+  availability(): Promise<EngineAvailability> {
+    return Promise.resolve(this.options.availability ?? FAKE_VERSION);
+  }
+
+  encrypt(request: EncryptionRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    return answer(call, this.options, encryptionRefusal(request) ?? this.unlockedPdf(request.document), () => ({
+      status: 'completed',
+      value: sealed(request.document, request),
+    }));
+  }
+
+  decrypt(request: DecryptionRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    const refusal = decryptionRefusal(request) ?? (startsWithPdfHeader(request.document) ? undefined : corruptHeader());
+    return answer(call, this.options, refusal, () => {
+      const opened = unsealed(request.document);
+      if (opened === undefined) return { status: 'completed', value: request.document };
+      if (!opened.digests.includes(digest(request.password))) {
+        const kind = request.password.length === 0 ? 'PasswordRequired' : 'PasswordIncorrect';
+        return { status: 'failed', error: createError(kind, {}) };
+      }
+      return { status: 'completed', value: opened.body };
+    });
+  }
+
+  repair(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    const refusal = startsWithPdfHeader(request.document) ? undefined : corruptHeader();
+    return answer(call, this.options, refusal, () => ({ status: 'completed', value: request.document }));
+  }
+
+  linearize(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    return answer(call, this.options, this.unlockedPdf(request.document), () => ({
+      status: 'completed',
+      value: request.document,
+    }));
+  }
+
+  /** A document an operation other than decryption can work on: a PDF, not encrypted. */
+  private unlockedPdf(document: Uint8Array): ToolError | undefined {
+    if (!startsWithPdfHeader(document)) return corruptHeader();
+    return isEncryptedPdf(document) ? createError('PasswordRequired', {}) : undefined;
+  }
+}
+
+// ---------------------------------------------------------------------------------------
+// OcrEngine
+// ---------------------------------------------------------------------------------------
+
+/** Width and height from a PNG's IHDR chunk, or from a JPEG's start-of-frame marker. */
+function dimensionsOf(image: Uint8Array): { readonly width: number; readonly height: number } | undefined {
+  const view = new DataView(image.buffer, image.byteOffset, image.byteLength);
+  if (image.length >= 24 && decoder.decode(image.subarray(12, 16)) === 'IHDR') {
+    return { width: view.getUint32(16), height: view.getUint32(20) };
+  }
+  for (let at = 2; at + 9 < image.length; at += 1) {
+    const marker = image[at + 1] ?? 0;
+    if (image[at] === 0xff && marker >= 0xc0 && marker <= 0xc3) {
+      return { width: view.getUint16(at + 7), height: view.getUint16(at + 5) };
+    }
+  }
+  return undefined;
+}
+
+export interface FakeOcrEngineOptions extends FakeBehaviour {
+  readonly languages?: readonly RecognitionLanguage[];
+  /** What it "recognises": lines, with a blank line between paragraphs. */
+  readonly text?: string;
+}
+
+export class FakeOcrEngine implements OcrEngine {
+  readonly capability = 'ocr' as const;
+  readonly languages: readonly RecognitionLanguage[];
+
+  constructor(private readonly options: FakeOcrEngineOptions = {}) {
+    this.languages = options.languages ?? ['english', 'urdu'];
+  }
+
+  availability(): Promise<EngineAvailability> {
+    return Promise.resolve(this.options.availability ?? FAKE_VERSION);
+  }
+
+  recognize(request: RecognitionRequest, call: EngineCall): Promise<EngineOutcome<Recognition>> {
+    const dimensions = dimensionsOf(request.image);
+    const refusal =
+      recognitionRefusal(request, this.languages) ??
+      (dimensions === undefined || dimensions.width === 0 || dimensions.height === 0
+        ? createError('CorruptDocument', { stage: 'stream' })
+        : undefined);
+    return answer(call, this.options, refusal, () => ({
+      status: 'completed',
+      value: laidOut(this.options.text ?? 'recognised text', dimensions?.width ?? 1, dimensions?.height ?? 1),
+    }));
+  }
+}
+
+/** Lay text out down the page, one line per line, as a page would carry it. */
+function laidOut(text: string, widthPx: number, heightPx: number): Recognition {
+  const blocks = text.split(/\n\s*\n/).map((block) => block.split('\n').filter((line) => line.trim().length > 0));
+  const lineCount = Math.max(blocks.flat().length, 1);
+  const lineHeight = 1 / (lineCount + 2);
+  let row = 0;
+  const paragraphs = blocks
+    .filter((lines) => lines.length > 0)
+    .map((lines): RecognizedParagraph => {
+      const top = row;
+      const recognisedLines = lines.map((line): RecognizedLine => {
+        const bottomFraction = 1 - lineHeight * (row + 2);
+        row += 1;
+        const words = line.trim().split(/\s+/);
+        const wordWidth = 0.8 / words.length;
+        return {
+          text: words.join(' '),
+          box: { leftFraction: 0.1, bottomFraction, widthFraction: 0.8, heightFraction: lineHeight },
+          words: words.map((word, index) => ({
+            text: word,
+            box: { leftFraction: 0.1 + wordWidth * index, bottomFraction, widthFraction: wordWidth, heightFraction: lineHeight },
+            confidence: 0.9,
+          })),
+        };
+      });
+      return {
+        text: recognisedLines.map((line) => line.text).join('\n'),
+        box: {
+          leftFraction: 0.1,
+          bottomFraction: 1 - lineHeight * (row + 1),
+          widthFraction: 0.8,
+          heightFraction: lineHeight * (row - top),
+        },
+        lines: recognisedLines,
+      };
+    });
+  return { text: recognitionText(paragraphs), widthPx, heightPx, paragraphs };
+}
+
+// ---------------------------------------------------------------------------------------
+// HtmlRenderer
+// ---------------------------------------------------------------------------------------
+
+export interface FakeHtmlRendererOptions extends FakeBehaviour {
+  readonly allowedHosts?: readonly string[];
+}
+
+export class FakeHtmlRenderer implements HtmlRenderer {
+  readonly capability = 'html-render' as const;
+  private readonly allowlist: ReadonlySet<string>;
+
+  constructor(private readonly options: FakeHtmlRendererOptions = {}) {
+    this.allowlist = allowlistOf(options.allowedHosts ?? []);
+  }
+
+  availability(): Promise<EngineAvailability> {
+    return Promise.resolve(this.options.availability ?? FAKE_VERSION);
+  }
+
+  render(request: RenderRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    const refusal =
+      request.source.kind === 'address' && refusalFor(request.source.url, this.allowlist) !== undefined
+        ? createError('InvalidInput', { expectation: 'web-address' })
+        : undefined;
+    return answer(call, this.options, refusal, () => ({
+      status: 'completed',
+      value: onePagePdf(`rendered ${request.source.kind}`),
+    }));
+  }
+}

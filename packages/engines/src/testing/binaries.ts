@@ -1,0 +1,49 @@
+/**
+ * Finding an engine's program on the machine running the tests.
+ *
+ * The real-adapter suites run where the program is installed and are skipped where it is
+ * not, which is what lets `make verify` pass on a laptop with none of them and still
+ * exercise every adapter on a host that has them. The program is looked for in the places
+ * package managers put it, by absolute path: nothing outside `packages/config` reads the
+ * environment (INV-4), so `PATH` is not consulted, and the adapters are handed absolute
+ * paths in production anyway.
+ *
+ * Synchronous, because `describe.skipIf` decides while the suite is being collected.
+ */
+
+import { accessSync, constants } from 'node:fs';
+
+export type EngineProgram = 'pdf-structure' | 'office-conversion' | 'ocr' | 'html-render';
+
+/** Where each program is installed by the package managers developers and CI use. */
+const CANDIDATES: Readonly<Record<EngineProgram, readonly string[]>> = {
+  'pdf-structure': ['/opt/homebrew/bin/qpdf', '/usr/local/bin/qpdf', '/usr/bin/qpdf'],
+  'office-conversion': [
+    '/Applications/LibreOffice.app/Contents/MacOS/soffice',
+    '/opt/homebrew/bin/soffice',
+    '/usr/local/bin/soffice',
+    '/usr/bin/soffice',
+    '/usr/lib/libreoffice/program/soffice',
+  ],
+  ocr: ['/opt/homebrew/bin/tesseract', '/usr/local/bin/tesseract', '/usr/bin/tesseract'],
+  'html-render': [
+    // Chromium only, never Google Chrome. Chrome is somebody's everyday browser on a
+    // developer's machine, and a test suite has no business starting it — on macOS that
+    // alone raises login-keychain prompts. Chromium is also what production runs (BSD-3).
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ],
+};
+
+/** The installed program for a capability, or `undefined` if there is none here. */
+export function installedProgram(program: EngineProgram): string | undefined {
+  return CANDIDATES[program].find((candidate) => {
+    try {
+      accessSync(candidate, constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}

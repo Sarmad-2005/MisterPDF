@@ -1,0 +1,65 @@
+/**
+ * The qpdf adapter: its failure classifier from what qpdf says, and the adapter against a
+ * real qpdf where one is installed.
+ */
+
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { installedProgram } from '../testing/binaries.js';
+import { describePdfStructureContract } from '../testing/contracts.js';
+import { TRUNCATED_PDF } from '../testing/fixtures.js';
+import { classifyQpdfFailure, QpdfStructureTool } from './qpdf.js';
+
+describe('classifyQpdfFailure', () => {
+  it('tells a missing password from a wrong one by whether one was supplied', () => {
+    const said = 'qpdf: document.pdf: invalid password\n';
+    expect(classifyQpdfFailure(said, false)?.kind).toBe('PasswordRequired');
+    expect(classifyQpdfFailure(said, true)?.kind).toBe('PasswordIncorrect');
+  });
+
+  it.each([
+    ["WARNING: document.pdf: can't find PDF header\n", 'header'],
+    ['document.pdf: unable to find trailer dictionary while recovering damaged file\n', 'cross-reference-table'],
+    ['document.pdf (object 2 0): /Pages tree is not a valid structure\n', 'page-tree'],
+    ['document.pdf (object 5 0): stream decoding error\n', 'stream'],
+  ])('reads %j as a corrupt document at stage %s', (said, stage) => {
+    expect(classifyQpdfFailure(said, false)).toEqual({ kind: 'CorruptDocument', detail: { stage } });
+  });
+
+  it('leaves anything it does not recognise to the catch-all', () => {
+    expect(classifyQpdfFailure('qpdf: operation failed for reasons\n', false)).toBeUndefined();
+  });
+});
+
+const executable = installedProgram('pdf-structure');
+const TIMEOUT_MS = 30_000;
+
+describe.skipIf(executable === undefined)('QpdfStructureTool, against the installed qpdf', () => {
+  let workRoot = '';
+  beforeAll(() => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'engines-qpdf-'));
+  });
+  afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
+
+  const tool = (timeoutMs = TIMEOUT_MS): QpdfStructureTool =>
+    new QpdfStructureTool({ executable: executable ?? '', workRoot, timeoutMs });
+
+  describePdfStructureContract(() => tool(), { skipped: false, slow: true });
+
+  it('reports itself available', async () => {
+    expect((await tool().availability({ signal: new AbortController().signal })).available).toBe(true);
+  });
+
+  it('reports a document damaged past recovery as corrupt', async () => {
+    const outcome = await tool().repair({ document: TRUNCATED_PDF }, { signal: new AbortController().signal });
+    expect(outcome.status === 'failed' ? outcome.error.kind : outcome.status).toBe('CorruptDocument');
+  });
+
+  it('leaves no working files behind', () => {
+    expect(readdirSync(workRoot)).toEqual([]);
+  });
+});

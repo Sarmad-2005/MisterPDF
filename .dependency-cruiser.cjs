@@ -75,6 +75,13 @@
  */
 const NPM = (names) => `(^|/node_modules/)(${names})(/|$)`;
 
+/**
+ * Libraries whose job is starting a program. Banned with `child_process` itself, in both
+ * INV-2 rules and in `eslint.config.mjs`. A tripwire, as the engine-library list is.
+ */
+const SPAWNING_LIBRARIES =
+  'execa|cross-spawn|shelljs|zx|node-pty|tinyexec|nano-spawn|@npmcli/promise-spawn';
+
 /** @type {import('dependency-cruiser').IConfiguration} */
 module.exports = {
   forbidden: [
@@ -133,7 +140,48 @@ module.exports = {
         'history of memory-safety vulnerabilities. That isolation is only enforceable if ' +
         'every spawn goes through one place.',
       from: { pathNot: '^packages/engines/' },
-      to: { path: `^(child_process|node:child_process)$|${NPM('execa|cross-spawn')}` },
+      to: {
+        path: `^(child_process|node:child_process)$|${NPM(SPAWNING_LIBRARIES)}`,
+      },
+    },
+    {
+      name: 'inv-2-one-spawn-site',
+      severity: 'error',
+      comment:
+        'INV-2, narrowed: inside packages/engines, src/process/run.ts is the only module that ' +
+        'starts a program. It is where every spawn gets its deadline, its own process group, ' +
+        'an environment with no inherited secrets and bounded diagnostics (FR-223, FR-227, ' +
+        'SEC-02). An adapter that spawned for itself would skip all four.',
+      from: { path: '^packages/engines/', pathNot: '^packages/engines/src/process/run\\.ts$' },
+      to: {
+        path: `^(child_process|node:child_process)$|${NPM(SPAWNING_LIBRARIES)}`,
+      },
+    },
+    {
+      name: 'inv-2-capabilities-name-no-engine',
+      severity: 'error',
+      comment:
+        'DC-10, MNT-03: the capability interfaces describe what is done, in domain terms, and ' +
+        'reach no adapter and no process. Calling code depends on them; if they could reach a ' +
+        'program, so could every caller, and substituting the program would touch the caller.',
+      from: { path: '^packages/engines/src/(capabilities|inspection)/' },
+      to: {
+        path: '^packages/engines/src/(process|fakes|chromium|libreoffice|qpdf|tesseract)/',
+        reachable: true,
+      },
+    },
+    {
+      name: 'inv-2-fakes-start-nothing',
+      severity: 'error',
+      comment:
+        'The fake adapters exist so that code calling an engine can be tested on a machine with ' +
+        'no engine installed. A fake that can reach src/process, or a real adapter, can start ' +
+        'a program, and is then neither a fake nor safe to run anywhere.',
+      from: { path: '^packages/engines/src/fakes/' },
+      to: {
+        path: '^packages/engines/src/(process|chromium|libreoffice|qpdf|tesseract)/',
+        reachable: true,
+      },
     },
     {
       name: 'inv-2-no-engine-libraries-outside-engines',

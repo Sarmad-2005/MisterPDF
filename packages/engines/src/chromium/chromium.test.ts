@@ -1,0 +1,153 @@
+/**
+ * The Chromium adapter against a real browser, where one is installed.
+ *
+ * The SEC-06 checks here are the ones that matter most and cannot be made against the fake:
+ * that the network rules hold inside a real browser. A local server counts the requests it
+ * receives, and a page that asks it for something must leave the count at zero — because
+ * loopback is exactly the address an attacker would use, and the browser's habit of
+ * bypassing proxies for loopback is exactly the hole.
+ */
+
+import { createServer, type Server } from 'node:http';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { describeHtmlRendererContract } from '../testing/contracts.js';
+import { installedProgram } from '../testing/binaries.js';
+import { isPdf } from '../testing/fixtures.js';
+import { ChromiumHtmlRenderer, type ChromiumSettings } from './chromium.js';
+
+const executable = installedProgram('html-render');
+const RENDER_TIMEOUT_MS = 30_000;
+// Shorter than the test timeout, so a render that hangs is reported as its outcome.
+const ADAPTER_TIMEOUT_MS = 20_000;
+
+describe.skipIf(executable === undefined)('ChromiumHtmlRenderer, against the installed browser', () => {
+  let workRoot: string;
+  let server: Server;
+  let requestsReceived = 0;
+  let port = 0;
+
+  const renderer = (overrides: Partial<ChromiumSettings> = {}): ChromiumHtmlRenderer =>
+    new ChromiumHtmlRenderer({
+      executable: executable ?? '',
+      workRoot,
+      timeoutMs: ADAPTER_TIMEOUT_MS,
+      allowedHosts: [],
+      ...overrides,
+    });
+
+  beforeAll(async () => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'engines-chromium-'));
+    server = createServer((_request, response) => {
+      requestsReceived += 1;
+      response.end('fetched');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve)); // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    rmSync(workRoot, { recursive: true, force: true });
+  });
+
+  describeHtmlRendererContract(() => renderer(), { skipped: false, slow: true });
+
+  it('reports itself available', async () => {
+    const availability = await renderer().availability({ signal: new AbortController().signal });
+    expect(availability.available).toBe(true);
+  });
+
+  it('renders pasted markup to a PDF', async () => {
+    const outcome = await renderer().render(
+      {
+        source: { kind: 'markup', html: '<h1>quarterly figures</h1><p>rendered</p>' },
+        pageSize: 'a4',
+        orientation: 'portrait',
+        backgrounds: true,
+      },
+      { signal: new AbortController().signal },
+    );
+    expect(outcome.status).toBe('completed');
+    if (outcome.status === 'completed') expect(isPdf(outcome.value)).toBe(true);
+  }, RENDER_TIMEOUT_MS);
+
+  it('fetches nothing from loopback that pasted markup asks for (SEC-06)', async () => {
+    requestsReceived = 0;
+    const html = [
+      `<img src="http://127.0.0.1:${port}/image.png">`, // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
+      `<link rel="stylesheet" href="http://localhost:${port}/style.css">`, // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
+      `<iframe src="http://127.0.0.1:${port}/frame"></iframe>`, // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
+      `<script>fetch('http://127.0.0.1:${port}/script').catch(() => {});</script>`, // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
+    ].join('');
+    const outcome = await renderer().render(
+      { source: { kind: 'markup', html }, pageSize: 'letter', orientation: 'portrait', backgrounds: false },
+      { signal: new AbortController().signal },
+    );
+    expect(outcome.status).toBe('completed');
+    expect(requestsReceived).toBe(0);
+  }, RENDER_TIMEOUT_MS);
+
+  it('fetches nothing from loopback even when loopback is allowlisted (SEC-06)', async () => {
+    requestsReceived = 0;
+    const outcome = await renderer({ allowedHosts: ['127.0.0.1', 'localhost'] }).render( // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
+      {
+        source: { kind: 'markup', html: `<img src="http://127.0.0.1:${port}/image.png">` }, // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
+        pageSize: 'a4',
+        orientation: 'portrait',
+        backgrounds: false,
+      },
+      { signal: new AbortController().signal },
+    );
+    expect(outcome.status).toBe('completed');
+    expect(requestsReceived).toBe(0);
+  }, RENDER_TIMEOUT_MS);
+
+  it('fetches nothing from an allowlisted name that resolves to a private address', async () => {
+    requestsReceived = 0;
+    const outcome = await renderer({
+      allowedHosts: ['rebinding.example'],
+      resolve: () => Promise.resolve(['127.0.0.1']), // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
+    }).render(
+      {
+        source: { kind: 'address', url: `http://rebinding.example:${port}/` }, // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
+        pageSize: 'a4',
+        orientation: 'portrait',
+        backgrounds: false,
+      },
+      { signal: new AbortController().signal },
+    );
+    expect(outcome).toEqual({
+      status: 'failed',
+      error: { kind: 'NetworkFailure', detail: { phase: 'request' } },
+    });
+    expect(requestsReceived).toBe(0);
+  }, RENDER_TIMEOUT_MS);
+
+  it('kills a render that overruns its deadline and says so', async () => {
+    const outcome = await renderer({ timeoutMs: 50 }).render(
+      { source: { kind: 'markup', html: '<p>slow</p>' }, pageSize: 'a4', orientation: 'portrait', backgrounds: false },
+      { signal: new AbortController().signal },
+    );
+    expect(outcome).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 50 } } });
+  }, RENDER_TIMEOUT_MS);
+
+  it('stops when the caller cancels, and calls it cancelled rather than failed', async () => {
+    const controller = new AbortController();
+    const pending = renderer().render(
+      { source: { kind: 'markup', html: '<p>cancelled</p>' }, pageSize: 'a4', orientation: 'portrait', backgrounds: false },
+      { signal: controller.signal },
+    );
+    setTimeout(() => controller.abort(), 100);
+    expect(await pending).toEqual({ status: 'aborted' });
+  }, RENDER_TIMEOUT_MS);
+
+  it('leaves no working files behind, whatever the outcome', () => {
+    expect(readdirSync(workRoot)).toEqual([]);
+  });
+});
