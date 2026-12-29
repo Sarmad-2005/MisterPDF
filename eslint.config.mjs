@@ -90,6 +90,11 @@ const ENGINE_ISOLATION_MESSAGE =
  * code review, as the invariant itself says.
  */
 const DATA_ACCESS_MODULES = [
+  // Node's own SQLite binding: the job store today (FR-222). A data client like any other.
+  'node:sqlite',
+  'sqlite',
+  'better-sqlite3',
+  'sqlite3',
   'pg',
   'postgres',
   'mysql2',
@@ -443,6 +448,10 @@ export default defineConfig(
             '**/src/testing/**',
             'scripts/**',
             '*.config.*',
+            // A workspace's own build configuration imports its build tool, which is a
+            // devDependency of that workspace and nothing it ships.
+            'apps/*/*.config.*',
+            'packages/*/*.config.*',
           ],
         },
       ],

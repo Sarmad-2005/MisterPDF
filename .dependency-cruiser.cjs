@@ -231,9 +231,18 @@ module.exports = {
       to: {
         path: NPM(
           'pg|postgres|mysql2|mongodb|ioredis|redis|bullmq|bull|kafkajs|amqplib|' +
-            'drizzle-orm|@prisma/client|knex|sequelize|mongoose',
+            'drizzle-orm|@prisma/client|knex|sequelize|mongoose|better-sqlite3|sqlite3',
         ),
       },
+    },
+    {
+      name: 'inv-3-sqlite-only-in-services',
+      severity: 'error',
+      comment:
+        "INV-3: Node's own SQLite binding is the job store (FR-222), and a data client like " +
+        'any other. It is a core module, so the package-name rule above cannot see it.',
+      from: { pathNot: '^apps/api/src/services/' },
+      to: { path: '^(node:)?sqlite$' },
     },
     {
       name: 'inv-3-routes-do-not-call-engines',

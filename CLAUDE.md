@@ -216,11 +216,11 @@ A pnpm workspace. `apps/*` are deployables; `packages/*` are libraries.
 | Path | Owns |
 | --- | --- |
 | `apps/web` | The public site; one statically pre-rendered route per tool. `src/islands/mounts/` is one `.astro` file per client tool, found by slug, which is the part of a route the registry cannot generate (D-15) |
-| `apps/api` | The server tier: HTTP surface, job lifecycle, isolated workers, accounts, programmatic interface |
+| `apps/api` | The server tier: HTTP surface, job lifecycle, isolated workers, accounts, programmatic interface. `src/intake/` inspects uploads by content; `src/main/` holds the entry points, the only code that reads `@misterpdf/config/api`. Routes reach the job service through a port they declare (`routes/jobs-port.ts`), so their import graph never reaches an engine |
 | `packages/core` | Tool contract, tool registry, error taxonomy, page ranges, output-name derivation, the analytics event, shared types. The registry is what routes and metadata are generated from (INV-5) |
 | `packages/tools-client` | Client tool modules that run in the browser, off the main thread. `src/pdf-lib/` is the shared engine module every pdf-lib tool uses; `src/engines/` is the browser tier's engine boundary, the only place the qpdf-wasm structure engine is loaded, reached by capability (`encryptDocument`, `decryptDocument`); `src/testing/` is the shared harness and the proofs generated for every tool: INV-1, INV-6, and that the tool writes no engine stamp into the user's document |
 | `packages/archive` | The one ZIP packer, reachable from both the tool tier and the interface tier (D-10) |
-| `packages/engines` | Server engine adapters; the only place an engine library is imported or a binary is spawned (INV-2) |
+| `packages/engines` | Server engine adapters; the only place an engine library is imported or a binary is spawned (INV-2). Includes the job sandbox (`sandbox/container.ts`): every server job runs in its own container with no network (FR-227) |
 | `packages/ui` | The interface half of the kernel: intake, the run lifecycle (`runTool`, `useToolRun`), progress, result delivery, error presentation |
 | `packages/config` | The one typed, validated config object (INV-4) |
 | `scripts` | Build and check scripts: the licence gate and the INV-4 config gate |
@@ -433,6 +433,8 @@ preference: a session that has to re-derive it will re-derive it differently.
 | Interactive islands | **Preact** | ~3KB against React's ~45KB. Nothing in `packages/ui` needs React's ecosystem, and 42KB is a quarter of the PR-03 budget |
 | PDF structure and page operations | **pdf-lib** (MIT) | The default for the FR-100 series, as SRS Appendix C already names it |
 | Encryption, AES-256, linearisation | **qpdf-wasm** (Apache-2.0) | Loaded lazily, on the routes that need it. pdf-lib cannot do AES-256, which FR-116 and FR-117 require |
+| Server job store | **SQLite**, Node's built-in binding | Job records, quota counters and operator settings for every process on a host, with no new dependency. Never file content (DC-08). Multi-host deployment needs a networked store behind the same `JobStore` shape |
+| Job isolation | **Docker** (Apache-2.0) | One container per job: `--network none`, non-root, read-only, cgroup limits. No unisolated fallback exists |
 
 ### Why Astro does not compromise INV-1
 

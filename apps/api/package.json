@@ -10,5 +10,11 @@
     "@misterpdf/core": "workspace:*",
     "@misterpdf/engines": "workspace:*"
   },
-  "devDependencies": {}
+  "devDependencies": {
+    "vite": "8.4.6",
+    "vitest": "catalog:"
+  },
+  "scripts": {
+    "build": "vite build"
+  }
 }

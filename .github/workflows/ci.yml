@@ -50,6 +50,19 @@ jobs:
       - name: Verify
         run: make verify
 
+      # FR-227 is only proven against a real container runtime, and those suites skip on a
+      # machine without one. The runner has Docker, so here they must run: this step re-runs
+      # them and fails if a single test was skipped, so a runtime that stopped working on
+      # the runner is a red build rather than a green one that proved nothing.
+      - name: Isolation suites ran, none skipped
+        run: |
+          corepack pnpm exec vitest run packages/engines/src/sandbox apps/api --reporter=json --outputFile=isolation-results.json
+          node -e '
+            const r = require("./isolation-results.json");
+            console.log(`isolation suites: ${r.numPassedTests} passed, ${r.numPendingTests + r.numTodoTests} skipped, ${r.numFailedTests} failed`);
+            if (r.numFailedTests > 0 || r.numPendingTests + r.numTodoTests > 0 || r.numPassedTests === 0) process.exit(1);
+          '
+
       - name: Third-party component register
         if: always()
         run: make licence-register

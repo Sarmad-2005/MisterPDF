@@ -1,0 +1,136 @@
+/**
+ * The server tier's HTTP surface — CI-02, CI-06, FR-222, FR-230.
+ *
+ *   POST /v1/operations/:operation   a multipart upload with one part named `file`;
+ *                                    202 with the job, its status URL and its download URL
+ *   GET  /v1/jobs/:id                the job's status (CI-04), with its queue position
+ *   GET  /v1/downloads/:token        the output, once; then 404 for ever
+ *
+ * Handlers validate, delegate and answer (INV-3). The upload is streamed to the job service
+ * as it arrives (CI-03), so the size cap is enforced at the byte it is crossed.
+ */
+
+import { createReadStream } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+import { createError, mediaTypeFor } from '@misterpdf/core';
+
+import { chunksOf } from './body.js';
+import { clientUnit } from './client-address.js';
+import type { JobsPort, JobView } from './jobs-port.js';
+import { boundaryOf, filePart, MalformedUpload } from './multipart.js';
+import { json, refusal, SECURITY_HEADERS } from './respond.js';
+
+export interface RouterSettings {
+  /** Origin the URLs handed to clients are built on (`API_PUBLIC_ORIGIN`). */
+  readonly publicOrigin: string;
+  readonly trustedProxyHops: number;
+}
+
+const SUBMIT = /^\/v1\/operations\/([a-z0-9-]{1,64})$/;
+const STATUS = /^\/v1\/jobs\/([^/]{1,128})$/;
+const DOWNLOAD = /^\/v1\/downloads\/([^/]{1,128})$/;
+
+/** A name for the downloaded file built from nothing the user sent (INV-6). */
+const OUTPUT_NAME = 'misterpdf-output'; // config-exempt: a fixed download file name, not a tunable
+
+const notFound = (response: ServerResponse): void => json(response, 404, {});
+
+/**
+ * Answer a request whose body was not read to the end. The connection is closed after the
+ * answer rather than reused, and the rest of the body drained so the client can read it.
+ */
+function closeAfter(request: IncomingMessage, response: ServerResponse): void {
+  response.setHeader('connection', 'close');
+  response.once('finish', () => request.resume());
+}
+
+export function createRouter(jobs: JobsPort, settings: RouterSettings) {
+  const statusUrl = (id: string): string => `${settings.publicOrigin}/v1/jobs/${id}`;
+  const jobBody = (job: JobView) => ({ job: { ...job, statusUrl: statusUrl(job.id) } });
+
+  async function submit(request: IncomingMessage, response: ServerResponse, operation: string): Promise<void> {
+    closeAfter(request, response);
+    const boundary = boundaryOf(request.headers['content-type']);
+    if (boundary === undefined) {
+      refusal(response, createError('InvalidInput', { expectation: 'file-selection' }));
+      return;
+    }
+    const client = clientUnit(request.socket.remoteAddress, request.headers['x-forwarded-for']?.toString(), settings.trustedProxyHops);
+    if (client === undefined) {
+      refusal(response, createError('Internal', {}));
+      return;
+    }
+    const length = Number(request.headers['content-length']);
+    const result = await jobs.submit({
+      operation,
+      client,
+      content: filePart(chunksOf(request), boundary),
+      ...(Number.isSafeInteger(length) && length > 0 ? { declaredBytes: length } : {}),
+    });
+    if (!result.ok) {
+      refusal(response, result.error);
+      return;
+    }
+    json(response, 202, {
+      ...jobBody(result.value.job),
+      downloadUrl: `${settings.publicOrigin}/v1/downloads/${result.value.downloadToken}`,
+    });
+  }
+
+  function status(response: ServerResponse, id: string): void {
+    const result = jobs.status(id);
+    if (!result.ok) refusal(response, result.error);
+    else json(response, 200, jobBody(result.value));
+  }
+
+  async function download(response: ServerResponse, token: string): Promise<void> {
+    const result = await jobs.openDownload(token);
+    if (!result.ok) {
+      refusal(response, result.error);
+      return;
+    }
+    if (result.value.kind === 'pending') {
+      json(response, 409, jobBody(result.value.job));
+      return;
+    }
+    const { file, bytes, format, release } = result.value;
+    // FR-225: deleted immediately after the download — and also if it was cut short, since
+    // the token is spent either way and nothing else can ever fetch the file.
+    response.once('close', () => void release());
+    response.writeHead(200, {
+      ...SECURITY_HEADERS,
+      'content-type': mediaTypeFor(format),
+      'content-length': bytes,
+      'content-disposition': `attachment; filename="${OUTPUT_NAME}.${format}"`,
+    });
+    const stream = createReadStream(file);
+    stream.once('error', () => response.destroy());
+    stream.pipe(response);
+  }
+
+  return async function route(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    try {
+      const url = new URL(request.url ?? '/', 'http://request.invalid'); // config-exempt: a base for parsing the path only, never fetched
+      const path = url.pathname;
+      const submitting = SUBMIT.exec(path);
+      if (submitting !== null) {
+        if (request.method !== 'POST') return notFound(response);
+        return await submit(request, response, submitting[1] ?? '');
+      }
+      const statusOf = STATUS.exec(path);
+      if (statusOf !== null && request.method === 'GET') return status(response, statusOf[1] ?? '');
+      const downloading = DOWNLOAD.exec(path);
+      if (downloading !== null && request.method === 'GET') return await download(response, downloading[1] ?? '');
+      return notFound(response);
+    } catch (error) {
+      if (response.headersSent) {
+        response.destroy();
+        return;
+      }
+      refusal(response, error instanceof MalformedUpload
+        ? createError('InvalidInput', { expectation: 'file-selection' })
+        : createError('Internal', {}));
+    }
+  };
+}

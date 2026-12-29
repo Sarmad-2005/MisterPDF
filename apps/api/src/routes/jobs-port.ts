@@ -1,0 +1,44 @@
+/**
+ * What the routes need from the job service, and nothing more — INV-3.
+ *
+ * Declared here rather than imported, so that a route's import graph ends at this file:
+ * the service reaches the engines (it must — services call engines), and a route that
+ * imported the service would reach them too, which the `inv-3-routes-do-not-call-engines`
+ * graph rule refuses on reachability rather than on intent. The entry point hands the real
+ * service in, and the compiler checks there that it fits.
+ */
+
+import type { FormatId, ToolError } from '@misterpdf/core';
+
+export type Result<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: ToolError };
+
+export interface JobView {
+  readonly id: string;
+  readonly status: 'queued' | 'running' | 'completed' | 'downloaded' | 'failed' | 'expired';
+  readonly position?: number;
+  readonly error?: ToolError;
+}
+
+export interface JobsPort {
+  submit(request: {
+    readonly operation: string;
+    readonly client: string;
+    readonly content: AsyncIterable<Uint8Array>;
+    readonly declaredBytes?: number;
+  }): Promise<Result<{ readonly job: JobView; readonly downloadToken: string }>>;
+
+  status(id: string): Result<JobView>;
+
+  openDownload(token: string): Promise<
+    Result<
+      | {
+          readonly kind: 'ready';
+          readonly file: string;
+          readonly bytes: number;
+          readonly format: FormatId;
+          readonly release: () => Promise<void>;
+        }
+      | { readonly kind: 'pending'; readonly job: JobView }
+    >
+  >;
+}

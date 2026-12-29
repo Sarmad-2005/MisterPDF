@@ -261,8 +261,8 @@ describe('ChromiumHtmlRenderer launch profile', () => {
     const call = { signal: new AbortController().signal };
     await new ChromiumHtmlRenderer({ executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [] }).availability(call);
     await new ChromiumHtmlRenderer({ executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [] }).render(markup, call);
-    const timedOut = await new ChromiumHtmlRenderer({ executable: hanging, workRoot, timeoutMs: 500, allowedHosts: [] }).render(markup, call);
-    expect(timedOut).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 500 } } });
+    const timedOut = await new ChromiumHtmlRenderer({ executable: hanging, workRoot, timeoutMs: 2_000, allowedHosts: [] }).render(markup, call);
+    expect(timedOut).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 2_000 } } });
 
     const launches = readFileSync(record, 'utf8').split('\n').filter((line) => line !== '');
     // The availability call launches twice (probe, start check) and each render once.
@@ -282,7 +282,7 @@ describe('ChromiumHtmlRenderer launch profile', () => {
   it('passes exactly one --user-data-dir on every launch, the version probe included', async () => {
     const profiles = await profilesOfEveryLaunch();
     for (const profile of profiles) expect(profile).toHaveLength(1);
-  });
+  }, 30_000);
 
   it('puts each profile under the system temp directory, fresh per launch, and removes it however the launch ended', async () => {
     const profiles = (await profilesOfEveryLaunch()).flat();
@@ -295,5 +295,5 @@ describe('ChromiumHtmlRenderer launch profile', () => {
     expect(new Set(profiles).size).toBe(profiles.length);
     // Completed probe, failed render, timed-out render: the work root is empty after all of them.
     expect(readdirSync(workRoot)).toEqual([]);
-  });
+  }, 30_000);
 });

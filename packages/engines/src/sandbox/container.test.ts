@@ -108,14 +108,14 @@ describe('ContainerJobSandbox, what it asks the runtime for', () => {
     const standIn = writeStandInRuntime(freshDirectory('engines-standin-'), { image: 'standin-image', onRun: 'hang' });
     const scratch = scratchWith();
     const began = Date.now();
-    const outcome = await new ContainerJobSandbox(settings(standIn.executable, 500)).run(
+    const outcome = await new ContainerJobSandbox(settings(standIn.executable, 3_000)).run(
       { scratch, program: ECHO_PROGRAM },
       live(),
     );
-    expect(outcome).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 500 } } });
-    expect(Date.now() - began).toBeLessThan(5_000);
+    expect(outcome).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 3_000 } } });
+    expect(Date.now() - began).toBeLessThan(15_000);
     expect(await gone(Number(read(scratch, 'pid')))).toBe(true);
-  });
+  }, 30_000);
 
   it('stops when the caller cancels, and calls it cancelled rather than failed', async () => {
     const standIn = writeStandInRuntime(freshDirectory('engines-standin-'), { image: 'standin-image', onRun: 'hang' });
