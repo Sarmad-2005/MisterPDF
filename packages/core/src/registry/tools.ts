@@ -514,6 +514,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-125. Exactly two documents, and in order: the first is the earlier version, and
+  // "removed" and "added" are only true in that direction. The output is one page — the side-by-
+  // side view itself, as HTML — so `one-document`.
+  Object.freeze({
+    id: 'compare-pdf',
+    path: '/compare-pdf',
+    category: 'extract',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 2,
+    maximumDocuments: 2,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

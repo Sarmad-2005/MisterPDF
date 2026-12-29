@@ -72,6 +72,7 @@ export const TOOL_IDS = [
   // camera pictures into pages.
   'pdf-to-text',
   'pdf-to-markdown',
+  'compare-pdf',
 ] as const;
 
 /** A tool the product ships. */

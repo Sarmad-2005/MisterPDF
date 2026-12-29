@@ -680,7 +680,19 @@ export type CompressUiStringId =
   | 'tool.compress-pdf.ui.report.saved'
   | 'tool.compress-pdf.ui.report.none';
 
+/** Compare PDF's own vocabulary (FR-125): which version is which, and the report's words. */
+export type CompareUiStringId =
+  | 'tool.compare-pdf.ui.before'
+  | 'tool.compare-pdf.ui.after'
+  | 'tool.compare-pdf.ui.swap'
+  | 'tool.compare-pdf.ui.needed'
+  | 'tool.compare-pdf.ui.report.title'
+  | 'tool.compare-pdf.ui.report.identical'
+  | 'tool.compare-pdf.ui.report.summary'
+  | 'tool.compare-pdf.ui.report.page';
+
 export type StringId =
+  | CompareUiStringId
   | ErrorStringId
   | LabelStringId
   | UnitStringId

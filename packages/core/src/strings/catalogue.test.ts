@@ -63,6 +63,10 @@ describe('the English catalogue', () => {
     // FR-119's heading over each page's fields. One-based, supplied by the component from the
     // zero-based index every page API speaks, so the off-by-one lives in one place.
     'page',
+    // FR-125's report summary. Counts of words, supplied by the tool, which receives the
+    // template as an option because the report is its output (see `compare-pdf/report.ts`).
+    'removed',
+    'added',
   ];
 
   it('uses only placeholders the error renderer supplies', () => {

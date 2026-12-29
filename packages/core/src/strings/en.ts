@@ -1207,6 +1207,43 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-markdown.faq.3.answer':
     'Because its pages are pictures of text, which is what a scanner or a phone camera makes. If you cannot select a word in a PDF viewer, there is no text to convert. Text has to be recognised from the picture first, which is a different job called OCR.',
 
+  // --- Compare PDF (FR-125) ----------------------------------------------------------------
+  //
+  // What is compared is the words. People come here to find what someone changed in a contract
+  // or a draft, and they need to know up front that moved or restyled text is not reported and
+  // that a scan cannot be compared.
+
+  'tool.compare-pdf.title': 'Compare two PDFs and see what changed | MisterPDF',
+  'tool.compare-pdf.meta-description':
+    'Put two versions of a PDF side by side and see every word that was removed or added. Your files never leave your device.',
+  'tool.compare-pdf.heading': 'Compare PDF',
+  'tool.compare-pdf.summary':
+    'Put two versions of a document side by side and see exactly which words were taken out and which were put in.',
+  'tool.compare-pdf.action': 'Compare PDFs',
+  'tool.compare-pdf.steps.heading': 'How to compare two PDFs',
+  'tool.compare-pdf.steps.1':
+    'Add the two PDFs. Drag them onto the page, choose them from your device, or paste them from the clipboard.',
+  'tool.compare-pdf.steps.2':
+    'Check which is the earlier version and which the later one, and swap them if they are the wrong way round.',
+  'tool.compare-pdf.steps.3':
+    'Press compare PDFs, read the differences on the page, and download the comparison to keep or share.',
+  'tool.compare-pdf.about.heading': 'About comparing PDFs',
+  'tool.compare-pdf.about.body':
+    'When a contract, a policy or a draft comes back from someone else, the question is what they changed. This reads the text of both documents and lines them up, line by line, in two columns: the earlier version on the left and the later one on the right. Words that were taken out are struck through and highlighted on the left, and words that were put in are underlined and highlighted on the right, so a single changed word in a long paragraph is easy to spot. Lines that only exist in one version are shown on that side alone. At the top you see how many words were removed and added, or that the two documents say the same thing. Only the words are compared. Text that moved to another page, was re-wrapped, or changed font or colour is not reported as a change, and pictures are not compared. The comparison can be downloaded as a web page that opens in any browser, even offline, and can be printed or sent on.',
+  'tool.compare-pdf.privacy.heading': 'Your files never leave your device',
+  'tool.compare-pdf.privacy.body':
+    'Both documents are read and compared inside your browser, using your own device. Neither is uploaded, stored, or sent to us, and neither is the text taken from them, so there is no copy of either anywhere for us to delete. You can check this for yourself: once the page has loaded, turn off your internet connection and compare two files anyway. It still works.',
+  'tool.compare-pdf.faq.heading': 'Questions',
+  'tool.compare-pdf.faq.1.question': 'Does it show changes to formatting or pictures?',
+  'tool.compare-pdf.faq.1.answer':
+    'No, only to the words. Bold text made italic, a paragraph moved to the next page, or a picture swapped for another are not reported. That keeps the comparison to what was actually said, which is usually what matters in a contract or a draft.',
+  'tool.compare-pdf.faq.2.question': 'Why does it say one of my PDFs has no text?',
+  'tool.compare-pdf.faq.2.answer':
+    'Because that document\'s pages are pictures of text, as a scan or a photo is. A picture has no words to compare, and comparing it would report the whole of the other document as new. If you cannot select a word in a PDF viewer, there is no text to compare.',
+  'tool.compare-pdf.faq.3.question': 'Which file should go first?',
+  'tool.compare-pdf.faq.3.answer':
+    'The earlier version. Words that are in the first file and not the second are shown as removed, and words in the second and not the first as added. If you add them the wrong way round, swap them before comparing.',
+
   // --- The region drawer (FR-122) ---------------------------------------------------------
   //
   // Shared, because none of it names the operation. The whole-page button is the UI-07
@@ -1419,6 +1456,13 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-markdown.ui.result.heading': 'Your Markdown file is ready',
   'tool.pdf-to-markdown.ui.result.summary.one': 'Converted {count} document to Markdown.',
   'tool.pdf-to-markdown.ui.result.summary.other': 'Converted {count} documents to Markdown.',
+  'tool.compare-pdf.ui.selection.heading': 'Files to compare',
+  'tool.compare-pdf.ui.progress.stage.process': 'Reading the text of both documents',
+  'tool.compare-pdf.ui.progress.stage.assemble': 'Lining up the differences',
+  'tool.compare-pdf.ui.result.heading': 'Your comparison is ready',
+  'tool.compare-pdf.ui.result.summary.one': 'Compared {count} document.',
+  'tool.compare-pdf.ui.result.summary.other':
+    'Compared {count} documents. Download the comparison to keep it or send it on.',
 
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
@@ -1715,4 +1759,16 @@ export const en: StringCatalogue = Object.freeze({
 
   'tool.crop-pdf.ui.not-redaction':
     'Cropping hides the rest of the page. It does not delete it, and text outside the area can still be copied out of the file. Use Redact PDF to remove content for good.',
+
+  // --- Compare PDF: order and the report (FR-125) ------------------------------------------
+
+  'tool.compare-pdf.ui.before': 'Earlier version',
+  'tool.compare-pdf.ui.after': 'Later version',
+  'tool.compare-pdf.ui.swap': 'Swap them',
+  'tool.compare-pdf.ui.needed': 'Add two PDFs to compare them.',
+  'tool.compare-pdf.ui.report.title': 'Comparison',
+  'tool.compare-pdf.ui.report.identical':
+    'The two documents have the same text. Nothing was removed or added.',
+  'tool.compare-pdf.ui.report.summary': 'Words removed: {removed}. Words added: {added}.',
+  'tool.compare-pdf.ui.report.page': 'p. {page}',
 });

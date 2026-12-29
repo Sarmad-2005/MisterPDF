@@ -216,3 +216,10 @@ export type { PdfToTextOptions } from './pdf-to-text/pdf-to-text.js';
 // does not, because a bold heading at body size has no other tell.
 export { pdfToMarkdown } from './pdf-to-markdown/pdf-to-markdown.js';
 export type { PdfToMarkdownOptions } from './pdf-to-markdown/pdf-to-markdown.js';
+
+// FR-125. Two documents' text, lined up and compared word by word, written as one HTML page that
+// is both the side-by-side view and the download. The page's words arrive as options, because a
+// tool holds no sentences (UI-11).
+export { comparePdf } from './compare-pdf/compare-pdf.js';
+export type { ComparePdfOptions } from './compare-pdf/compare-pdf.js';
+export type { CompareReportLabels } from './compare-pdf/report.js';

@@ -1,0 +1,29 @@
+---
+/**
+ * Compare PDF's island, mounted — FR-125, INV-5, D-15, D-17.
+ *
+ * Two documents in, one comparison out. The minimum travels, because the route needs two before
+ * the button means anything; there is no output bound, because the output is one page.
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { ComparePdfTool } from '../ComparePdfTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<ComparePdfTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  minimumDocuments={tool.minimumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  toolId={tool.id}
+/>
