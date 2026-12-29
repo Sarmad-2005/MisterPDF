@@ -48,10 +48,12 @@ export interface EngineCall {
  * `unsupported-version`: it runs, and its version is outside the range the adapter was
  * written against — which matters because these adapters classify failures by reading
  * what the program reports, and that wording is not an interface anybody promised to keep.
+ * `cannot-start`: it reports a supported version but will not run as the adapter runs it —
+ * a browser whose sandbox the host does not permit, most commonly.
  */
 export type EngineAvailability =
   | { readonly available: true; readonly version: string }
-  | { readonly available: false; readonly reason: 'missing' | 'unsupported-version' };
+  | { readonly available: false; readonly reason: 'missing' | 'unsupported-version' | 'cannot-start' };
 
 /**
  * A version range, as the inclusive lower bound and the exclusive upper bound on the major

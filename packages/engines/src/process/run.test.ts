@@ -67,7 +67,20 @@ describe('run', () => {
     expect(result.timedOut).toBe(true);
     expect(Date.now() - started).toBeLessThan(5_000);
     const child = Number.parseInt(readFileSync(pidFile, 'utf8'), 10);
-    expect(() => process.kill(child, 0)).toThrow();
+    // Killed, the orphan is reparented and reaped by init a moment later; until then it is a
+    // zombie that still answers signal 0. Wait for the reaping rather than racing it.
+    const gone = async (): Promise<boolean> => {
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        try {
+          process.kill(child, 0);
+        } catch {
+          return true;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      return false;
+    };
+    expect(await gone()).toBe(true);
   });
 
   it('stops when cancelled, and says it was cancelled rather than timed out', async () => {

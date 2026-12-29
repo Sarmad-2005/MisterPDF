@@ -34,6 +34,11 @@
  *     wall around a renderer parsing hostile markup. The process exits at once and the
  *     outcome is `EngineFailure`. Run the job as an unprivileged user, as FR-227 requires
  *     anyway.
+ *   - **A host that does not permit the sandbox** — Ubuntu 24.04 and later restrict the
+ *     unprivileged user namespaces it is built on unless an AppArmor profile allows them —
+ *     stops the browser before it answers on the pipe. Every render is then
+ *     `EngineFailure` with no exit code, and `availability()` reports `cannot-start`, which
+ *     is how an operator finds out at startup rather than from users.
  *   - **Deadline.** A page that never finishes loading is killed with its whole process
  *     group — the browser forks a renderer, a GPU process and a network service — and the
  *     outcome is `Timeout`.
@@ -51,7 +56,7 @@ import { allowlistOf, refusalFor } from '../capabilities/address-policy.js';
 import type { EngineAvailability, EngineCall, EngineDescription, EngineOutcome } from '../capabilities/engine.js';
 import type { HtmlRenderer, RenderRequest } from '../capabilities/html-renderer.js';
 import { ABORTED, completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
-import { start } from '../process/run.js';
+import { start, type RunningProcess } from '../process/run.js';
 import { withWorkspace } from '../process/workspace.js';
 import { DevToolsPipe } from './devtools.js';
 import { networkSwitches, systemResolve, type Resolve } from './network.js';
@@ -66,6 +71,7 @@ export const CHROMIUM_ENGINE: EngineDescription = Object.freeze({
     { symptom: 'private-address', becomes: 'InvalidInput' },
     { symptom: 'page-failed-to-load', becomes: 'NetworkFailure' },
     { symptom: 'running-as-root-without-sandbox', becomes: 'EngineFailure' },
+    { symptom: 'sandbox-not-permitted-by-host', becomes: 'EngineFailure' },
     { symptom: 'deadline-passed', becomes: 'Timeout' },
     { symptom: 'protocol-pipe-closed', becomes: 'EngineFailure' },
     { symptom: 'unexplained-exit', becomes: 'EngineFailure' },
@@ -134,8 +140,14 @@ export class ChromiumHtmlRenderer implements HtmlRenderer {
     this.allowlist = allowlistOf(settings.allowedHosts);
   }
 
-  availability(call: EngineCall): Promise<EngineAvailability> {
-    return probeVersion(
+  /**
+   * The version, and then a real start: a browser that prints a supported version can still
+   * be unable to run here — most often because the host forbids the sandbox it needs, which
+   * this adapter will not switch off. Starting it the way a render does, and asking it for
+   * its version over the pipe, is the only check that finds that before a user's job does.
+   */
+  async availability(call: EngineCall): Promise<EngineAvailability> {
+    const version = await probeVersion(
       {
         executable: this.settings.executable,
         args: ['--version'],
@@ -145,6 +157,43 @@ export class ChromiumHtmlRenderer implements HtmlRenderer {
       },
       call,
     );
+    if (!version.available) return version;
+    try {
+      const started = await withWorkspace(this.settings.workRoot, async (directory) => {
+        const browser = this.launch(directory, await networkSwitches(new Set(), systemResolve), call);
+        if (browser.toChild === undefined || browser.fromChild === undefined) {
+          browser.stop();
+          await browser.done;
+          return false;
+        }
+        const pipe = new DevToolsPipe(browser.toChild, browser.fromChild);
+        const answered = await Promise.race([
+          pipe.send('Browser.getVersion').then(
+            () => true,
+            () => false,
+          ),
+          browser.done.then(() => false),
+        ]);
+        browser.stop();
+        await browser.done;
+        return answered;
+      });
+      return started ? version : { available: false, reason: 'cannot-start' };
+    } catch {
+      return { available: false, reason: 'cannot-start' };
+    }
+  }
+
+  /** Start the browser in a workspace, with the switches every use of it gets. */
+  private launch(directory: string, network: readonly string[], call: EngineCall): RunningProcess {
+    return start({
+      executable: this.settings.executable,
+      args: [...QUIET, `--user-data-dir=${path.join(directory, 'profile')}`, ...network, 'about:blank'],
+      cwd: directory,
+      timeoutMs: this.settings.timeoutMs,
+      signal: call.signal,
+      protocolPipes: true,
+    });
   }
 
   render(request: RenderRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
@@ -160,14 +209,7 @@ export class ChromiumHtmlRenderer implements HtmlRenderer {
         const network = await networkSwitches(this.allowlist, this.settings.resolve ?? systemResolve);
         if (call.signal.aborted) return ABORTED;
 
-        const browser = start({
-          executable: this.settings.executable,
-          args: [...QUIET, `--user-data-dir=${path.join(directory, 'profile')}`, ...network, 'about:blank'],
-          cwd: directory,
-          timeoutMs: this.settings.timeoutMs,
-          signal: call.signal,
-          protocolPipes: true,
-        });
+        const browser = this.launch(directory, network, call);
         if (browser.toChild === undefined || browser.fromChild === undefined) {
           browser.stop();
           await browser.done;

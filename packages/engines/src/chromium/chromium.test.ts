@@ -9,7 +9,7 @@
  */
 
 import { createServer, type Server } from 'node:http';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -22,11 +22,31 @@ import { isPdf } from '../testing/fixtures.js';
 import { ChromiumHtmlRenderer, type ChromiumSettings } from './chromium.js';
 
 const executable = installedProgram('html-render');
+
+/**
+ * Whether the installed browser can actually be run here, decided before the suite is
+ * collected. Installed is not enough: a CI host can carry a Chromium whose sandbox it does
+ * not permit, and the adapter refuses to run without one. That is a property of the host,
+ * reported by `availability()` as `cannot-start`, and the suite is skipped for it exactly as
+ * it is for a missing program.
+ */
+async function runnable(): Promise<boolean> {
+  if (executable === undefined) return false;
+  const workRoot = mkdtempSync(path.join(tmpdir(), 'engines-chromium-probe-'));
+  try {
+    const probe = new ChromiumHtmlRenderer({ executable, workRoot, timeoutMs: 20_000, allowedHosts: [] });
+    return (await probe.availability({ signal: new AbortController().signal })).available;
+  } finally {
+    rmSync(workRoot, { recursive: true, force: true });
+  }
+}
+
+const usable = await runnable();
 const RENDER_TIMEOUT_MS = 30_000;
 // Shorter than the test timeout, so a render that hangs is reported as its outcome.
 const ADAPTER_TIMEOUT_MS = 20_000;
 
-describe.skipIf(executable === undefined)('ChromiumHtmlRenderer, against the installed browser', () => {
+describe.skipIf(!usable)('ChromiumHtmlRenderer, against the installed browser', () => {
   let workRoot: string;
   let server: Server;
   let requestsReceived = 0;
@@ -149,5 +169,40 @@ describe.skipIf(executable === undefined)('ChromiumHtmlRenderer, against the ins
 
   it('leaves no working files behind, whatever the outcome', () => {
     expect(readdirSync(workRoot)).toEqual([]);
+  });
+});
+
+describe('ChromiumHtmlRenderer, given a program that claims to be a browser and cannot run', () => {
+  let workRoot = '';
+  let impostor = '';
+  beforeAll(() => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'engines-impostor-'));
+    impostor = path.join(workRoot, 'chromium');
+    // Prints a supported version for any arguments and exits, as a browser does when the
+    // host forbids its sandbox: the banner works, the pipe never answers.
+    writeFileSync(impostor, '#!/bin/sh\necho "Chromium 130.0.6723.58"\nexit 1\n', { mode: 0o755 });
+  });
+  afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
+
+  const impostorRenderer = (): ChromiumHtmlRenderer =>
+    new ChromiumHtmlRenderer({ executable: impostor, workRoot, timeoutMs: 10_000, allowedHosts: [] });
+
+  it('reports it as unable to start, not as available', async () => {
+    expect(await impostorRenderer().availability({ signal: new AbortController().signal })).toEqual({
+      available: false,
+      reason: 'cannot-start',
+    });
+  });
+
+  it('fails a render as an engine failure, and leaves nothing behind', async () => {
+    const outcome = await impostorRenderer().render(
+      { source: { kind: 'markup', html: '<p>x</p>' }, pageSize: 'a4', orientation: 'portrait', backgrounds: false },
+      { signal: new AbortController().signal },
+    );
+    expect(outcome).toEqual({
+      status: 'failed',
+      error: { kind: 'EngineFailure', detail: { capability: 'html-render', exitCode: 1 } },
+    });
+    expect(readdirSync(workRoot)).toEqual(['chromium']);
   });
 });
