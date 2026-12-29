@@ -158,6 +158,35 @@ module.exports = {
       },
     },
     {
+      name: 'inv-2-adapters-start-through-a-launcher',
+      severity: 'error',
+      comment:
+        'FR-227, SEC-02: an adapter starts its program through the Launcher it was given and ' +
+        'never through run.ts itself, so where the program runs - a container of its own, on ' +
+        'a server - is decided by whoever constructs the adapter and cannot be bypassed by ' +
+        'the adapter. Types from run.ts are fine; a value is a way to start a process.',
+      from: {
+        path: '^packages/engines/src/(chromium|libreoffice|qpdf|tesseract)/',
+        pathNot: '\\.test\\.ts$',
+      },
+      to: {
+        path: '^packages/engines/src/process/(run|host)\\.ts$',
+        dependencyTypesNot: ['type-only'],
+      },
+    },
+    {
+      name: 'inv-2-host-launcher-only-in-tests',
+      severity: 'error',
+      comment:
+        'FR-227: process/host.ts starts a program on the host with no isolation at all. It ' +
+        'exists so the suites can run the real adapters against programs installed on the ' +
+        'machine running them. Production code has no route to it - the package entry point ' +
+        'does not export it, and only test files and src/testing may reach it - so a server ' +
+        'can only be handed a ContainerLauncher.',
+      from: { pathNot: '(\\.test\\.ts$|^packages/engines/src/testing/)' },
+      to: { path: '^packages/engines/src/process/host\\.ts$', reachable: true },
+    },
+    {
       name: 'inv-2-capabilities-name-no-engine',
       severity: 'error',
       comment:

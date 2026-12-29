@@ -59,8 +59,9 @@ export type { LibreOfficeSettings } from './libreoffice/libreoffice.js';
 export { LibreOfficeConverter } from './libreoffice/libreoffice.js';
 export type { QpdfSettings } from './qpdf/qpdf.js';
 export { QpdfStructureTool } from './qpdf/qpdf.js';
-export type { ContainerSettings } from './sandbox/container.js';
-export { ContainerJobSandbox } from './sandbox/container.js';
+export type { Launcher } from './process/launcher.js';
+export type { ContainerIsolation, ContainerSettings } from './sandbox/container.js';
+export { ContainerJobSandbox, ContainerLauncher } from './sandbox/container.js';
 export type { TesseractSettings } from './tesseract/tesseract.js';
 export { TesseractOcrEngine } from './tesseract/tesseract.js';
 

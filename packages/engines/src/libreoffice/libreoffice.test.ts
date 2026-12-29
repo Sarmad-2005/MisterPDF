@@ -10,7 +10,8 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { OFFICE_FORMATS } from '../capabilities/document-converter.js';
-import { installedProgram } from '../testing/binaries.js';
+import { HOST_LAUNCHER } from '../process/host.js';
+import { engineHosts } from '../testing/hosts.js';
 import { describeDocumentConverterContract, valueOf } from '../testing/contracts.js';
 import { isPdf, onePagePdf } from '../testing/fixtures.js';
 import { LIBREOFFICE_CONVERSIONS, LibreOfficeConverter } from './libreoffice.js';
@@ -27,7 +28,7 @@ describe('what LibreOffice is offered for', () => {
   });
 
   it('refuses PDF to spreadsheet without starting anything', async () => {
-    const converter = new LibreOfficeConverter({ executable: '/nonexistent', workRoot: '/nonexistent', timeoutMs: 1 });
+    const converter = new LibreOfficeConverter({ launcher: HOST_LAUNCHER, executable: '/nonexistent', workRoot: '/nonexistent', timeoutMs: 1 });
     const outcome = await converter.convert(
       { document: onePagePdf('table'), conversion: { from: 'pdf', to: 'xlsx' } },
       { signal: new AbortController().signal },
@@ -38,7 +39,9 @@ describe('what LibreOffice is offered for', () => {
   it('reports a program that is not there as an engine failure, never by throwing', async () => {
     const workRoot = mkdtempSync(path.join(tmpdir(), 'engines-missing-'));
     try {
-      const converter = new LibreOfficeConverter({ executable: path.join(workRoot, 'absent'), workRoot, timeoutMs: 5_000 });
+      const converter = new LibreOfficeConverter({
+        launcher: HOST_LAUNCHER,
+        executable: path.join(workRoot, 'absent'), workRoot, timeoutMs: 5_000 });
       const outcome = await converter.convert(
         { document: new TextEncoder().encode('x'), conversion: { from: 'txt', to: 'pdf' } },
         { signal: new AbortController().signal },
@@ -58,30 +61,31 @@ describe('what LibreOffice is offered for', () => {
   });
 });
 
-const executable = installedProgram('office-conversion');
 const TIMEOUT_MS = 120_000;
 
-describe.skipIf(executable === undefined)('LibreOfficeConverter, against the installed LibreOffice', () => {
-  let workRoot = '';
-  beforeAll(() => {
-    workRoot = mkdtempSync(path.join(tmpdir(), 'engines-office-'));
+for (const host of await engineHosts('office-conversion')) {
+  describe.skipIf(host.executable === undefined)(`LibreOfficeConverter, run ${host.name === 'host' ? 'on this machine' : 'in a container'}`, () => {
+    let workRoot = '';
+    beforeAll(() => {
+      workRoot = mkdtempSync(path.join(tmpdir(), 'engines-office-'));
+    });
+    afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
+
+    const converter = (): LibreOfficeConverter =>
+      new LibreOfficeConverter({ launcher: host.launcher(workRoot), executable: host.executable ?? '', workRoot, timeoutMs: TIMEOUT_MS });
+
+    describeDocumentConverterContract(converter, { skipped: false, slow: true });
+
+    it('converts a CSV of Urdu text to a PDF', async () => {
+      const outcome = await converter().convert(
+        { document: new TextEncoder().encode('شہر,آبادی\nلاہور,1\n'), conversion: { from: 'csv', to: 'pdf' } },
+        { signal: new AbortController().signal },
+      );
+      expect(isPdf(valueOf(outcome))).toBe(true);
+    }, TIMEOUT_MS);
+
+    it('leaves no working files behind', () => {
+      expect(readdirSync(workRoot)).toEqual([]);
+    });
   });
-  afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
-
-  const converter = (): LibreOfficeConverter =>
-    new LibreOfficeConverter({ executable: executable ?? '', workRoot, timeoutMs: TIMEOUT_MS });
-
-  describeDocumentConverterContract(converter, { skipped: false, slow: true });
-
-  it('converts a CSV of Urdu text to a PDF', async () => {
-    const outcome = await converter().convert(
-      { document: new TextEncoder().encode('شہر,آبادی\nلاہور,1\n'), conversion: { from: 'csv', to: 'pdf' } },
-      { signal: new AbortController().signal },
-    );
-    expect(isPdf(valueOf(outcome))).toBe(true);
-  }, TIMEOUT_MS);
-
-  it('leaves no working files behind', () => {
-    expect(readdirSync(workRoot)).toEqual([]);
-  });
-});
+}

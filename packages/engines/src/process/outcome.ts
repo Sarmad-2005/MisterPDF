@@ -16,7 +16,8 @@ import {
 } from '@misterpdf/core';
 
 import type { EngineAvailability, EngineCall, EngineOutcome, VersionRange } from '../capabilities/engine.js';
-import { run, type RunResult } from './run.js';
+import { launch, type Launcher } from './launcher.js';
+import type { RunResult } from './run.js';
 
 export const ABORTED: EngineOutcome<never> = Object.freeze({ status: 'aborted' });
 
@@ -51,6 +52,7 @@ export function processEnding(
 ): EngineOutcome<never> | undefined {
   if (result.aborted) return ABORTED;
   if (result.timedOut) return failed(createError('Timeout', { limitMs: timeoutMs }));
+  if (result.outOfMemory === true) return failed(createError('OutOfMemory', { stage: 'process' }));
   if (result.startFailure !== undefined) return engineFailure(capability, null);
   return undefined;
 }
@@ -95,6 +97,8 @@ export function withinRange(major: number, minor: number, range: VersionRange): 
 
 /** How an adapter asks its program for its version. */
 export interface VersionProbe {
+  /** Where the probe runs: the same launcher the adapter's real work uses. */
+  readonly launcher: Launcher;
   readonly executable: string;
   readonly args: readonly string[];
   readonly versions: VersionRange;
@@ -111,7 +115,7 @@ export interface VersionProbe {
  */
 export async function probeVersion(probe: VersionProbe, call: EngineCall): Promise<EngineAvailability> {
   try {
-    const result = await run({
+    const result = await launch(probe.launcher, {
       executable: probe.executable,
       args: probe.args,
       cwd: probe.cwd,

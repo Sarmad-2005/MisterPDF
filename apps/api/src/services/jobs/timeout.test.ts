@@ -5,7 +5,7 @@
  * guarantee against a real container runtime is `packages/engines/src/sandbox/container.test.ts`.
  */
 
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -57,26 +57,15 @@ it('kills a job at its deadline, reaps its process, fails it as a timeout, and d
   const job = service.jobs.claim('worker-a');
   if (job === undefined) throw new Error('nothing to claim');
 
-  // The stand-in writes its pid into the job's directory; read it before the job's files go.
-  let pid = 0;
-  let finished = false;
-  const watcher = (async () => {
-    const { readFile } = await import('node:fs/promises');
-    for (let waited = 0; pid === 0 && !finished && waited < 10_000; waited += 25) {
-      pid = Number(await readFile(path.join(job.scratch, 'pid'), 'utf8').catch(() => '0'));
-      if (pid === 0) await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-  })();
-
   const began = Date.now();
   await runJob(service.jobs, sandbox, 'worker-a', job);
-  finished = true;
-  await watcher;
   expect(Date.now() - began).toBeLessThan(15_000);
   expect(service.jobs.status(job.id)).toEqual({
     ok: true,
     value: { id: job.id, status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 3_000 } } },
   });
+  // The stand-in records its pid outside the job's directory, which is gone by now.
+  const pid = Number(readFileSync(standIn.pids, 'utf8').trim());
   expect(pid).toBeGreaterThan(0);
   expect(await gone(pid)).toBe(true);
   expect((await service.jobs.sweep()).orphans).toBe(0);

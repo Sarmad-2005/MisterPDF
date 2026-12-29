@@ -98,8 +98,11 @@ describe('ContainerJobSandbox, what it asks the runtime for', () => {
     expect(args).toContain('--init');
     expect(after('--log-driver')).toBe('none');
     expect(after('--pull')).toBe('never');
-    expect(after('--mount')).toBe(`type=bind,source=${scratch},target=/scratch`);
-    expect(after('--workdir')).toBe('/scratch');
+    // Mounted at its own path, so the paths an adapter passes mean the same thing inside.
+    expect(after('--mount')).toBe(`type=bind,source=${scratch},target=${scratch}`);
+    expect(after('--workdir')).toBe(scratch);
+    expect(args).toContain(`HOME=${scratch}`);
+    expect(args).toContain(`TMPDIR=${scratch}`);
     expect(args.slice(args.indexOf('standin-image') + 1).filter((arg) => arg !== '')).toEqual([...ECHO_PROGRAM.command]);
     expect(read(scratch, SCRATCH_OUTPUT)).toBe('sandbox input');
   });
@@ -114,7 +117,9 @@ describe('ContainerJobSandbox, what it asks the runtime for', () => {
     );
     expect(outcome).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 3_000 } } });
     expect(Date.now() - began).toBeLessThan(15_000);
-    expect(await gone(Number(read(scratch, 'pid')))).toBe(true);
+    const pid = Number(readFileSync(standIn.pids, 'utf8').trim());
+    expect(pid).toBeGreaterThan(0);
+    expect(await gone(pid)).toBe(true);
   }, 30_000);
 
   it('stops when the caller cancels, and calls it cancelled rather than failed', async () => {
@@ -232,7 +237,7 @@ describe.skipIf(runtime === undefined)('ContainerJobSandbox against a real runti
       [
         'if touch /etc/probe 2>/dev/null; then echo writable; else echo read-only; fi > root',
         'if touch /tmp/probe 2>/dev/null; then echo writable; else echo read-only; fi > tmp',
-        'if touch /scratch/probe 2>/dev/null; then echo writable; else echo read-only; fi > scratch',
+        'if touch "$PWD/probe" 2>/dev/null; then echo writable; else echo read-only; fi > scratch',
       ].join('\n'),
     );
     expect(read(scratch, 'root')).toBe('read-only');

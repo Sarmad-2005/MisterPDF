@@ -9,7 +9,7 @@ import path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { installedProgram } from '../testing/binaries.js';
+import { engineHosts } from '../testing/hosts.js';
 import { describePdfStructureContract } from '../testing/contracts.js';
 import { TRUNCATED_PDF } from '../testing/fixtures.js';
 import { classifyQpdfFailure, QpdfStructureTool } from './qpdf.js';
@@ -35,31 +35,32 @@ describe('classifyQpdfFailure', () => {
   });
 });
 
-const executable = installedProgram('pdf-structure');
 const TIMEOUT_MS = 30_000;
 
-describe.skipIf(executable === undefined)('QpdfStructureTool, against the installed qpdf', () => {
-  let workRoot = '';
-  beforeAll(() => {
-    workRoot = mkdtempSync(path.join(tmpdir(), 'engines-qpdf-'));
+for (const host of await engineHosts('pdf-structure')) {
+  describe.skipIf(host.executable === undefined)(`QpdfStructureTool, run ${host.name === 'host' ? 'on this machine' : 'in a container'}`, () => {
+    let workRoot = '';
+    beforeAll(() => {
+      workRoot = mkdtempSync(path.join(tmpdir(), 'engines-qpdf-'));
+    });
+    afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
+
+    const tool = (timeoutMs = TIMEOUT_MS): QpdfStructureTool =>
+      new QpdfStructureTool({ launcher: host.launcher(workRoot), executable: host.executable ?? '', workRoot, timeoutMs });
+
+    describePdfStructureContract(() => tool(), { skipped: false, slow: true });
+
+    it('reports itself available', async () => {
+      expect((await tool().availability({ signal: new AbortController().signal })).available).toBe(true);
+    });
+
+    it('reports a document damaged past recovery as corrupt', async () => {
+      const outcome = await tool().repair({ document: TRUNCATED_PDF }, { signal: new AbortController().signal });
+      expect(outcome.status === 'failed' ? outcome.error.kind : outcome.status).toBe('CorruptDocument');
+    });
+
+    it('leaves no working files behind', () => {
+      expect(readdirSync(workRoot)).toEqual([]);
+    });
   });
-  afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
-
-  const tool = (timeoutMs = TIMEOUT_MS): QpdfStructureTool =>
-    new QpdfStructureTool({ executable: executable ?? '', workRoot, timeoutMs });
-
-  describePdfStructureContract(() => tool(), { skipped: false, slow: true });
-
-  it('reports itself available', async () => {
-    expect((await tool().availability({ signal: new AbortController().signal })).available).toBe(true);
-  });
-
-  it('reports a document damaged past recovery as corrupt', async () => {
-    const outcome = await tool().repair({ document: TRUNCATED_PDF }, { signal: new AbortController().signal });
-    expect(outcome.status === 'failed' ? outcome.error.kind : outcome.status).toBe('CorruptDocument');
-  });
-
-  it('leaves no working files behind', () => {
-    expect(readdirSync(workRoot)).toEqual([]);
-  });
-});
+}

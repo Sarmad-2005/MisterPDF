@@ -70,7 +70,7 @@ import {
 } from '../capabilities/document-converter.js';
 import type { EngineAvailability, EngineCall, EngineDescription, EngineOutcome } from '../capabilities/engine.js';
 import { completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
-import { run } from '../process/run.js';
+import { launch, type Launcher } from '../process/launcher.js';
 import { withWorkspace } from '../process/workspace.js';
 
 export const LIBREOFFICE_ENGINE: EngineDescription = Object.freeze({
@@ -89,6 +89,11 @@ export const LIBREOFFICE_ENGINE: EngineDescription = Object.freeze({
 } satisfies EngineDescription);
 
 export interface LibreOfficeSettings {
+  /**
+   * Where the program runs (FR-227). On a server, always a `ContainerLauncher`: the main
+   * entry point exports no other.
+   */
+  readonly launcher: Launcher;
   /** Absolute path to `soffice` (`ENGINE_OFFICE_BINARY`). */
   readonly executable: string;
   /** Ephemeral directory job workspaces are created under (`API_WORK_DIR`). */
@@ -145,6 +150,7 @@ export class LibreOfficeConverter implements DocumentConverter {
     return withWorkspace(this.settings.workRoot, (directory) =>
       probeVersion(
         {
+          launcher: this.settings.launcher,
           executable: this.settings.executable,
           args: [this.profileArgument(directory), '--version'],
           versions: LIBREOFFICE_ENGINE.versions,
@@ -170,7 +176,7 @@ export class LibreOfficeConverter implements DocumentConverter {
         await writeFile(path.join(directory, input), request.document);
 
         const filter = importFilter(conversion);
-        const result = await run({
+        const result = await launch(this.settings.launcher, {
           executable: this.settings.executable,
           args: [
             this.profileArgument(directory),

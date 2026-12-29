@@ -53,6 +53,13 @@ export interface RunRequest {
    * else on the host can connect to it.
    */
   readonly protocolPipes?: boolean;
+  /**
+   * Carry the protocol over standard input and output instead of fds 3 and 4. For a
+   * launcher whose program is a client relaying to a process it cannot hand extra file
+   * descriptors to — a container runtime — which bridges them inside. Standard output is
+   * then the protocol and is not retained.
+   */
+  readonly protocolOverStdio?: boolean;
 }
 
 /** Why a program could not be started. */
@@ -68,6 +75,8 @@ export interface RunResult {
   readonly stdout: string;
   /** The first `RETAINED_OUTPUT_BYTES` of standard error. For classifiers only. */
   readonly stderr: string;
+  /** Set by an isolating launcher when the program was killed for exceeding its memory limit. */
+  readonly outOfMemory?: boolean;
 }
 
 /** A running program, for the callers that talk to it while it runs. */
@@ -139,11 +148,20 @@ export function start(request: RunRequest): RunningProcess {
     }
   };
 
-  const stdout = retain(child.stdout);
+  const overStdio = request.protocolOverStdio === true;
+  const stdout = overStdio ? () => '' : retain(child.stdout);
   const stderr = retain(child.stderr);
   const pipes = child.stdio as readonly unknown[];
-  const toChild = request.protocolPipes ? (pipes[3] as Writable | undefined) : undefined;
-  const fromChild = request.protocolPipes ? (pipes[4] as Readable | undefined) : undefined;
+  const toChild = overStdio
+    ? child.stdin
+    : request.protocolPipes
+      ? (pipes[3] as Writable | undefined)
+      : undefined;
+  const fromChild = overStdio
+    ? child.stdout
+    : request.protocolPipes
+      ? (pipes[4] as Readable | undefined)
+      : undefined;
   toChild?.on('error', () => undefined);
   fromChild?.on('error', () => undefined);
 
@@ -188,7 +206,9 @@ export function start(request: RunRequest): RunningProcess {
   });
 
   child.stdin.on('error', () => undefined);
-  if (request.stdin !== undefined) {
+  if (overStdio) {
+    // Standard input is the protocol's channel to the child; the caller writes to it.
+  } else if (request.stdin !== undefined) {
     child.stdin.end(Buffer.from(request.stdin));
   } else {
     child.stdin.end();

@@ -50,7 +50,7 @@ import {
   type RecognitionRequest,
 } from '../capabilities/ocr-engine.js';
 import { completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
-import { run } from '../process/run.js';
+import { launch, type Launcher } from '../process/launcher.js';
 import { withWorkspace } from '../process/workspace.js';
 import { recognitionFromTsv } from './tsv.js';
 
@@ -77,6 +77,11 @@ const LANGUAGE_CODE: Readonly<Record<RecognitionLanguage, string>> = {
 };
 
 export interface TesseractSettings {
+  /**
+   * Where the program runs (FR-227). On a server, always a `ContainerLauncher`: the main
+   * entry point exports no other.
+   */
+  readonly launcher: Launcher;
   /** Absolute path to the program (`ENGINE_OCR_BINARY`). */
   readonly executable: string;
   /** Ephemeral directory job workspaces are created under (`API_WORK_DIR`). */
@@ -85,7 +90,10 @@ export interface TesseractSettings {
   readonly timeoutMs: number;
   /** Languages this deployment installed and will read (`ENGINE_OCR_LANGUAGES`). */
   readonly languages: readonly RecognitionLanguage[];
-  /** Where the trained data lives, when not where the program was built to look. */
+  /**
+   * Where the trained data lives, when not where the program was built to look. A path
+   * as the program sees it: inside the container, under a container launcher.
+   */
   readonly languageDataDirectory?: string;
 }
 
@@ -109,13 +117,22 @@ export class TesseractOcrEngine implements OcrEngine {
     };
   }
 
-  async availability(call: EngineCall): Promise<EngineAvailability> {
+  availability(call: EngineCall): Promise<EngineAvailability> {
+    // In a workspace of its own even for a probe: a container launcher mounts the working
+    // directory, and the work root holds every other job's workspace.
+    return withWorkspace(this.settings.workRoot, (directory) =>
+      this.probe(directory, call),
+    ).catch((): EngineAvailability => ({ available: false, reason: 'missing' }));
+  }
+
+  private async probe(directory: string, call: EngineCall): Promise<EngineAvailability> {
     const version = await probeVersion(
       {
+        launcher: this.settings.launcher,
         executable: this.settings.executable,
         args: ['--version'],
         versions: TESSERACT_ENGINE.versions,
-        cwd: this.settings.workRoot,
+        cwd: directory,
         timeoutMs: this.settings.timeoutMs,
         env: this.environment,
       },
@@ -123,21 +140,17 @@ export class TesseractOcrEngine implements OcrEngine {
     );
     if (!version.available) return version;
     // The program can run; check it can read every language it was configured to.
-    try {
-      const listing = await run({
-        executable: this.settings.executable,
-        args: ['--list-langs'],
-        cwd: this.settings.workRoot,
-        timeoutMs: this.settings.timeoutMs,
-        signal: call.signal,
-        env: this.environment,
-      });
-      const installed = new Set(`${listing.stdout}\n${listing.stderr}`.split(/\s+/));
-      const complete = this.languages.every((language) => installed.has(LANGUAGE_CODE[language]));
-      return complete ? version : { available: false, reason: 'missing' };
-    } catch {
-      return { available: false, reason: 'missing' };
-    }
+    const listing = await launch(this.settings.launcher, {
+      executable: this.settings.executable,
+      args: ['--list-langs'],
+      cwd: directory,
+      timeoutMs: this.settings.timeoutMs,
+      signal: call.signal,
+      env: this.environment,
+    });
+    const installed = new Set(`${listing.stdout}\n${listing.stderr}`.split(/\s+/));
+    const complete = this.languages.every((language) => installed.has(LANGUAGE_CODE[language]));
+    return complete ? version : { available: false, reason: 'missing' };
   }
 
   recognize(request: RecognitionRequest, call: EngineCall): Promise<EngineOutcome<Recognition>> {
@@ -149,7 +162,7 @@ export class TesseractOcrEngine implements OcrEngine {
         const input = `page.${request.format}`;
         await writeFile(path.join(directory, input), request.image);
 
-        const result = await run({
+        const result = await launch(this.settings.launcher, {
           executable: this.settings.executable,
           args: [
             input,

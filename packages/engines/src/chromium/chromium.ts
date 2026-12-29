@@ -56,7 +56,8 @@ import { allowlistOf, refusalFor } from '../capabilities/address-policy.js';
 import type { EngineAvailability, EngineCall, EngineDescription, EngineOutcome } from '../capabilities/engine.js';
 import type { HtmlRenderer, RenderRequest } from '../capabilities/html-renderer.js';
 import { ABORTED, completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
-import { start, type RunningProcess } from '../process/run.js';
+import type { Launcher } from '../process/launcher.js';
+import type { RunningProcess } from '../process/run.js';
 import { withWorkspace } from '../process/workspace.js';
 import { DevToolsPipe } from './devtools.js';
 import { networkSwitches, systemResolve, type Resolve } from './network.js';
@@ -79,6 +80,11 @@ export const CHROMIUM_ENGINE: EngineDescription = Object.freeze({
 } satisfies EngineDescription);
 
 export interface ChromiumSettings {
+  /**
+   * Where the program runs (FR-227). On a server, always a `ContainerLauncher`: the main
+   * entry point exports no other.
+   */
+  readonly launcher: Launcher;
   /** Absolute path to the browser (`ENGINE_HTML_RENDER_BINARY`). */
   readonly executable: string;
   /** Ephemeral directory job workspaces are created under (`API_WORK_DIR`). */
@@ -135,6 +141,9 @@ const QUIET = [
   '--disable-sync',
   '--no-pings',
   '--disable-gpu',
+  // A container's /dev/shm is 64MB, which a large page exhausts; the renderer then crashes
+  // rather than failing cleanly. Shared memory goes to the workspace's temporary directory.
+  '--disable-dev-shm-usage',
   '--hide-scrollbars',
   '--mute-audio',
   ...PROFILE,
@@ -170,6 +179,7 @@ export class ChromiumHtmlRenderer implements HtmlRenderer {
     const version = await withWorkspace(this.settings.workRoot, (directory) =>
       probeVersion(
         {
+          launcher: this.settings.launcher,
           executable: this.settings.executable,
           args: [...PROFILE, profileSwitch(directory), '--version'],
           versions: CHROMIUM_ENGINE.versions,
@@ -208,7 +218,7 @@ export class ChromiumHtmlRenderer implements HtmlRenderer {
 
   /** Start the browser in a workspace, with the switches every use of it gets. */
   private launch(directory: string, network: readonly string[], call: EngineCall): RunningProcess {
-    return start({
+    return this.settings.launcher.start({
       executable: this.settings.executable,
       args: [...QUIET, profileSwitch(directory), ...network, 'about:blank'],
       cwd: directory,

@@ -51,7 +51,7 @@ import {
   type StructureRequest,
 } from '../capabilities/pdf-structure-tool.js';
 import { completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
-import { run } from '../process/run.js';
+import { launch, type Launcher } from '../process/launcher.js';
 import { withWorkspace } from '../process/workspace.js';
 
 export const QPDF_ENGINE: EngineDescription = Object.freeze({
@@ -75,6 +75,11 @@ export const QPDF_ENGINE: EngineDescription = Object.freeze({
 
 /** Where the adapter finds qpdf, where it works, and how long it waits. From configuration. */
 export interface QpdfSettings {
+  /**
+   * Where the program runs (FR-227). On a server, always a `ContainerLauncher`: the main
+   * entry point exports no other.
+   */
+  readonly launcher: Launcher;
   /** Absolute path to the program (`ENGINE_PDF_STRUCTURE_BINARY`). */
   readonly executable: string;
   /** Ephemeral directory job workspaces are created under (`API_WORK_DIR`). */
@@ -131,16 +136,21 @@ export class QpdfStructureTool implements PdfStructureTool {
   constructor(private readonly settings: QpdfSettings) {}
 
   availability(call: EngineCall): Promise<EngineAvailability> {
-    return probeVersion(
-      {
-        executable: this.settings.executable,
-        args: ['--version'],
-        versions: QPDF_ENGINE.versions,
-        cwd: this.settings.workRoot,
-        timeoutMs: this.settings.timeoutMs,
-      },
-      call,
-    );
+    // In a workspace of its own even for a probe: a container launcher mounts the working
+    // directory, and the work root holds every other job's workspace.
+    return withWorkspace(this.settings.workRoot, (directory) =>
+      probeVersion(
+        {
+          launcher: this.settings.launcher,
+          executable: this.settings.executable,
+          args: ['--version'],
+          versions: QPDF_ENGINE.versions,
+          cwd: directory,
+          timeoutMs: this.settings.timeoutMs,
+        },
+        call,
+      ),
+    ).catch((): EngineAvailability => ({ available: false, reason: 'missing' }));
   }
 
   encrypt(request: EncryptionRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
@@ -196,7 +206,7 @@ export class QpdfStructureTool implements PdfStructureTool {
         // One argument per line, read by qpdf itself. Keeps passwords off the command line.
         await writeFile(path.join(directory, ARGUMENTS), `${args.join('\n')}\n`, { mode: 0o600 });
 
-        const result = await run({
+        const result = await launch(this.settings.launcher, {
           executable: this.settings.executable,
           args: [`@${ARGUMENTS}`],
           cwd: directory,

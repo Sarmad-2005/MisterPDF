@@ -15,7 +15,7 @@ jobs:
   verify:
     name: make verify
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
@@ -42,6 +42,12 @@ jobs:
       - name: Configuration
         run: cp .env.example .env
 
+      # The image every server engine program runs in (FR-227). Built before the gate so
+      # the real-adapter suites run each adapter inside it, through the same launcher the
+      # server uses, rather than only against programs installed on a developer's machine.
+      - name: Engines image
+        run: docker build --tag misterpdf-engines:test docker/engines
+
       # typecheck, lint, build, test, licence — in that order. The build is in the gate for
       # one test: `apps/web/src/bundle.test.ts` reads `dist` to assert that qpdf is fetched
       # when a run starts rather than shipped in a page bundle (FR-501), which no arrangement
@@ -51,17 +57,14 @@ jobs:
         run: make verify
 
       # FR-227 is only proven against a real container runtime, and those suites skip on a
-      # machine without one. The runner has Docker, so here they must run: this step re-runs
-      # them and fails if a single test was skipped, so a runtime that stopped working on
-      # the runner is a red build rather than a green one that proved nothing.
+      # machine without one. The runner has Docker and the engines image, so here they must
+      # run: this step re-runs them and fails if a single required test was skipped, so a
+      # runtime that stopped working on the runner is a red build rather than a green one
+      # that proved nothing. What counts as required is in the script.
       - name: Isolation suites ran, none skipped
         run: |
-          corepack pnpm exec vitest run packages/engines/src/sandbox apps/api --reporter=json --outputFile=isolation-results.json
-          node -e '
-            const r = require("./isolation-results.json");
-            console.log(`isolation suites: ${r.numPassedTests} passed, ${r.numPendingTests + r.numTodoTests} skipped, ${r.numFailedTests} failed`);
-            if (r.numFailedTests > 0 || r.numPendingTests + r.numTodoTests > 0 || r.numPassedTests === 0) process.exit(1);
-          '
+          corepack pnpm exec vitest run packages/engines/src/sandbox apps/api packages/engines/src/qpdf packages/engines/src/libreoffice packages/engines/src/tesseract --reporter=json --outputFile=isolation-results.json
+          node scripts/check-required-suites.mjs isolation-results.json
 
       - name: Third-party component register
         if: always()

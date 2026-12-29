@@ -46,6 +46,11 @@ export interface StandInRuntime {
   readonly executable: string;
   /** A file the stand-in appends each `run`'s arguments to, one line per run, tab-separated. */
   readonly record: string;
+  /**
+   * A file a `hang` run appends its process id to. Outside the scratch directory, so it can
+   * be read after the job's files are gone instead of raced for while they exist.
+   */
+  readonly pids: string;
 }
 
 export interface StandInOptions {
@@ -69,10 +74,11 @@ export interface StandInOptions {
 export function writeStandInRuntime(directory: string, options: StandInOptions): StandInRuntime {
   const executable = path.join(directory, 'runtime');
   const record = path.join(directory, 'runs.log');
+  const pids = path.join(directory, 'pids');
   const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
   const onRun =
     options.onRun === 'hang'
-      ? 'echo $$ > "$scratch/pid"\nexec sleep 3600'
+      ? `echo $$ >> ${quote(pids)}\necho $$ > "$scratch/pid"\nexec sleep 3600`
       : `sleep ${options.delaySeconds ?? 0}\ncd "$scratch" && exec "$@"`;
   const script = [
     '#!/bin/sh',
@@ -97,5 +103,6 @@ export function writeStandInRuntime(directory: string, options: StandInOptions):
   writeFileSync(executable, script);
   chmodSync(executable, 0o755);
   writeFileSync(record, '');
-  return { executable, record };
+  writeFileSync(pids, '');
+  return { executable, record, pids };
 }
