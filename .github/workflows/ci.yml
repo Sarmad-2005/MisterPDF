@@ -46,22 +46,9 @@ jobs:
       # the real-adapter suites run each adapter inside it, through the same launcher the
       # server uses, rather than only against programs installed on a developer's machine.
       - name: Engines image
-        run: docker build --tag misterpdf-engines:test docker/engines
-
-      - name: DIAGNOSTIC (temporary) LibreOffice in the job container
         run: |
-          d=$(mktemp -d); printf 'hello\n' > "$d/document.txt"
-          docker run --rm --network none --user "$(id -u):$(id -g)" --cap-drop ALL --security-opt no-new-privileges --read-only \
-            --mount "type=bind,source=$d,target=$d" --workdir "$d" --env HOME="$d" --env TMPDIR="$d" \
-            --memory 2147483648 --memory-swap 2147483648 --cpus 2 --pids-limit 512 --init \
-            misterpdf-engines:test /usr/bin/soffice "-env:UserInstallation=file://$d/profile" --headless --invisible --nocrashreport --nodefault --nofirststartwizard --nolockcheck --nologo --norestore --convert-to pdf --outdir "$d/out" document.txt; echo "exit=$?"
-          ls -la "$d" "$d/out" || true
-          echo '--- without --read-only'
-          docker run --rm --network none --user "$(id -u):$(id -g)" \
-            --mount "type=bind,source=$d,target=$d" --workdir "$d" --env HOME="$d" --env TMPDIR="$d" \
-            misterpdf-engines:test /usr/bin/soffice "-env:UserInstallation=file://$d/profile2" --headless --convert-to pdf --outdir "$d/out2" document.txt; echo "exit=$?"
-          ls -la "$d/out2" || true
-          docker run --rm misterpdf-engines:test sh -c 'qpdf --version | head -1; tesseract --version 2>&1 | head -1; soffice --version; chromium --version'
+          docker build --tag misterpdf-engines:test docker/engines
+          docker run --rm --network none misterpdf-engines:test sh -c 'qpdf --version | head -1; tesseract --version 2>&1 | head -1; soffice --version; chromium --version'
 
       # typecheck, lint, build, test, licence — in that order. The build is in the gate for
       # one test: `apps/web/src/bundle.test.ts` reads `dist` to assert that qpdf is fetched

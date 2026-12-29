@@ -23,6 +23,11 @@
  *     bind-mounted at the same path it has on the host, and set as the working directory,
  *     `HOME` and `TMPDIR` — so an adapter's arguments, which name files in its workspace,
  *     mean the same inside the container as they do outside.
+ *   - `/tmp` a private tmpfs: `noexec`, `nosuid`, `nodev`, and in memory, so it counts
+ *     against the container's memory limit and nothing in it ever reaches a disk (INV-6);
+ *     it goes when the container does. LibreOffice needs it — it puts its single-instance
+ *     pipe in `/tmp` or `/var/tmp` whatever `TMPDIR` says, and refuses to start with
+ *     neither writable.
  *   - `--memory` with `--memory-swap` equal to it, `--cpus`, `--pids-limit`.
  *   - `--init`, so that the container's first process reaps whatever the program forks.
  *   - `--log-driver none`. The default driver writes a container's output to the host's
@@ -264,6 +269,8 @@ export class ContainerLauncher implements Launcher {
       '--security-opt',
       'no-new-privileges',
       '--read-only',
+      '--tmpfs',
+      `/tmp:rw,noexec,nosuid,nodev,size=${memory}`,
       '--mount',
       `type=bind,source=${workspace},target=${workspace}`,
       '--workdir',

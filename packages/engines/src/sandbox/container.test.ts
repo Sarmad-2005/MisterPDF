@@ -88,6 +88,7 @@ describe('ContainerJobSandbox, what it asks the runtime for', () => {
     expect(args[0]).toBe('run');
     expect(after('--network')).toBe('none');
     expect(args).toContain('--read-only');
+    expect(after('--tmpfs')).toBe(`/tmp:rw,noexec,nosuid,nodev,size=${MEMORY_BYTES}`);
     expect(after('--user')).toMatch(/^[1-9][0-9]*:[0-9]+$/);
     expect(after('--cap-drop')).toBe('ALL');
     expect(after('--security-opt')).toBe('no-new-privileges');
@@ -232,16 +233,21 @@ describe.skipIf(runtime === undefined)('ContainerJobSandbox against a real runti
     expect(read(scratch, 'no-new-privileges')).toBe('1');
   }, 60_000);
 
-  it('lets the job write its scratch directory and nothing else', async () => {
+  it('lets the job write its scratch directory and a private in-memory /tmp, and nothing else', async () => {
     const scratch = await inJob(
       [
         'if touch /etc/probe 2>/dev/null; then echo writable; else echo read-only; fi > root',
-        'if touch /tmp/probe 2>/dev/null; then echo writable; else echo read-only; fi > tmp',
+        'if touch /var/tmp/probe 2>/dev/null; then echo writable; else echo read-only; fi > var-tmp',
+        'grep " /tmp " /proc/mounts | cut -d " " -f 3,4 > tmp',
         'if touch "$PWD/probe" 2>/dev/null; then echo writable; else echo read-only; fi > scratch',
       ].join('\n'),
     );
     expect(read(scratch, 'root')).toBe('read-only');
-    expect(read(scratch, 'tmp')).toBe('read-only');
+    expect(read(scratch, 'var-tmp')).toBe('read-only');
+    // Writable, but private and in memory: never the host's disk, and no exec from it.
+    const [fsType = '', options = ''] = read(scratch, 'tmp').split(' ');
+    expect(fsType).toBe('tmpfs');
+    expect(options.split(',')).toEqual(expect.arrayContaining(['noexec', 'nosuid', 'nodev']));
     expect(read(scratch, 'scratch')).toBe('writable');
   }, 60_000);
 
