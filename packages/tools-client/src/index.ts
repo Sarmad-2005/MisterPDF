@@ -97,14 +97,18 @@ export {
 
 // Batch D: the four tools that transform the document as a whole (FR-116, FR-117, FR-120,
 // FR-121). The first two are the only tools in the product not built on pdf-lib — AES-256 is
-// beyond it — and reach qpdf through one dynamic import in `qpdf/program.ts`, which is what
-// keeps 355KB of WebAssembly out of every other route's chunk (FR-501).
+// beyond it — and reach the PDF structure capability in `engines/structure/`, whose one dynamic
+// import is what keeps 355KB of WebAssembly out of every other route's chunk (FR-501).
 //
 // The engine loader is deliberately not exported. `runProtectPdf` and its siblings take one so
-// that the suites can drive the real qpdf under Node, and a caller able to supply its own
+// that the suites can drive the real engine under Node, and a caller able to supply its own
 // loader could supply one that uploads — the same reason `runPdfToJpg` stays inside its module.
 export { protectPdf, passwordIsUsable, ALL_PERMITTED } from './protect-pdf/protect-pdf.js';
 export type { DocumentPermissions, ProtectPdfOptions } from './protect-pdf/protect-pdf.js';
+
+// The pattern the structure engine's binary carries in a build, for the one test that reads
+// `dist` (FR-501). Data, not a way to reach the engine.
+export { STRUCTURE_ENGINE_BINARY } from './engines/structure/asset.js';
 
 // FR-117, LEG-04. The tool removes protection from a document whose password the caller
 // supplies, and does nothing that would work without it: one password, one invocation, no
@@ -113,9 +117,11 @@ export type { DocumentPermissions, ProtectPdfOptions } from './protect-pdf/prote
 export { unlockPdf } from './unlock-pdf/unlock-pdf.js';
 export type { UnlockPdfOptions } from './unlock-pdf/unlock-pdf.js';
 
-// FR-120. Form fields and annotations become page content. pdf-lib, not qpdf: this is page-tree
+// FR-120. Form fields and annotations become page content. pdf-lib, not the structure engine:
+// this is page-tree
 // and content-stream work, and `apps/web/src/bundle.test.ts` derives which routes reach the
-// engine from the source, so a tool that does not import `../qpdf/` is asserted not to ship it.
+// engine from the source, so a tool that does not import `../engines/structure/` is asserted not
+// to ship it.
 //
 // `FlattenTarget` is exported because the island renders one control per member and a
 // programmatic caller (FR-601) needs to name one; the geometry in `appearance.ts` and the

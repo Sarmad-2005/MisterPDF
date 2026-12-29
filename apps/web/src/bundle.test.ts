@@ -9,7 +9,7 @@
  * has silently failed — the route would work, just slower on every first visit.
  *
  * So this reads `dist`. It is the only test in the project that does, and the reason is that
- * qpdf is 1.27MB of WebAssembly: on the 3G connection the budgets are measured over, putting it
+ * the PDF structure engine is 1.27MB of WebAssembly: on the 3G connection the budgets are measured over, putting it
  * anywhere shared would cost every route in the product several seconds of blank screen to
  * serve two of them.
  *
@@ -28,7 +28,7 @@
  *
  * ## pdf-lib too, since Batch F
  *
- * This file first asserted qpdf alone, and said why: pdf-lib's equivalent did not hold. Two
+ * This file first asserted the structure engine alone, and said why: pdf-lib's equivalent did not hold. Two
  * islands value-import constants from `@misterpdf/tools-client`, and the thumbnail renderer
  * value-imports `classifyRenderFailure` from it, and with nothing telling the bundler the
  * package was free of side effects, each of those imports kept the whole package index — pdf-lib
@@ -46,6 +46,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { TOOL_REGISTRY } from '@misterpdf/core';
+import { STRUCTURE_ENGINE_BINARY } from '@misterpdf/tools-client';
 
 const webRoot = join(process.cwd(), 'apps/web');
 const distRoot = join(webRoot, 'dist');
@@ -55,34 +56,30 @@ const toolsClientRoot = join(process.cwd(), 'packages/tools-client/src');
 /**
  * A reference to the engine binary, which is the thing FR-501 is actually about.
  *
- * Not the bare word. `/qpdf/i` was the first version of this and it matched **every** chunk
- * containing pdf-lib, because the Standard-14 font data pdf-lib embeds as base64 contains the
- * run `RDqpdF8I`. A case-insensitive four-letter search over a megabyte of base64 finds
- * whatever it likes; the lesson is that a marker scanning minified output has to be shaped like
- * something a bundler emits rather than like a word.
- *
- * The emitted asset is named `qpdf-<hash>.wasm` and the glue asks `locateFile` for `qpdf.wasm`,
- * so a reference to either is a chunk that can cause 1.27MB to be fetched — which is the
- * property worth asserting. Base64 would have to contain that whole shape to collide.
+ * The pattern is the engine's own fact and comes from inside its boundary, which says why it is
+ * shaped like something a bundler emits rather than like a word: a bare search for the engine's
+ * name matched every chunk carrying pdf-lib's base64 font data. Base64 would have to contain the
+ * whole shape to collide.
  */
-const QPDF = /qpdf[A-Za-z0-9_.-]*\.wasm/;
+const ENGINE_BINARY = STRUCTURE_ENGINE_BINARY;
 
 /**
  * Which tools reach the engine, derived rather than listed.
  *
  * A hand-written list would be a third place the answer lives and the one that goes stale when
- * FR-117 lands. A tool reaches qpdf exactly when one of its own modules imports the adapter, so
+ * FR-117 lands. A tool reaches the engine exactly when one of its own modules imports the
+ * capability, so
  * that is what is read. The `pathNot` shape of it — every *other* client-tier tool must be free
  * of the engine — is the half that actually enforces the requirement.
  */
-function toolsReachingQpdf(): readonly string[] {
+function toolsReachingEngine(): readonly string[] {
   return readdirSync(toolsClientRoot, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .filter((entry) =>
       readdirSync(join(toolsClientRoot, entry.name))
         .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
         .some((name) =>
-          readFileSync(join(toolsClientRoot, entry.name, name), 'utf8').includes("from '../qpdf/"),
+          readFileSync(join(toolsClientRoot, entry.name, name), 'utf8').includes("from '../engines/structure/"),
         ),
     )
     .map((entry) => entry.name);
@@ -147,11 +144,11 @@ describe('the site was built, so this is reading something', () => {
   });
 });
 
-describe('FR-501: qpdf is fetched on interaction, from its own two routes', () => {
+describe('FR-501: the structure engine is fetched on interaction, from its own two routes', () => {
   it('knows which tools reach the engine, and it is not none of them', () => {
     // Derived from the tool sources. If this came back empty every assertion below would pass
     // by describing nothing.
-    const reaching = toolsReachingQpdf();
+    const reaching = toolsReachingEngine();
     expect(reaching.length).toBeGreaterThan(0);
     expect(reaching).toContain('protect-pdf');
   });
@@ -159,7 +156,7 @@ describe('FR-501: qpdf is fetched on interaction, from its own two routes', () =
   it('emits the engine as a fetched asset rather than inlining it', () => {
     // Inlined as base64 it would be about 1.7MB of JavaScript in a chunk, which is the failure
     // this is most worth catching: it would still work.
-    const wasm = readdirSync(assetsRoot).filter((name) => name.endsWith('.wasm') && QPDF.test(name));
+    const wasm = readdirSync(assetsRoot).filter((name) => name.endsWith('.wasm') && ENGINE_BINARY.test(name));
     expect(wasm.length).toBeGreaterThan(0);
   });
 
@@ -169,7 +166,7 @@ describe('FR-501: qpdf is fetched on interaction, from its own two routes', () =
     for (const tool of clientTools) {
       for (const chunk of pageChunkClosure(`${tool.id}.html`)) {
         expect(chunkText(chunk), `${tool.id} loads ${chunk}, which names the engine`).not.toMatch(
-          QPDF,
+          ENGINE_BINARY,
         );
       }
     }
@@ -177,18 +174,18 @@ describe('FR-501: qpdf is fetched on interaction, from its own two routes', () =
 
   it('keeps the engine out of the index, which is where most visitors land', () => {
     for (const chunk of pageChunkClosure('index.html')) {
-      expect(chunkText(chunk), `the index loads ${chunk}`).not.toMatch(QPDF);
+      expect(chunkText(chunk), `the index loads ${chunk}`).not.toMatch(ENGINE_BINARY);
     }
   });
 
   it('puts the engine only in the workers of the tools that reach it', () => {
-    const reaching = new Set(toolsReachingQpdf());
+    const reaching = new Set(toolsReachingEngine());
     const workers = builtChunks().filter((name) => name.includes('.worker-'));
     expect(workers.length).toBeGreaterThan(clientTools.length - 2);
 
     for (const worker of workers) {
       const tool = worker.slice(0, worker.indexOf('.worker-'));
-      const names = QPDF.test(chunkText(worker));
+      const names = ENGINE_BINARY.test(chunkText(worker));
       // Both directions. A worker that should carry the engine and does not is a route that
       // cannot run; a worker that should not and does is 355KB over the wire for nothing, which
       // is the mistake a shared static import would make in every one of them at once.
@@ -200,10 +197,10 @@ describe('FR-501: qpdf is fetched on interaction, from its own two routes', () =
 
   it('gives the engine to no chunk a page can reach, anywhere in the build', () => {
     // The strongest form, and the one that would catch a bundler hoisting the dynamic import
-    // into a shared chunk: the only files naming qpdf at all are the workers of the tools that
+    // into a shared chunk: the only files naming the engine at all are the workers of the tools that
     // reach it, plus the binary itself.
-    const reaching = new Set(toolsReachingQpdf());
-    const naming = builtChunks().filter((name) => QPDF.test(chunkText(name)));
+    const reaching = new Set(toolsReachingEngine());
+    const naming = builtChunks().filter((name) => ENGINE_BINARY.test(chunkText(name)));
     const unexpected = naming.filter((name) => {
       if (!name.includes('.worker-')) return true;
       return !reaching.has(name.slice(0, name.indexOf('.worker-')));
@@ -214,7 +211,7 @@ describe('FR-501: qpdf is fetched on interaction, from its own two routes', () =
 
 /**
  * pdf-lib's own producer string, which it carries as a default and every chunk containing the
- * library therefore contains. Shaped like something only pdf-lib emits, for the reason `QPDF`
+ * library therefore contains. Shaped like something only pdf-lib emits, for the reason `ENGINE_BINARY`
  * is: pdf.js, which pages do load lazily to draw thumbnails, has classes called `PDFDocument`
  * too, and a marker that matched them would fail every page for the wrong engine.
  */

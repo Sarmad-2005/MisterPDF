@@ -32,7 +32,7 @@
  *
  * ## An unprotected document is not an error
  *
- * Running this over a document with no encryption returns a copy of it. That is qpdf's own
+ * Running this over a document with no encryption returns a copy of it. That is the engine's own
  * behaviour and it is the right one, for the reason the registry gives about merging a single
  * document: one document merges to a copy of itself, and that is a well-defined operation a
  * programmatic caller may legitimately ask for (FR-601). Refusing would also mean telling
@@ -41,11 +41,10 @@
  *
  * ## Why the password may begin with a dash here and not in Protect
  *
- * Because decryption takes it as `--password=<value>`, which is one argument however it is
- * spelled, while `--encrypt` takes its passwords positionally and qpdf 11.0.0 treats a leading
- * dash as an option wherever it appears. The asymmetry is the engine's, it is measured, and it
- * runs in the forgiving direction: a document protected elsewhere with such a password can
- * still be unlocked here.
+ * Because the limit is the engine's, and only on encryption: `canCarryPassword` in
+ * `../engines/structure/capability.ts` says what it is. The asymmetry is measured, and it runs in
+ * the forgiving direction: a document protected elsewhere with such a password can still be
+ * unlocked here.
  *
  * > FR-100, FR-117, LEG-04, FR-501, INV-1, INV-2, INV-6, UI-04, UI-10, DC-06, FR-601
  */
@@ -55,21 +54,17 @@ import {
   defineTool,
   derivedName,
   stemOf,
-  throwToolError,
   type ToolContext,
   type ToolInput,
   type ToolModule,
   type ToolOutput,
 } from '@misterpdf/core';
 
-import { classifyQpdfFailure, qpdfSucceeded } from '../qpdf/errors.js';
 import {
-  invokeQpdf,
-  QPDF_INPUT,
-  QPDF_OUTPUT,
-  type QpdfLoader,
-} from '../qpdf/program.js';
-import { singleQpdfSource } from '../qpdf/source.js';
+  decryptDocument,
+  singleStructureSource,
+  type StructureEngineLoader,
+} from '../engines/structure/capability.js';
 
 /** What unlocking can be told. One field, and there will not be a second — see the heading. */
 export interface UnlockPdfOptions {
@@ -77,7 +72,7 @@ export interface UnlockPdfOptions {
    * The password that opens the document, as the user supplied it.
    *
    * Either password works: a PDF's owner password opens the document as well as its user
-   * password, and qpdf accepts whichever it is given. Somebody holding only the owner password
+   * password, and the engine accepts whichever it is given. Somebody holding only the owner password
    * is as entitled to remove the protection as somebody holding the user password, and more so.
    *
    * Empty means none was given, and the document is then either unprotected — in which case
@@ -108,39 +103,17 @@ export async function runUnlockPdf(
   input: ToolInput,
   options: UnlockPdfOptions,
   ctx: ToolContext,
-  load?: QpdfLoader,
+  load?: StructureEngineLoader,
 ): Promise<ToolOutput> {
-  const source = singleQpdfSource(input);
-  const supplied = options.password.length > 0;
+  const source = singleStructureSource(input);
 
   ctx.onProgress({ determinacy: 'indeterminate', stage: 'load' });
 
-  const outcome = await invokeQpdf(
-    [
-      // Omitted entirely when there is none, rather than sent as an empty value. The two are
-      // different questions to the engine, and the difference decides which of the two password
-      // kinds the user is told about.
-      ...(supplied ? [`--password=${options.password}`] : []),
-      '--decrypt',
-      '--',
-      QPDF_INPUT,
-      QPDF_OUTPUT,
-    ],
-    source.bytes,
-    ctx,
-    // One invocation. There is no second call anywhere in this function and no loop around
-    // this one — see the heading, and `unlock-pdf.test.ts`, which counts.
-    load,
-  );
-
-  ctx.signal.throwIfAborted();
-
-  if (!qpdfSucceeded(outcome) || outcome.output === undefined) {
-    // `PasswordIncorrect` when a password was given and `PasswordRequired` when none was: qpdf
-    // says "invalid password" for both, and they are different sentences to the user (UI-10).
-    // Neither carries an attempt count, because there are no attempts.
-    throwToolError(classifyQpdfFailure(outcome, { passwordSupplied: supplied }));
-  }
+  // One invocation. There is no second call anywhere in this function and no loop around this
+  // one — see the heading, and `unlock-pdf.test.ts`, which counts. A wrong password and a missing
+  // one come back as different kinds, and neither carries an attempt count, because there are no
+  // attempts (UI-10).
+  const decrypted = await decryptDocument(source.bytes, options.password, ctx, load);
 
   ctx.onProgress({ determinacy: 'indeterminate', stage: 'assemble' });
 
@@ -148,7 +121,7 @@ export async function runUnlockPdf(
     documents: [
       {
         suggestedName: derivedName(stemOf(source.name, source.format), ['unlocked'], 'pdf'),
-        bytes: asFileContent(outcome.output),
+        bytes: asFileContent(decrypted),
         format: 'pdf',
       },
     ],

@@ -119,7 +119,7 @@ export interface ToolInvariantOptions {
    * the convention this file is built on — an exemption nobody can see is an exemption nobody
    * evaluated.
    *
-   * The claim is not waived, only moved: Protect's own suite decrypts its output with qpdf and
+   * The claim is not waived, only moved: Protect's own suite decrypts its output with the engine and
    * asserts the document information dictionary there, where the password is available.
    */
   readonly encryptedOutput?: true;

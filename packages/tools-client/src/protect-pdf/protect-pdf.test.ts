@@ -3,20 +3,20 @@
  *
  * ## Why these run against the real engine
  *
- * Because what is under test is qpdf's behaviour, not this file's arithmetic. Every assertion
- * that matters here — that the output is AES-256 and not one of the two broken ciphers qpdf
- * would also write, that the permission flags land on the bits they claim to, that an
+ * Because what is under test is the engine's behaviour, not this file's arithmetic. Every
+ * assertion that matters here — that the output is AES-256 and not one of the two broken
+ * ciphers the engine would also write, that the permission flags land on the bits they claim to, that an
  * already-protected input is refused with the kind that tells the user to unlock it first —
  * is an assertion about what a separate program does with a list of arguments. A stub would
  * assert what the stub does.
  *
  * So the loader is the only thing replaced, and only because the published glue reaches `fetch`
- * with a filesystem path under Node and throws. `../testing/qpdf.ts` hands the same qpdf its
- * bytes through `instantiateWasm`; everything past that is the engine.
+ * with a filesystem path under Node and throws. `../testing/engines/structure.ts` hands the same
+ * engine its bytes through `instantiateWasm`; everything past that is the engine.
  *
  * ## What the engine is read back with
  *
- * qpdf itself, through `--show-encryption`. Parsing the `/Encrypt` dictionary by hand would be
+ * The engine itself, through `encryptionReport`. Parsing the `/Encrypt` dictionary by hand would be
  * writing a second encryption implementation in order to check the first, and `pdf-lib` cannot
  * read one at all — it refuses an encrypted document by design, which is what
  * `pdf-lib/errors.ts` relies on. Asking the engine what it wrote is the only reading available
@@ -35,11 +35,17 @@ import {
 } from '@misterpdf/core';
 
 import { headerOnly, notAPdf, numberedPdf, onePagePdf, truncatedPdf } from '../pdf-lib/fixtures.js';
-import { invokeQpdf, QPDF_INPUT, QPDF_OUTPUT } from '../qpdf/program.js';
 import { document_, inputOf, recordingContext } from '../testing/harness.js';
 import { describeToolInvariants } from '../testing/invariants.js';
-import { loadQpdfForTests } from '../testing/qpdf.js';
-import { permissionArguments, ALL_PERMITTED } from './permissions.js';
+import {
+  decryptedForTests,
+  decryptionAttempt,
+  ENGINE_INPUT_NAME,
+  encryptionReport,
+  loadStructureEngineForTests,
+} from '../testing/engines/structure.js';
+import { permissionArguments } from '../engines/structure/capability.js';
+import { ALL_PERMITTED } from './permissions.js';
 import { passwordIsUsable, runProtectPdf, type ProtectPdfOptions } from './protect-pdf.js';
 
 const OPEN_PASSWORD = 'correct horse battery';
@@ -62,7 +68,7 @@ async function run(
     inputOf([document_(source, name)]),
     { ...BASE, ...options },
     ctx,
-    loadQpdfForTests,
+    loadStructureEngineForTests,
   );
 }
 
@@ -79,7 +85,7 @@ async function refusal(
     inputOf([document_(source, name, format)]),
     { ...BASE, ...options },
     ctx,
-    loadQpdfForTests,
+    loadStructureEngineForTests,
   ).then(
     () => undefined,
     (error: unknown) => error,
@@ -87,38 +93,14 @@ async function refusal(
   return thrown instanceof ToolErrorException ? thrown.error : undefined;
 }
 
-/**
- * What qpdf says about a document's encryption, read back with the engine.
- *
- * Returns the lines rather than a parsed structure: the assertions below quote qpdf's own
- * wording, which is the thing that would change under an engine upgrade and the thing worth
- * failing on when it does.
- */
-async function encryptionOf(bytes: Uint8Array, password: string): Promise<readonly string[]> {
-  const { ctx } = recordingContext();
-  const outcome = await invokeQpdf(
-    [`--password=${password}`, '--show-encryption', QPDF_INPUT],
-    bytes,
-    ctx,
-    loadQpdfForTests,
-  );
-  return outcome.diagnostics;
-}
+/** What the engine says about a document's encryption, as its own lines. */
+const encryptionOf = encryptionReport;
 
-/**
- * The document behind the encryption, decrypted with the password, for assertions that have to
- * read the file rather than ask qpdf about its `/Encrypt` dictionary.
- */
+/** The document behind the encryption, decrypted with the password. */
 async function decrypted(bytes: Uint8Array, password: string): Promise<Uint8Array> {
-  const { ctx } = recordingContext();
-  const outcome = await invokeQpdf(
-    [`--password=${password}`, '--decrypt', '--', QPDF_INPUT, QPDF_OUTPUT],
-    bytes,
-    ctx,
-    loadQpdfForTests,
-  );
-  if (outcome.output === undefined) expect.unreachable('fixture: qpdf produced nothing');
-  return outcome.output;
+  const output = await decryptedForTests(bytes, password);
+  if (output === undefined) expect.unreachable('fixture: the engine produced nothing');
+  return output;
 }
 
 describe('the user\u2019s document is not signed', () => {
@@ -127,10 +109,10 @@ describe('the user\u2019s document is not signed', () => {
    *
    * The generated block reopens every output and asserts that pdf-lib's stamp is not in it. This
    * output does not open without a password, which is the point of the tool, so the exemption is
-   * declared at the call site below and the assertion lives here — where qpdf can decrypt the
+   * declared at the call site below and the assertion lives here — where the engine can decrypt the
    * result and pdf-lib can then read what the document says about itself.
    *
-   * It is not a formality. qpdf copies the document information dictionary through unchanged, so
+   * It is not a formality. The engine copies the document information dictionary through unchanged, so
    * if anything upstream of the encryption ever stamped the document, it would arrive here.
    */
   it('writes no pdf-lib stamp into the document it encrypted', async () => {
@@ -165,7 +147,7 @@ describe('protects a document', () => {
     expect(only?.bytes.length ?? 0).toBeGreaterThan(0);
   });
 
-  it('writes AES-256 and not one of the two broken ciphers qpdf would also write', async () => {
+  it('writes AES-256 and not one of the two broken ciphers the engine would also write', async () => {
     // The whole of FR-116's cipher requirement, asserted on the file rather than on the
     // argument list. `AESv3` is 256-bit AES; `RC4` at either length is what this must never be.
     const output = await run();
@@ -187,14 +169,8 @@ describe('protects a document', () => {
     expect(bytes).toBeDefined();
     if (bytes === undefined) return;
 
-    const { ctx } = recordingContext();
-    const withoutPassword = await invokeQpdf(
-      ['--decrypt', '--', QPDF_INPUT, 'checked.pdf'],
-      bytes,
-      ctx,
-      loadQpdfForTests,
-    );
-    expect(withoutPassword.status).not.toBe(0);
+    const withoutPassword = await decryptionAttempt(bytes, '');
+    expect(withoutPassword.succeeded).toBe(false);
     expect(withoutPassword.diagnostics.join('\n').toLowerCase()).toContain('invalid password');
   });
 
@@ -204,9 +180,9 @@ describe('protects a document', () => {
       inputOf([document_(await onePagePdf(), 'report.pdf')]),
       BASE,
       ctx,
-      loadQpdfForTests,
+      loadStructureEngineForTests,
     );
-    // Indeterminate throughout: qpdf is one opaque call and a determinate bar over it would be
+    // Indeterminate throughout: the engine is one opaque call and a determinate bar over it would be
     // a fraction nobody computed (UI-04 permits saying so).
     expect(progress.map((report) => report.stage)).toEqual(['load', 'assemble']);
     expect(progress.every((report) => report.determinacy === 'indeterminate')).toBe(true);
@@ -247,7 +223,7 @@ describe('permissions', () => {
   });
 
   it('emits every flag rather than relying on the engine\u2019s defaults', () => {
-    // A flag left out is a bit whose value lives in qpdf's defaults, which is a second place
+    // A flag left out is a bit whose value lives in the engine's defaults, which is a second place
     // the answer lives and the one that changes between versions silently.
     const args = permissionArguments(ALL_PERMITTED);
     for (const flag of ['--print=', '--extract=', '--modify-other=', '--assemble=', '--form=', '--annotate=', '--accessibility=']) {
@@ -276,7 +252,8 @@ describe('passwords', () => {
   });
 
   it('refuses a password the pinned engine cannot carry, rather than altering it', async () => {
-    // qpdf 11.0.0 takes the passwords positionally and treats any leading dash as an option.
+    // The pinned engine takes the passwords positionally and treats any leading dash as an
+    // option (`canCarryPassword` says which version lifts it).
     // Changing the user's password silently would produce a document they cannot open, so it
     // is refused and the route says why (UI-10).
     expect(passwordIsUsable('-secret')).toBe(false);
@@ -336,7 +313,7 @@ describe('refuses what it cannot protect', () => {
       inputOf([document_(one, 'a.pdf'), document_(one, 'b.pdf')]),
       BASE,
       ctx,
-      loadQpdfForTests,
+      loadStructureEngineForTests,
     ).then(
       () => undefined,
       (error: unknown) => error,
@@ -354,7 +331,7 @@ describe('refuses what it cannot protect', () => {
         inputOf([document_(await onePagePdf(), 'report.pdf')]),
         BASE,
         ctx,
-        loadQpdfForTests,
+        loadStructureEngineForTests,
       ),
     ).rejects.toThrow();
   });
@@ -363,8 +340,8 @@ describe('refuses what it cannot protect', () => {
 /**
  * INV-6, where this tool differs from every pdf-lib tool in the package.
  *
- * qpdf is a command-line program and the document reaches it as a *file*, with a name, inside
- * MEMFS — and qpdf puts that name into its diagnostics. If the user's own file name were used
+ * The engine is a command-line program and the document reaches it as a *file*, with a name,
+ * inside MEMFS — and the engine puts that name into its diagnostics. If the user's own file name were used
  * there, every refusal message would carry it, and the classifier reads those messages.
  */
 describe('the user\u2019s file name never reaches the engine \u2014 INV-6', () => {
@@ -377,18 +354,11 @@ describe('the user\u2019s file name never reaches the engine \u2014 INV-6', () =
     // every `ErrorDetail` shape is numbers, booleans and literals, which `Safe<D>` enforces at
     // the call site. This asserts the other half — that the name never got as far as a
     // message in the first place.
-    const { ctx } = recordingContext();
-    const outcome = await invokeQpdf(
-      ['--decrypt', '--', QPDF_INPUT, 'out.pdf'],
-      notAPdf(),
-      ctx,
-      loadQpdfForTests,
-    );
-    const said = outcome.diagnostics.join('\n');
+    const said = (await decryptionAttempt(notAPdf(), '')).diagnostics.join('\n');
     expect(said.length).toBeGreaterThan(0);
     expect(said).not.toContain('passport');
     expect(said).not.toContain('SURNAME');
-    expect(said).toContain(QPDF_INPUT);
+    expect(said).toContain(ENGINE_INPUT_NAME);
     expect(JSON.stringify(error)).not.toContain('passport');
   });
 });
@@ -397,11 +367,11 @@ describeToolInvariants({
   directory: 'protect-pdf',
   // The output does not open without the password, so the generated stamp block cannot read it
   // back. The claim is asserted in this file instead, under 'the result carries no stamp', where
-  // qpdf can decrypt it.
+  // the engine can decrypt it.
   encryptedOutput: true,
   // The engine adapter is scanned too. A shared module that reached for the network would
   // break both tools built on it at once, which makes it the more important thing to scan.
-  shared: ['qpdf'],
+  shared: ['engines/structure'],
   run: () => run(),
   refuse: () => refusal({}, notAPdf()),
 });

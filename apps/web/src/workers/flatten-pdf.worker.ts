@@ -1,7 +1,7 @@
 /**
  * The worker Flatten PDF runs in — DC-06, PR-12, FR-501.
  *
- * The entry point, and nothing else. pdf-lib rather than qpdf, so this chunk carries no
+ * The entry point, and nothing else. pdf-lib rather than the structure engine, so this chunk carries no
  * WebAssembly at all; `apps/web/src/bundle.test.ts` asserts that from the built output rather
  * than from this comment.
  */

@@ -15,22 +15,17 @@
  * inserting and rotating pages, which nobody separates from modifying; "may forms be filled?"
  * is modification of a kind, and a document whose forms may be filled but which may not be
  * modified is a distinction with no interface. So `modifying` carries all three, and the
- * mapping below is where that is written down rather than inside the tool.
+ * engine's flag mapping is where that is written down rather than inside the tool.
  *
- * Accessibility extraction is deliberately **never restricted**. The bit exists, qpdf will set
- * it, and turning it off stops a screen reader reading the document to somebody who cannot see
+ * Accessibility extraction is deliberately **never restricted**. The bit exists, the engine will
+ * set it, and turning it off stops a screen reader reading the document to somebody who cannot see
  * it. UI-07 is the accessibility requirement and this is the one place in the product where a
  * user could be handed a control that breaks it for a third party; the answer is not to offer
  * the control. Modern readers largely ignore the bit, which is an argument for not offering it
  * rather than for offering it harmlessly.
  *
- * ## Why these are qpdf's fine-grained flags rather than `--modify=`
- *
- * qpdf offers `--modify=all|annotate|form|assembly|none` as a shorthand that sets several bits
- * at once, and combining it with the finer flags makes the result depend on the order the
- * options appear in. The fine-grained flags compose without an ordering rule, so a reader of
- * this file can see which bit each of the four decisions sets without also knowing how qpdf
- * resolves a conflict.
+ * How these four become the engine's own flags is the capability's business:
+ * `permissionArguments` in `../engines/structure/capability.ts`.
  */
 
 /**
@@ -41,7 +36,7 @@
  * argument `maximumDocuments` makes for being `number | 'unbounded'` rather than optional.
  */
 export interface DocumentPermissions {
-  /** Print at full quality. Denied, qpdf also denies the degraded-quality print bit. */
+  /** Print at full quality. Denied, the degraded-quality print bit is denied with it. */
   readonly printing: boolean;
   /** Copy text and graphics out of the document (ISO 32000-1 calls this extraction). */
   readonly copying: boolean;
@@ -58,33 +53,3 @@ export const ALL_PERMITTED: DocumentPermissions = Object.freeze({
   modifying: true,
   annotating: true,
 });
-
-/**
- * The qpdf options that express one set of permissions.
- *
- * Every flag is emitted, including the permissive value, rather than only the restrictions.
- * Leaving one out would mean relying on qpdf's default for that bit, which is a second place
- * the answer lives and the one that changes between versions without anybody noticing.
- */
-export function permissionArguments(
-  permissions: DocumentPermissions,
-): readonly string[] {
-  const yesNo = (allowed: boolean): string => (allowed ? 'y' : 'n');
-
-  return [
-    // Two print bits, and qpdf's `full` and `none` are the only values worth offering: `low`
-    // permits a degraded-quality print, which is a 1990s photocopier deterrent that no reader
-    // honours usefully today.
-    `--print=${permissions.printing ? 'full' : 'none'}`,
-    `--extract=${yesNo(permissions.copying)}`,
-    `--modify-other=${yesNo(permissions.modifying)}`,
-    // Assembly and form filling travel with modification — see the heading for why they are
-    // not separate questions.
-    `--assemble=${yesNo(permissions.modifying)}`,
-    `--form=${yesNo(permissions.modifying)}`,
-    `--annotate=${yesNo(permissions.annotating)}`,
-    // Never restricted, whatever else is. See the heading: this is the bit that stops a screen
-    // reader, and it is not a decision this tool offers (UI-07).
-    '--accessibility=y',
-  ];
-}

@@ -51,13 +51,13 @@ export const TOOL_IDS = [
   'pdf-to-jpg',
   // Batch D: the four tools that transform the document as a whole rather than page by page
   // (FR-116, FR-117, FR-120, FR-121). The first two are the first tools in the product not
-  // built on pdf-lib — AES-256 is beyond it — and reach qpdf through `packages/tools-client`'s
-  // one dynamic import, which is what keeps 355KB of WebAssembly off every other route
+  // built on pdf-lib — AES-256 is beyond it — and reach the PDF structure capability through
+  // `packages/tools-client`'s one dynamic import, which is what keeps 355KB of WebAssembly off every other route
   // (FR-501).
   'protect-pdf',
   'unlock-pdf',
   // The other two of Batch D stay on pdf-lib: flattening and metadata are page-tree and
-  // catalogue work, which is what pdf-lib is for, and neither route loads qpdf.
+  // catalogue work, which is what pdf-lib is for, and neither route loads the structure engine.
   'flatten-pdf',
   'edit-metadata',
   'fill-pdf-form',

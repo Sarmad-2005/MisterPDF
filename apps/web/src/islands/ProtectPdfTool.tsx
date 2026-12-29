@@ -8,8 +8,8 @@
  *
  * ## What hydrating this route costs, and what it does not
  *
- * Nothing of qpdf. The engine is reached through `await import` inside the worker's half of the
- * tools package (`qpdf/program.ts`), and the worker itself is constructed on the first press —
+ * Nothing of the structure engine. It is reached through `await import` inside the worker's half of the
+ * tools package (`engines/structure/program.ts`), and the worker itself is constructed on the first press —
  * so the page's own bundle is Preact, this component, and the shared kernel. The 1.27MB of
  * WebAssembly arrives when somebody actually protects a document, which is FR-501.
  *

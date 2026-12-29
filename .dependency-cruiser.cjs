@@ -202,6 +202,20 @@ module.exports = {
       },
     },
 
+    {
+      name: 'inv-2-client-engine-boundary',
+      severity: 'error',
+      comment:
+        'INV-2 in the browser tier. The PDF structure engine Protect and Unlock need for ' +
+        'AES-256 (FR-116, FR-117) runs in the worker, so it cannot sit in packages/engines, ' +
+        'which spawns processes. Its one boundary is packages/tools-client/src/engines: tools ' +
+        'call encryptDocument and decryptDocument there and never name the engine, so ' +
+        'replacing it is a change to that folder alone. The test harness for it is the only ' +
+        'other module allowed to load it.',
+      from: { pathNot: '^packages/tools-client/src/(engines|testing/engines)/' },
+      to: { path: NPM('@jspawn/qpdf-wasm') },
+    },
+
     // ---------------------------------------------------------------------------------
     // INV-3 — routes call services; services call engines.
     // ---------------------------------------------------------------------------------

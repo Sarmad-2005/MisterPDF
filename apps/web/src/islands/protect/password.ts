@@ -22,14 +22,13 @@
  *
  * ## The rule itself
  *
- * qpdf 11.0.0 takes the two passwords as positional arguments after `--encrypt` and its parser
- * treats any token beginning with a dash as an option wherever it appears, so `--encrypt
- * -secret owner 256 --` fails with "unrecognized argument". qpdf 11.7 added `--user-password=`,
- * which has no such problem — so this is a property of the pinned engine, and whoever raises
+ * A password beginning with a dash is one the pinned engine cannot carry when encrypting.
+ * `canCarryPassword` in `packages/tools-client/src/engines/structure/capability.ts` says why and
+ * which engine version lifts it — so this is a property of the pinned engine, and whoever raises
  * the version can delete this file and the tool's copy together.
  */
 
-/** Whether the pinned qpdf can carry this password. The island's copy of the tool's rule. */
+/** Whether the pinned engine can carry this password. The island's copy of the tool's rule. */
 export function passwordIsUsable(password: string): boolean {
   return !password.startsWith('-');
 }

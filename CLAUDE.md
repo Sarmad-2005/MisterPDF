@@ -87,6 +87,12 @@ The lint rule bans process-spawning modules and a list of known engine libraries
 everywhere but `packages/engines`. The list is a tripwire, not the boundary — a library
 missing from it is caught in review and then added.
 
+The browser tier has the same boundary in its own place. The structure engine Protect and
+Unlock need for AES-256 runs in the worker, not on a server, so it cannot live in
+`packages/engines`; it lives in `packages/tools-client/src/engines/`, and tools call the
+capability there without naming the engine. The `inv-2-client-engine-boundary` cruiser rule
+forbids loading it from anywhere else but that folder's test harness.
+
 > CON-03, DC-10, MNT-03, LIC-04, FR-227, SEC-02
 
 ### INV-3 — Routes call services; services call engines
@@ -212,7 +218,7 @@ A pnpm workspace. `apps/*` are deployables; `packages/*` are libraries.
 | `apps/web` | The public site; one statically pre-rendered route per tool. `src/islands/mounts/` is one `.astro` file per client tool, found by slug, which is the part of a route the registry cannot generate (D-15) |
 | `apps/api` | The server tier: HTTP surface, job lifecycle, isolated workers, accounts, programmatic interface |
 | `packages/core` | Tool contract, tool registry, error taxonomy, page ranges, output-name derivation, the analytics event, shared types. The registry is what routes and metadata are generated from (INV-5) |
-| `packages/tools-client` | Client tool modules that run in the browser, off the main thread. `src/pdf-lib/` is the shared engine module every pdf-lib tool uses; `src/testing/` is the shared harness and the proofs generated for every tool: INV-1, INV-6, and that the tool writes no engine stamp into the user's document |
+| `packages/tools-client` | Client tool modules that run in the browser, off the main thread. `src/pdf-lib/` is the shared engine module every pdf-lib tool uses; `src/engines/` is the browser tier's engine boundary, the only place the qpdf-wasm structure engine is loaded, reached by capability (`encryptDocument`, `decryptDocument`); `src/testing/` is the shared harness and the proofs generated for every tool: INV-1, INV-6, and that the tool writes no engine stamp into the user's document |
 | `packages/archive` | The one ZIP packer, reachable from both the tool tier and the interface tier (D-10) |
 | `packages/engines` | Server engine adapters; the only place an engine library is imported or a binary is spawned (INV-2) |
 | `packages/ui` | The interface half of the kernel: intake, the run lifecycle (`runTool`, `useToolRun`), progress, result delivery, error presentation |

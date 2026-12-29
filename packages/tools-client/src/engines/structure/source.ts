@@ -1,7 +1,7 @@
 /**
  * The one document a qpdf tool works on — FR-116, FR-117.
  *
- * `pdf-lib/single.ts` with the parsing taken out, and the omission is the whole point.
+ * `../../pdf-lib/single.ts` with the parsing taken out, and the omission is the whole point.
  *
  * ## Why these tools do not pre-flight with pdf-lib
  *
@@ -14,7 +14,7 @@
  * budgets are measured on a mid-range Android device, so the second parse is not a rounding
  * error — it is most of the budget, spent to improve an error message.
  *
- * `qpdf/errors.ts` exists so that it does not have to be spent. The fragments it matches on
+ * `errors.ts` exists so that it does not have to be spent. The fragments it matches on
  * were measured against the same damaged documents, and the suites pin them.
  *
  * So what is left here is the part that costs nothing: refuse the wrong number of documents and
@@ -46,7 +46,7 @@ const ONE_DOCUMENT = Object.freeze({ min: 1, max: 1 });
  * output name from and the format to build it with — and because handing back the branded
  * `FileContent` keeps the bytes inside the type that cannot be passed to a log (INV-6).
  */
-export function singleQpdfSource(input: ToolInput): InputDocument {
+export function singleStructureSource(input: ToolInput): InputDocument {
   const wrongCount = checkDocumentCount(input.documents, ONE_DOCUMENT);
   if (wrongCount !== undefined) throwToolError(wrongCount);
 

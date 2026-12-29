@@ -1,13 +1,13 @@
 /**
  * Reaching qpdf — FR-116, FR-117, FR-501, INV-1, INV-6.
  *
- * Protect and Unlock call `invokeQpdf` with a list of arguments and a buffer, and get back an
- * exit status, the output bytes if there are any, and whatever qpdf said. Nothing else about
- * the engine is visible to either of them, and neither of them names the library.
+ * `capability.ts` calls `invokeQpdf` with a list of arguments and a buffer, and gets back an
+ * exit status, the output bytes if there are any, and whatever qpdf said. The tools call
+ * `capability.ts` and see none of this: they name a capability, not the engine (INV-2).
  *
  * ## Why the engine arrives through a dynamic import
  *
- * The same reason `raster/render.ts` loads pdf.js that way: the specifier decides which chunk
+ * The same reason `../../raster/render.ts` loads pdf.js that way: the specifier decides which chunk
  * the engine lands in. qpdf is 355KB over the wire after brotli against pdf-lib's 166KB for
  * all of it (`docs/OI-03-findings.md`), and a static import would put it in whatever chunk
  * reaches this file — which, since `@misterpdf/tools-client` re-exports these tools, is every
@@ -79,7 +79,7 @@ export type QpdfInvoke = (args: readonly string[], input: Uint8Array) => Promise
  * A seam, for the reason `DocumentOpener` is one in `raster/`: the suites drive the real
  * engine, and under Node the glue reaches `fetch` with a filesystem path and throws
  * `ERR_INVALID_URL`. The test loader hands the same qpdf its bytes through `instantiateWasm`
- * (`../testing/qpdf.ts`), so what the suites exercise is the engine itself rather than a
+ * (`../../testing/engines/structure.ts`), so what the suites exercise is the engine itself rather than a
  * stand-in for it. The only thing replaced is how 1.27MB of WebAssembly arrives.
  */
 export type QpdfLoader = () => Promise<QpdfInvoke>;

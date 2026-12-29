@@ -5,7 +5,7 @@
  *
  * Because the central assertion of this suite is that a wrong password does not open a document,
  * and a stub asserting that would be asserting its own politeness. The documents here are
- * encrypted by `protectPdf` and decrypted by `unlockPdf`, both through the real qpdf, so the
+ * encrypted by `protectPdf` and decrypted by `unlockPdf`, both through the real engine, so the
  * round trip is the product's own two tools meeting over a real AES-256 file.
  *
  * ## The block this suite exists for
@@ -26,10 +26,10 @@ import { en, ToolErrorException, type ToolError, type ToolOutput } from '@mister
 import { headerOnly, notAPdf, numberedPdf, onePagePdf, truncatedPdf } from '../pdf-lib/fixtures.js';
 import { runProtectPdf } from '../protect-pdf/protect-pdf.js';
 import { ALL_PERMITTED } from '../protect-pdf/permissions.js';
-import type { QpdfInvoke, QpdfLoader } from '../qpdf/program.js';
+import type { StructureEngineInvoke, StructureEngineLoader } from '../engines/structure/capability.js';
 import { document_, inputOf, recordingContext } from '../testing/harness.js';
 import { describeToolInvariants } from '../testing/invariants.js';
-import { loadQpdfForTests } from '../testing/qpdf.js';
+import { loadStructureEngineForTests } from '../testing/engines/structure.js';
 import { runUnlockPdf, type UnlockPdfOptions } from './unlock-pdf.js';
 
 const PASSWORD = 'the password the user has';
@@ -46,7 +46,7 @@ async function protectedDocument(
     inputOf([document_(await numberedPdf(pages), 'report.pdf')]),
     { userPassword, ownerPassword, permissions: ALL_PERMITTED },
     ctx,
-    loadQpdfForTests,
+    loadStructureEngineForTests,
   );
   const bytes = output.documents[0]?.bytes;
   // `expect.unreachable` rather than `throw new Error`: the tools-client lint rule permits only
@@ -64,13 +64,13 @@ async function protectedDocument(
  * with two `--password=` arguments would satisfy a counter and not the requirement.
  */
 function countingLoader(): {
-  readonly load: QpdfLoader;
+  readonly load: StructureEngineLoader;
   readonly calls: readonly (readonly string[])[];
 } {
   const calls: (readonly string[])[] = [];
-  const load: QpdfLoader = async () => {
-    const invoke = await loadQpdfForTests();
-    const counting: QpdfInvoke = (args, input) => {
+  const load: StructureEngineLoader = async () => {
+    const invoke = await loadStructureEngineForTests();
+    const counting: StructureEngineInvoke = (args, input) => {
       calls.push(args);
       return invoke(args, input);
     };
@@ -90,7 +90,7 @@ async function unlock(
     inputOf([document_(source, name)]),
     { password: PASSWORD, ...options },
     ctx,
-    loadQpdfForTests,
+    loadStructureEngineForTests,
   );
 }
 
@@ -107,7 +107,7 @@ async function refusal(
     inputOf([document_(source, name, format)]),
     { password: PASSWORD, ...options },
     ctx,
-    loadQpdfForTests,
+    loadStructureEngineForTests,
   ).then(
     () => undefined,
     (error: unknown) => error,
@@ -157,7 +157,7 @@ describe('removes protection from a document the password opens', () => {
 
   it('carries a password the Protect route could not have set', async () => {
     // The engine's asymmetry, running in the forgiving direction: `--password=` is one argument
-    // however it is spelled, while `--encrypt` takes its passwords positionally and qpdf 11.0.0
+    // however it is spelled, while `--encrypt` takes its passwords positionally and the pinned engine
     // reads a leading dash as an option. A document protected elsewhere with such a password is
     // still unlockable here, which is the behaviour worth pinning.
     const awkward = '--not-an-option';
@@ -166,7 +166,7 @@ describe('removes protection from a document the password opens', () => {
       inputOf([document_(await onePagePdf(), 'report.pdf')]),
       { userPassword: awkward, ownerPassword: '', permissions: ALL_PERMITTED },
       ctx,
-      loadQpdfForTests,
+      loadStructureEngineForTests,
     ).then(
       (output) => output.documents[0]?.bytes,
       () => undefined,
@@ -185,7 +185,7 @@ describe('removes protection from a document the password opens', () => {
       inputOf([document_(await protectedDocument(), 'report.pdf')]),
       { password: PASSWORD },
       ctx,
-      loadQpdfForTests,
+      loadStructureEngineForTests,
     );
     expect(progress.map((report) => report.stage)).toEqual(['load', 'assemble']);
     expect(progress.every((report) => report.determinacy === 'indeterminate')).toBe(true);
@@ -304,7 +304,7 @@ describe('refuses what it cannot unlock', () => {
       inputOf([document_(document, 'a.pdf'), document_(document, 'b.pdf')]),
       { password: PASSWORD },
       ctx,
-      loadQpdfForTests,
+      loadStructureEngineForTests,
     ).then(
       () => undefined,
       (error: unknown) => error,
@@ -322,7 +322,7 @@ describe('refuses what it cannot unlock', () => {
         inputOf([document_(await protectedDocument(), 'report.pdf')]),
         { password: PASSWORD },
         ctx,
-        loadQpdfForTests,
+        loadStructureEngineForTests,
       ),
     ).rejects.toThrow();
   });
@@ -345,7 +345,7 @@ describe('refuses what it cannot unlock', () => {
 
 describeToolInvariants({
   directory: 'unlock-pdf',
-  shared: ['qpdf'],
+  shared: ['engines/structure'],
   run: () => unlock(),
   refuse: () => refusal({ password: 'not the password' }),
 });

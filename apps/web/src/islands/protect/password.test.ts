@@ -48,12 +48,12 @@ describe('the island and the tool refuse the same passwords', () => {
     expect(islandRule(sample)).toBe(toolRule(sample));
   });
 
-  it('refuses the shape qpdf 11.0.0 cannot carry, and nothing else', () => {
+  it('refuses the shape the pinned engine cannot carry, and nothing else', () => {
     // Stated here as well as asserted against the tool, so that a change to *both* copies at
     // once still has to be argued for rather than slipping through as agreement.
     expect(islandRule('-secret')).toBe(false);
     expect(islandRule('se-cret')).toBe(true);
-    // A leading space means the dash is no longer first, and qpdf takes the token as it is.
+    // A leading space means the dash is no longer first, and the engine takes the token as is.
     expect(islandRule(' -secret')).toBe(true);
   });
 });
