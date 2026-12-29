@@ -83,7 +83,14 @@ export type InputExpectation =
   | 'numeric-value'
   | 'web-address'
   | 'text-value'
-  | 'position';
+  | 'position'
+  // The server tier (FR-222, FR-230). A job identifier or a download link that names
+  // nothing the system holds — never issued, already used, or past its expiry. One answer
+  // for all three, because telling them apart would tell a guesser which links once existed.
+  | 'job-identifier'
+  | 'download-link'
+  // A programmatic request naming an operation the server does not offer (FR-601).
+  | 'operation';
 
 /**
  * What about an accepted file's own contents stops a tool working on it.
@@ -112,7 +119,21 @@ export type DocumentFeature =
    * there is no text to extract. Reported rather than answered with an empty result, because an
    * empty file looks exactly like a tool that lost the text.
    */
-  | 'no-text-layer';
+  | 'no-text-layer'
+  /**
+   * SEC-04: the document unpacks to more than the decompression limit — an archive or PDF
+   * bomb, or a document too large to process safely once opened. The upload's own size is
+   * within the limit, which is why this is not `FileTooLarge`.
+   */
+  | 'expands-beyond-limit'
+  /** SEC-04: archives inside archives, or objects inside objects, past the nesting limit. */
+  | 'nesting-too-deep'
+  /**
+   * SEC-05: an XML part of the document declares a document type. Office and OpenDocument
+   * formats never need one, and a declaration is how external entities are smuggled in, so
+   * the document is refused before any parser downstream can be asked to resolve one.
+   */
+  | 'document-type-declaration';
 
 /**
  * Where a document failed to parse. Structural only: the stage is about the file's
@@ -129,7 +150,9 @@ export type EngineCapability =
   | 'pdf-structure'
   | 'ocr'
   | 'html-render'
-  | 'rasterize';
+  | 'rasterize'
+  /** FR-227, SEC-02: the per-job sandbox every server job runs inside. */
+  | 'isolation';
 
 /** What a rate limit was counted against (FR-228, FR-603). */
 export type RateLimitScope = 'ip-address' | 'api-key' | 'account';

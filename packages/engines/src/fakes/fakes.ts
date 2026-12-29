@@ -15,6 +15,8 @@
  */
 
 import { createHash } from 'node:crypto';
+import { copyFile } from 'node:fs/promises';
+import path from 'node:path';
 
 import { createError, type ToolError } from '@misterpdf/core';
 
@@ -28,6 +30,7 @@ import {
 } from '../capabilities/document-converter.js';
 import type { EngineAvailability, EngineCall, EngineOutcome } from '../capabilities/engine.js';
 import type { HtmlRenderer, RenderRequest } from '../capabilities/html-renderer.js';
+import { SCRATCH_INPUT, SCRATCH_OUTPUT, type JobSandbox, type SandboxJob } from '../capabilities/job-sandbox.js';
 import {
   recognitionRefusal,
   recognitionText,
@@ -323,3 +326,71 @@ export class FakeHtmlRenderer implements HtmlRenderer {
     }));
   }
 }
+
+// ---------------------------------------------------------------------------------------
+// JobSandbox
+// ---------------------------------------------------------------------------------------
+
+export interface FakeJobSandboxOptions extends FakeBehaviour {
+  /**
+   * What the fake does with a job instead of running its program. By default every
+   * program is treated as the echo program: the input is copied to the output.
+   */
+  readonly behaviour?: 'echo' | 'hang' | 'no-output';
+  /** The deadline a hanging job is failed at, as the real adapter's would be (FR-223). */
+  readonly timeoutMs?: number;
+}
+
+/**
+ * A sandbox that starts nothing. It reads and writes the job's scratch files directly, so
+ * code that queues and runs jobs can be tested without a container runtime — and it is
+ * worth nothing as isolation, which is why there is no way to configure a server to use it.
+ */
+export class FakeJobSandbox implements JobSandbox {
+  readonly capability = 'isolation' as const;
+  /** Every job it was given, in order. */
+  readonly ran: SandboxJob[] = [];
+
+  constructor(private readonly options: FakeJobSandboxOptions = {}) {}
+
+  availability(): Promise<EngineAvailability> {
+    return Promise.resolve(this.options.availability ?? FAKE_VERSION);
+  }
+
+  async run(job: SandboxJob, call: EngineCall): Promise<EngineOutcome<null>> {
+    this.ran.push(job);
+    if (this.options.behaviour === 'hang') return this.hang(call);
+    return answer(call, this.options, undefined, () => ({ status: 'completed', value: null })).then(
+      async (outcome) => {
+        if (outcome.status !== 'completed' || this.options.behaviour === 'no-output') return outcome;
+        await copyFile(path.join(job.scratch, SCRATCH_INPUT), path.join(job.scratch, SCRATCH_OUTPUT));
+        return outcome;
+      },
+    );
+  }
+
+  reapStale(): Promise<EngineOutcome<number>> {
+    return Promise.resolve({ status: 'completed', value: 0 });
+  }
+
+  private hang(call: EngineCall): Promise<EngineOutcome<null>> {
+    const limitMs = this.options.timeoutMs ?? FAKE_HANG_LIMIT_MS;
+    return new Promise((resolve) => {
+      const timer = setTimeout(
+        () => resolve({ status: 'failed', error: createError('Timeout', { limitMs }) }),
+        limitMs,
+      );
+      call.signal.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer);
+          resolve({ status: 'aborted' });
+        },
+        { once: true },
+      );
+    });
+  }
+}
+
+/** A hanging fake job with no deadline configured fails at this one. */
+const FAKE_HANG_LIMIT_MS = 1_000; // config-exempt: a fake's stand-in deadline, never a product limit

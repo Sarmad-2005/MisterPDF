@@ -59,6 +59,14 @@ export const ERROR_BRANCH_FIXTURES: readonly ToolError[] = Object.freeze([
     accepted: ['pdf'],
     feature: 'no-text-layer',
   }),
+  // SEC-04 and SEC-05: what upload inspection refuses on the server tier.
+  createError('UnsupportedFormat', { detected: 'docx', accepted: ['docx'], feature: 'expands-beyond-limit' }),
+  createError('UnsupportedFormat', { detected: 'docx', accepted: ['docx'], feature: 'nesting-too-deep' }),
+  createError('UnsupportedFormat', {
+    detected: 'docx',
+    accepted: ['docx'],
+    feature: 'document-type-declaration',
+  }),
   // Single accepted format: exercises the list formatter's one-item path.
   createError('UnsupportedFormat', { detected: 'zip', accepted: ['pdf'] }),
   // Under two minutes: seconds rather than minutes.

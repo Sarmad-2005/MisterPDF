@@ -10,12 +10,19 @@ import { createError } from '@misterpdf/core';
 import {
   describeDocumentConverterContract,
   describeHtmlRendererContract,
+  describeJobSandboxContract,
   describeOcrEngineContract,
   describePdfStructureContract,
   valueOf,
 } from '../testing/contracts.js';
 import { onePagePdf, textPng } from '../testing/fixtures.js';
-import { FakeDocumentConverter, FakeHtmlRenderer, FakeOcrEngine, FakePdfStructureTool } from './index.js';
+import {
+  FakeDocumentConverter,
+  FakeHtmlRenderer,
+  FakeJobSandbox,
+  FakeOcrEngine,
+  FakePdfStructureTool,
+} from './index.js';
 
 const live = { signal: new AbortController().signal };
 
@@ -100,5 +107,26 @@ describe('every fake, told to fail', () => {
   it('reports the availability it was given', async () => {
     const fake = new FakeOcrEngine({ availability: { available: false, reason: 'missing' } });
     expect(await fake.availability()).toEqual({ available: false, reason: 'missing' });
+  });
+});
+
+describe('FakeJobSandbox', () => {
+  describeJobSandboxContract(() => new FakeJobSandbox(), { skipped: false });
+
+  it('fails a hanging job at its deadline, as the real adapter does', async () => {
+    const outcome = await new FakeJobSandbox({ behaviour: 'hang', timeoutMs: 20 }).run(
+      { scratch: '/nonexistent', program: { capability: 'isolation', command: [] } },
+      { signal: new AbortController().signal },
+    );
+    expect(outcome).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 20 } } });
+  });
+
+  it('reports a scripted failure', async () => {
+    const failWith = createError('EngineFailure', { capability: 'isolation', exitCode: 2 });
+    const outcome = await new FakeJobSandbox({ failWith }).run(
+      { scratch: '/nonexistent', program: { capability: 'isolation', command: [] } },
+      { signal: new AbortController().signal },
+    );
+    expect(outcome).toEqual({ status: 'failed', error: failWith });
   });
 });

@@ -154,7 +154,7 @@ describe('the user-facing message (UI-10)', () => {
       (error) => error.kind === 'UnsupportedFormat' && error.detail.feature !== undefined,
     );
     // One fixture per feature, so a value added to the union without a fixture shows here.
-    expect(featured).toHaveLength(3);
+    expect(featured).toHaveLength(6);
     const messages = featured.map((error) => renderUserMessage(error, en));
     for (const message of messages) {
       // The contradiction the variant exists to avoid: "can't work with PDF files … PDF".
@@ -165,6 +165,9 @@ describe('the user-facing message (UI-10)', () => {
     expect(messages[0]).toContain('XFA form');
     expect(messages[1]).toContain("doesn't have any form fields");
     expect(messages[2]).toContain('no text in it to read');
+    expect(messages[3]).toContain('unpacks to far more data');
+    expect(messages[4]).toContain('too many layers nested');
+    expect(messages[5]).toContain('a kind of declaration');
   });
 });
 

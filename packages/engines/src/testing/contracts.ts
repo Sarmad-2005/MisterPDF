@@ -11,6 +11,10 @@
  * the adapter's own test file.
  */
 
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -21,6 +25,8 @@ import {
 } from '../capabilities/document-converter.js';
 import type { EngineCall, EngineOutcome } from '../capabilities/engine.js';
 import type { HtmlRenderer, RenderRequest } from '../capabilities/html-renderer.js';
+import { ECHO_PROGRAM, SCRATCH_INPUT, SCRATCH_OUTPUT, type JobSandbox } from '../capabilities/job-sandbox.js';
+
 import type { OcrEngine, Recognition } from '../capabilities/ocr-engine.js';
 import { ALL_PERMISSIONS, type PdfStructureTool } from '../capabilities/pdf-structure-tool.js';
 import {
@@ -322,6 +328,44 @@ export function describeHtmlRendererContract(make: () => HtmlRenderer, options: 
     it('does nothing for a caller that has already cancelled, and says so', async () => {
       const outcome = await make().render(renderOf({ kind: 'markup', html: '<p>x</p>' }), cancelled());
       expect(outcome).toEqual({ status: 'aborted' });
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------------------
+
+/**
+ * What every `JobSandbox` must do — the part of the contract a fake can honour. What only
+ * a real sandbox can show (no network, not root, read-only, limits, reaping) is asserted
+ * against the real adapter in `sandbox/container.test.ts`.
+ */
+export function describeJobSandboxContract(make: () => JobSandbox, options: ContractOptions): void {
+  const timeout = options.slow === true ? CALL_TIMEOUT_MS : undefined;
+  describe.skipIf(options.skipped)('the JobSandbox contract', () => {
+    const scratchWith = (bytes: Uint8Array): string => {
+      const scratch = mkdtempSync(path.join(tmpdir(), 'engines-sandbox-contract-'));
+      writeFileSync(path.join(scratch, SCRATCH_INPUT), bytes);
+      return scratch;
+    };
+
+    it('runs the echo program, which leaves the input in the output unchanged', async () => {
+      const bytes = onePagePdf('sandbox contract');
+      const scratch = scratchWith(bytes);
+      try {
+        valueOf(await make().run({ scratch, program: ECHO_PROGRAM }, live()));
+        expect(new Uint8Array(readFileSync(path.join(scratch, SCRATCH_OUTPUT)))).toEqual(bytes);
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    }, timeout);
+
+    it('does nothing for a caller that has already cancelled, and says so', async () => {
+      const scratch = scratchWith(NOT_A_DOCUMENT);
+      try {
+        expect(await make().run({ scratch, program: ECHO_PROGRAM }, cancelled())).toEqual({ status: 'aborted' });
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
     });
   });
 }

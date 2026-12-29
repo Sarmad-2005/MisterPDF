@@ -33,6 +33,12 @@ export const en: StringCatalogue = Object.freeze({
     "This PDF doesn't have any form fields to fill in.",
   'error.unsupported-format.cause-feature.no-text-layer':
     "This PDF has no text in it to read. Its pages are pictures, as a scanned document's are, and text can only be taken from a PDF whose words can be selected.",
+  'error.unsupported-format.cause-feature.expands-beyond-limit':
+    'This document unpacks to far more data than its size suggests, so it was not opened.',
+  'error.unsupported-format.cause-feature.nesting-too-deep':
+    'This document has too many layers nested inside one another to open safely.',
+  'error.unsupported-format.cause-feature.document-type-declaration':
+    'This document contains a kind of declaration that documents of its type never need.',
   'error.unsupported-format.action-feature': 'Choose a different document.',
 
   'error.file-too-large.cause':
@@ -107,6 +113,9 @@ export const en: StringCatalogue = Object.freeze({
   'label.input.web-address': 'web address',
   'label.input.text-value': 'text',
   'label.input.position': 'position',
+  'label.input.job-identifier': 'job reference',
+  'label.input.download-link': 'download link',
+  'label.input.operation': 'operation',
 
   'label.format.pdf': 'PDF',
   'label.format.docx': 'Word (.docx)',

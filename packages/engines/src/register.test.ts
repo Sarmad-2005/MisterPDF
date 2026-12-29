@@ -12,7 +12,7 @@ import type { EngineCapability } from '@misterpdf/core';
 
 import { ENGINE_REGISTER } from './register.js';
 
-const CAPABILITIES: readonly EngineCapability[] = ['office-conversion', 'pdf-structure', 'ocr', 'html-render'];
+const CAPABILITIES: readonly EngineCapability[] = ['office-conversion', 'pdf-structure', 'ocr', 'html-render', 'isolation'];
 
 describe('the engine register', () => {
   const entries = CAPABILITIES.map((capability) => [capability, ENGINE_REGISTER[capability]] as const);
@@ -47,7 +47,13 @@ describe('the engine register', () => {
 
 describe('every real adapter documents itself in code', () => {
   const root = path.dirname(fileURLToPath(import.meta.url));
-  const adapters = ['chromium/chromium.ts', 'libreoffice/libreoffice.ts', 'qpdf/qpdf.ts', 'tesseract/tesseract.ts'];
+  const adapters = [
+    'chromium/chromium.ts',
+    'libreoffice/libreoffice.ts',
+    'qpdf/qpdf.ts',
+    'sandbox/container.ts',
+    'tesseract/tesseract.ts',
+  ];
 
   it('covers every adapter directory', () => {
     const directories = readdirSync(root, { withFileTypes: true })

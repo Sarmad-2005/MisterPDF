@@ -158,3 +158,51 @@ export function requiredOrigin(name: string): string {
   // than at every call site that would otherwise produce a double slash.
   return parsed.origin;
 }
+
+/**
+ * A required whole number that may be zero.
+ *
+ * Separate from `requiredPositiveInteger` rather than a flag on it, because zero is a
+ * meaningful answer for exactly one kind of variable — a count of something that may be
+ * absent, such as proxies in front of the server — and a flag would make it available to
+ * every limit, where zero is a misconfiguration that fails every request.
+ */
+export function requiredCount(name: string, bounds: Bounds): number {
+  const value = raw(name);
+  if (value === undefined) invalid(name, 'is not set');
+  if (!/^[0-9]+$/.test(value)) invalid(name, 'must be a whole number');
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < bounds.min || parsed > bounds.max) {
+    invalid(name, `must be between ${bounds.min} and ${bounds.max}`);
+  }
+  return parsed;
+}
+
+/**
+ * A required absolute filesystem path.
+ *
+ * Absolute because these name where a server process reads or writes, and a relative path
+ * means "wherever the process happened to be started", which differs between a developer's
+ * shell, a supervisor and a container.
+ */
+export function requiredAbsolutePath(name: string): string {
+  const value = raw(name);
+  if (value === undefined) invalid(name, 'is not set');
+  if (!value.startsWith('/')) invalid(name, 'must be an absolute path');
+  if (value.includes('\0')) invalid(name, 'must be a path');
+  return value;
+}
+
+/**
+ * A required single token: a name with no whitespace, such as a container image reference.
+ *
+ * Whitespace is refused because these values end up as one argument to a program, and a
+ * value with a space in it is a typo that would otherwise surface as a confusing failure
+ * from that program rather than at boot.
+ */
+export function requiredToken(name: string): string {
+  const value = raw(name);
+  if (value === undefined) invalid(name, 'is not set');
+  if (/\s/.test(value)) invalid(name, 'must not contain whitespace');
+  return value;
+}

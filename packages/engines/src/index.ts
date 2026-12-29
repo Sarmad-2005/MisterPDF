@@ -50,12 +50,17 @@ export type {
 
 export type { HtmlRenderer, RenderPageSize, RenderRequest, RenderSource } from './capabilities/html-renderer.js';
 
+export type { JobSandbox, SandboxJob, SandboxProgram } from './capabilities/job-sandbox.js';
+export { ECHO_PROGRAM, SCRATCH_INPUT, SCRATCH_OUTPUT } from './capabilities/job-sandbox.js';
+
 export type { ChromiumSettings } from './chromium/chromium.js';
 export { ChromiumHtmlRenderer } from './chromium/chromium.js';
 export type { LibreOfficeSettings } from './libreoffice/libreoffice.js';
 export { LibreOfficeConverter } from './libreoffice/libreoffice.js';
 export type { QpdfSettings } from './qpdf/qpdf.js';
 export { QpdfStructureTool } from './qpdf/qpdf.js';
+export type { ContainerSettings } from './sandbox/container.js';
+export { ContainerJobSandbox } from './sandbox/container.js';
 export type { TesseractSettings } from './tesseract/tesseract.js';
 export { TesseractOcrEngine } from './tesseract/tesseract.js';
 

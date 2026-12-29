@@ -9,6 +9,13 @@ export type {
   FakeBehaviour,
   FakeDocumentConverterOptions,
   FakeHtmlRendererOptions,
+  FakeJobSandboxOptions,
   FakeOcrEngineOptions,
 } from './fakes.js';
-export { FakeDocumentConverter, FakeHtmlRenderer, FakeOcrEngine, FakePdfStructureTool } from './fakes.js';
+export {
+  FakeDocumentConverter,
+  FakeHtmlRenderer,
+  FakeJobSandbox,
+  FakeOcrEngine,
+  FakePdfStructureTool,
+} from './fakes.js';

@@ -1,0 +1,312 @@
+/**
+ * `JobSandbox` over a container runtime: one container per job.
+ *
+ * ## The binary
+ *
+ * `docker`, the Docker command-line client, talking to a local Docker Engine. Apache-2.0
+ * (Moby and the Docker CLI). Written against **Docker 24 up to below 40**: the adapter uses
+ * `--pull never` (Docker 20.10), `--mount type=bind`, `--memory-swap`, `--pids-limit`,
+ * `--init` and Go-template `--format` output, all stable since 20.10, and requires cgroup v2
+ * for the limits to bind. The image is the operator's (`API_SANDBOX_IMAGE`), pulled at
+ * deployment and never at job time.
+ *
+ * ## What each job gets
+ *
+ *   - `--network none`: a loopback interface and nothing else. No egress to filter, because
+ *     there is no route out of the container at all.
+ *   - `--user <uid>:<gid>`, never root: the server's own unprivileged user, so the job can
+ *     write the scratch directory the server created; or `nobody` with the scratch
+ *     directory handed to it, when the server itself runs as root. `--cap-drop ALL` and
+ *     `no-new-privileges`, so a setuid binary in the image grants nothing.
+ *   - `--read-only` root filesystem. The one writable place is the job's scratch directory,
+ *     bind-mounted at `/scratch` and set as the working directory, `HOME` and `TMPDIR`.
+ *   - `--memory` with `--memory-swap` equal to it, `--cpus`, `--pids-limit`.
+ *   - `--init`, so that the container's first process reaps whatever the program forks.
+ *   - `--log-driver none`. The default driver writes a container's output to the host's
+ *     disk, and a conversion engine's output can quote the document it was given (INV-6).
+ *   - `--pull never`. A job cannot be the thing that fetches code from a registry.
+ *
+ * ## Killed and reaped (FR-223)
+ *
+ * Containers are not started with `--rm`: the adapter removes every one itself, after
+ * reading how it ended, and confirms the removal.
+ *
+ * Killing `docker run` does not stop the container: the client is only attached to it.
+ * So at the deadline or on cancellation the adapter kills the client's process group *and*
+ * removes the container by name with `rm --force`, which kills every process in the
+ * container's cgroup and removes it; then it asks whether the container still exists, and
+ * repeats the removal until it does not. A job that overran is gone, not finishing quietly.
+ *
+ * Every container carries a label naming this deployment and its start time, so the sweep
+ * can kill containers whose worker died before it could (`reapStale`, FR-226).
+ *
+ * ## Known failure modes, and what each becomes
+ *
+ *   - **Deadline passed.** Container killed and removed; `Timeout`.
+ *   - **Memory limit reached.** The kernel kills the program, and the runtime records that
+ *     it did (`State.OOMKilled`), which the adapter reads before removing the container;
+ *     `OutOfMemory`.
+ *   - **Runtime cannot create the container** — daemon down, image not present, a flag the
+ *     host refuses. The client exits 125; `EngineFailure` for `isolation`.
+ *   - **Program cannot be run** in the image (exit 126 or 127); `EngineFailure`.
+ *   - **Program failed** with any other status; `EngineFailure` for the program's capability,
+ *     with that status.
+ *   - **Cancelled.** Container killed and removed; aborted, not failed.
+ *
+ * Nothing the runtime or the program prints reaches a caller. Output is held in a bounded
+ * buffer for classification and dropped.
+ */
+
+import { randomBytes } from 'node:crypto';
+import { chown, readdir } from 'node:fs/promises';
+import path from 'node:path';
+
+import { createError } from '@misterpdf/core';
+
+import type { EngineAvailability, EngineCall, EngineDescription, EngineOutcome } from '../capabilities/engine.js';
+import type { JobSandbox, SandboxJob } from '../capabilities/job-sandbox.js';
+import { ABORTED, completed, engineFailure, failed, probeVersion } from '../process/outcome.js';
+import { run, start, type RunResult } from '../process/run.js';
+
+export const CONTAINER_ENGINE: EngineDescription = Object.freeze({
+  capability: 'isolation',
+  binary: 'docker',
+  versions: { minimum: [24, 0], belowMajor: 40 },
+  licence: 'Apache-2.0',
+  failureModes: [
+    { symptom: 'deadline-passed', becomes: 'Timeout' },
+    { symptom: 'memory-limit-reached', becomes: 'OutOfMemory' },
+    { symptom: 'container-not-created', becomes: 'EngineFailure' },
+    { symptom: 'program-not-runnable', becomes: 'EngineFailure' },
+    { symptom: 'unexplained-exit', becomes: 'EngineFailure' },
+  ],
+} satisfies EngineDescription);
+
+export interface ContainerSettings {
+  /** Absolute path to the runtime's command-line client (`API_SANDBOX_RUNTIME`). */
+  readonly runtime: string;
+  /** The image every job runs in (`API_SANDBOX_IMAGE`). Must already be present. */
+  readonly image: string;
+  readonly memoryBytes: number;
+  /** Thousandths of a core. */
+  readonly cpuMillis: number;
+  readonly pidsLimit: number;
+  /** Wall-clock deadline for one job (FR-223). */
+  readonly timeoutMs: number;
+  /**
+   * Ephemeral directory the runtime client itself works in (`API_WORK_DIR`). The client is
+   * given it as its home, and nothing of the job's is written there.
+   */
+  readonly workRoot: string;
+  /**
+   * Which deployment's containers these are. `reapStale` touches only containers carrying
+   * this value, so two deployments — or two test runs — on one host never reap each other's.
+   */
+  readonly instance: string;
+}
+
+/** The label every container carries, naming the deployment it belongs to. */
+const INSTANCE_LABEL = 'misterpdf.sandbox'; // config-exempt: a label name, not a tunable
+/** The label recording when a container was started, in milliseconds since the epoch. */
+const STARTED_LABEL = 'misterpdf.started'; // config-exempt: a label name, not a tunable
+const CONTAINER_PREFIX = 'misterpdf-job-'; // config-exempt: a naming convention, not a tunable
+
+/** Where the scratch directory appears inside the container. */
+const SCRATCH_MOUNT = '/scratch'; // config-exempt: a path inside the container, fixed by this adapter
+
+/** The unprivileged user a job runs as when the server itself is root: `nobody`. */
+const NOBODY = 65_534; // config-exempt: the conventional uid and gid of nobody
+
+/** `docker run`'s own statuses, as opposed to the program's. */
+const EXIT_RUNTIME_FAILED = 125; // config-exempt: docker run's documented status for its own failures
+
+/** Removal is asked for again until the container is gone, a bounded number of times. */
+const REMOVAL_ATTEMPTS = 5; // config-exempt: retry count for an idempotent cleanup, not a tunable
+
+/** How long the client's own housekeeping calls (`rm`, `ps`, `inspect`) may take. */
+const HOUSEKEEPING_TIMEOUT_MS = 30_000; // config-exempt: bound on a local control call, not a job limit
+
+/** How the runtime says a container does not exist. The only thing its stderr is read for. */
+const NO_SUCH_CONTAINER = /no such (container|object)/i;
+
+const MILLIS_PER_CPU = 1_000; // config-exempt: unit conversion
+
+export class ContainerJobSandbox implements JobSandbox {
+  readonly capability = 'isolation' as const;
+
+  constructor(private readonly settings: ContainerSettings) {}
+
+  /** The client's version, then the daemon and the image: all three must be there to run a job. */
+  async availability(call: EngineCall): Promise<EngineAvailability> {
+    const version = await probeVersion(
+      {
+        executable: this.settings.runtime,
+        args: ['--version'],
+        versions: CONTAINER_ENGINE.versions,
+        cwd: this.settings.workRoot,
+        timeoutMs: HOUSEKEEPING_TIMEOUT_MS,
+      },
+      call,
+    );
+    if (!version.available) return version;
+    const image = await this.client(['image', 'inspect', '--format', '{{.Id}}', this.settings.image], call);
+    return image.exitCode === 0 ? version : { available: false, reason: 'cannot-start' };
+  }
+
+  async run(job: SandboxJob, call: EngineCall): Promise<EngineOutcome<null>> {
+    if (call.signal.aborted) return ABORTED;
+    const name = `${CONTAINER_PREFIX}${randomBytes(12).toString('hex')}`;
+    let result: RunResult;
+    try {
+      const user = await this.userFor(job.scratch);
+      result = await start({
+        executable: this.settings.runtime,
+        args: [...this.isolation(name, job.scratch, user), this.settings.image, ...job.program.command],
+        cwd: this.settings.workRoot,
+        timeoutMs: this.settings.timeoutMs,
+        signal: call.signal,
+      }).done;
+    } catch {
+      await this.remove(name);
+      return engineFailure('isolation', null);
+    }
+
+    // Asked before removal, because removal is what erases the answer. Not `--rm` for the
+    // same reason: a container the runtime removes on exit cannot say why it exited, and a
+    // program killed for memory and a program that exited 137 on its own look identical.
+    const outOfMemory = await this.wasKilledForMemory(name);
+    // Whatever happened, the container is gone before this returns.
+    const removed = await this.remove(name);
+
+    if (result.aborted) return ABORTED;
+    if (result.timedOut) return failed(createError('Timeout', { limitMs: this.settings.timeoutMs }));
+    if (!removed) return engineFailure('isolation', null);
+    if (result.startFailure !== undefined) return engineFailure('isolation', null);
+    if (result.exitCode === 0) return completed(null);
+    if (result.exitCode === EXIT_RUNTIME_FAILED) return engineFailure('isolation', result.exitCode);
+    if (outOfMemory) return failed(createError('OutOfMemory', { stage: 'process' }));
+    return engineFailure(job.program.capability, result.exitCode);
+  }
+
+  async reapStale(olderThanMs: number, call: EngineCall): Promise<EngineOutcome<number>> {
+    const listed = await this.client(
+      [
+        'ps',
+        '--all',
+        '--no-trunc',
+        '--filter',
+        `label=${INSTANCE_LABEL}=${this.settings.instance}`,
+        '--format',
+        `{{.Names}}\t{{.Label "${STARTED_LABEL}"}}`,
+      ],
+      call,
+    );
+    if (call.signal.aborted) return ABORTED;
+    if (listed.exitCode !== 0) return engineFailure('isolation', listed.exitCode);
+
+    const cutoff = Date.now() - olderThanMs;
+    let reaped = 0;
+    for (const line of listed.stdout.split('\n')) {
+      const [name = '', started = ''] = line.trim().split('\t');
+      if (!name.startsWith(CONTAINER_PREFIX)) continue;
+      const startedAt = Number(started);
+      if (Number.isFinite(startedAt) && startedAt > cutoff) continue;
+      if (await this.remove(name)) reaped += 1;
+    }
+    return completed(reaped);
+  }
+
+  /** Every switch between `run` and the image. See the module comment for each one. */
+  private isolation(name: string, scratch: string, user: string): readonly string[] {
+    const memory = String(this.settings.memoryBytes);
+    return [
+      'run',
+      '--name',
+      name,
+      '--label',
+      `${INSTANCE_LABEL}=${this.settings.instance}`,
+      '--label',
+      `${STARTED_LABEL}=${Date.now()}`,
+      '--pull',
+      'never',
+      '--network',
+      'none',
+      '--user',
+      user,
+      '--cap-drop',
+      'ALL',
+      '--security-opt',
+      'no-new-privileges',
+      '--read-only',
+      '--mount',
+      `type=bind,source=${scratch},target=${SCRATCH_MOUNT}`,
+      '--workdir',
+      SCRATCH_MOUNT,
+      '--env',
+      `HOME=${SCRATCH_MOUNT}`,
+      '--env',
+      `TMPDIR=${SCRATCH_MOUNT}`,
+      '--memory',
+      memory,
+      '--memory-swap',
+      memory,
+      '--cpus',
+      String(this.settings.cpuMillis / MILLIS_PER_CPU),
+      '--pids-limit',
+      String(this.settings.pidsLimit),
+      '--init',
+      '--log-driver',
+      'none',
+    ];
+  }
+
+  /**
+   * The user a job runs as: never root.
+   *
+   * The server's own user when it is not root, which already owns the scratch directory.
+   * When the server is root, `nobody`, and the scratch directory and its contents are handed
+   * to `nobody` first — the job must be able to write its output and nothing else.
+   */
+  private async userFor(scratch: string): Promise<string> {
+    const uid = process.getuid?.() ?? NOBODY;
+    const gid = process.getgid?.() ?? NOBODY;
+    if (uid !== 0) return `${uid}:${gid}`;
+    await chown(scratch, NOBODY, NOBODY);
+    for (const entry of await readdir(scratch)) await chown(path.join(scratch, entry), NOBODY, NOBODY);
+    return `${NOBODY}:${NOBODY}`;
+  }
+
+  /** Whether the kernel killed the container's program for exceeding its memory limit. */
+  private async wasKilledForMemory(name: string): Promise<boolean> {
+    const state = await this.client(
+      ['container', 'inspect', '--format', '{{.State.OOMKilled}}', name],
+      { signal: new AbortController().signal },
+    );
+    return state.exitCode === 0 && state.stdout.trim() === 'true';
+  }
+
+  /** Kill and remove a container, and confirm it is gone. Resolves whether it is. */
+  private async remove(name: string): Promise<boolean> {
+    // Housekeeping runs to completion even when the job was cancelled: a cancelled job
+    // must still leave nothing running.
+    const call = { signal: new AbortController().signal };
+    for (let attempt = 0; attempt < REMOVAL_ATTEMPTS; attempt += 1) {
+      const present = await this.client(['container', 'inspect', '--format', '{{.Id}}', name], call);
+      // Gone only when the runtime says so. A failed inspect for any other reason — the
+      // daemon not answering — proves nothing, and is retried rather than believed.
+      if (present.exitCode !== 0 && NO_SUCH_CONTAINER.test(present.stderr)) return true;
+      await this.client(['rm', '--force', name], call);
+    }
+    return false;
+  }
+
+  private client(args: readonly string[], call: EngineCall): Promise<RunResult> {
+    return run({
+      executable: this.settings.runtime,
+      args,
+      cwd: this.settings.workRoot,
+      timeoutMs: HOUSEKEEPING_TIMEOUT_MS,
+      signal: call.signal,
+    });
+  }
+}

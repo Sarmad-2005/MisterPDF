@@ -179,7 +179,7 @@ module.exports = {
         'a program, and is then neither a fake nor safe to run anywhere.',
       from: { path: '^packages/engines/src/fakes/' },
       to: {
-        path: '^packages/engines/src/(process|chromium|libreoffice|qpdf|tesseract)/',
+        path: '^packages/engines/src/(process|chromium|libreoffice|qpdf|sandbox|tesseract)/',
         reachable: true,
       },
     },

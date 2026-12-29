@@ -22,6 +22,7 @@ import type { EngineDescription } from './capabilities/engine.js';
 import { CHROMIUM_ENGINE } from './chromium/chromium.js';
 import { LIBREOFFICE_ENGINE } from './libreoffice/libreoffice.js';
 import { QPDF_ENGINE } from './qpdf/qpdf.js';
+import { CONTAINER_ENGINE } from './sandbox/container.js';
 import { TESSERACT_ENGINE } from './tesseract/tesseract.js';
 
 /** One real adapter's engine per capability this package serves. */
@@ -30,4 +31,5 @@ export const ENGINE_REGISTER: Readonly<Partial<Record<EngineCapability, EngineDe
   'pdf-structure': QPDF_ENGINE,
   ocr: TESSERACT_ENGINE,
   'html-render': CHROMIUM_ENGINE,
+  isolation: CONTAINER_ENGINE,
 });

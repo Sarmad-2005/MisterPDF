@@ -1,0 +1,8 @@
+/**
+ * `@misterpdf/engines/testing` — helpers for suites in other packages. Never for production.
+ */
+
+export { runProgram, startProgram } from './programs.js';
+export type { RunningProcess, RunRequest, RunResult } from './programs.js';
+export type { StandInOptions, StandInRuntime } from './sandbox.js';
+export { TEST_SANDBOX_IMAGE, usableSandboxRuntime, writeStandInRuntime } from './sandbox.js';
