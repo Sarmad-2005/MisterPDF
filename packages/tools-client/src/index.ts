@@ -186,3 +186,22 @@ export type { RedactionRegion, RedactPdfOptions } from './redact-pdf/redact-pdf.
 // MuPDF. Never returns a larger file. The levels are exported because the island offers them.
 export { compressPdf, COMPRESSION_LEVELS, DEFAULT_LEVEL } from './compress-pdf/compress-pdf.js';
 export type { CompressionLevel, CompressPdfOptions } from './compress-pdf/compress-pdf.js';
+
+// Batch G's shared piece: the text layer, read with where each run sits and how it is set. PDF to
+// text, PDF to Markdown and Compare are built on it, and it is exported rather than kept private
+// because the next two consumers are outside this batch — Redact (FR-122) finding a phrase's box
+// to mark, and the AI tier extracting text in a worker so the file itself never leaves (FR-301).
+// A run's box is in the frame `RedactionRegion.box` already uses, so neither has to convert.
+export {
+  checkTextLayer,
+  extractText,
+  hasTextLayer,
+  type DocumentText,
+  type FontSlant,
+  type FontWeight,
+  type PageText,
+  type TextDirection,
+  type TextRequest,
+  type TextRun,
+} from './text/extract.js';
+export { linesOf, paragraphsOf, type TextLine } from './text/lines.js';

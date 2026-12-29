@@ -31,6 +31,8 @@ export const en: StringCatalogue = Object.freeze({
     "This PDF is built as an XFA form, a kind of form that this tool can't work with.",
   'error.unsupported-format.cause-feature.no-form-fields':
     "This PDF doesn't have any form fields to fill in.",
+  'error.unsupported-format.cause-feature.no-text-layer':
+    "This PDF has no text in it to read. Its pages are pictures, as a scanned document's are, and text can only be taken from a PDF whose words can be selected.",
   'error.unsupported-format.action-feature': 'Choose a different document.',
 
   'error.file-too-large.cause':

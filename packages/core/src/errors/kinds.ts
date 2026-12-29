@@ -106,7 +106,13 @@ export type DocumentFeature =
   /** FR-119: an XFA form rather than an AcroForm. A different technology, not a variant. */
   | 'xfa-form'
   /** FR-119: no interactive form in the document, so there is nothing to fill in. */
-  | 'no-form-fields';
+  | 'no-form-fields'
+  /**
+   * FR-123 to FR-125: no page carries a text layer — a scan or a photograph saved as a PDF — so
+   * there is no text to extract. Reported rather than answered with an empty result, because an
+   * empty file looks exactly like a tool that lost the text.
+   */
+  | 'no-text-layer';
 
 /**
  * Where a document failed to parse. Structural only: the stage is about the file's

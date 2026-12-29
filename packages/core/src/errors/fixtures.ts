@@ -54,6 +54,11 @@ export const ERROR_BRANCH_FIXTURES: readonly ToolError[] = Object.freeze([
     accepted: ['pdf'],
     feature: 'no-form-fields',
   }),
+  createError('UnsupportedFormat', {
+    detected: 'pdf',
+    accepted: ['pdf'],
+    feature: 'no-text-layer',
+  }),
   // Single accepted format: exercises the list formatter's one-item path.
   createError('UnsupportedFormat', { detected: 'zip', accepted: ['pdf'] }),
   // Under two minutes: seconds rather than minutes.
