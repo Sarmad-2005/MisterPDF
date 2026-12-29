@@ -4,9 +4,11 @@
  * ## The binary
  *
  * `qpdf`, from the qpdf project (packaged as `qpdf` by every major distribution and by
- * Homebrew). Apache-2.0 since 7.0. Written against **11.x and 12.x**: the adapter relies on
+ * Homebrew). Apache-2.0 since 7.0. Written against **11.7 to 12.x**: the adapter relies on
  * the `--encrypt` block's named options (`--user-password=`, `--bits=`), which arrived in
- * 11.0, and on reading its whole argument list from a file with `@file`.
+ * 11.7, and on reading its whole argument list from a file with `@file`. An earlier 11.x
+ * reports the named options as a usage error (exit 2) — which is how running the suite in
+ * the engines image, then on Debian bookworm's 11.3, found that this once said 11.0.
  *
  * This is the server-side counterpart of the client tier's qpdf-wasm (FR-116, FR-117):
  * same engine, same licence, reached through a spawn rather than a WebAssembly module, so
@@ -57,7 +59,7 @@ import { withWorkspace } from '../process/workspace.js';
 export const QPDF_ENGINE: EngineDescription = Object.freeze({
   capability: 'pdf-structure',
   binary: 'qpdf',
-  versions: { minimum: [11, 0], belowMajor: 13 },
+  versions: { minimum: [11, 7], belowMajor: 13 },
   licence: 'Apache-2.0',
   failureModes: [
     { symptom: 'invalid-password-none-supplied', becomes: 'PasswordRequired' },

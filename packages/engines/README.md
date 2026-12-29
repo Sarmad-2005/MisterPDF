@@ -5,7 +5,7 @@ Owns the server-side engine adapters — conversion, OCR, PDF structure, HTML re
 | Capability interface | Real adapter | Program | Licence | Versions |
 | --- | --- | --- | --- | --- |
 | `DocumentConverter` | `LibreOfficeConverter` | `soffice` | MPL-2.0 | 7.4 – 25.x |
-| `PdfStructureTool` | `QpdfStructureTool` | `qpdf` | Apache-2.0 | 11.x – 12.x |
+| `PdfStructureTool` | `QpdfStructureTool` | `qpdf` | Apache-2.0 | 11.7 – 12.x |
 | `OcrEngine` | `TesseractOcrEngine` | `tesseract` | Apache-2.0 | 5.x |
 | `HtmlRenderer` | `ChromiumHtmlRenderer` | `chromium` | BSD-3-Clause | 120+ |
 

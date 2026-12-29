@@ -7,9 +7,9 @@
 # suites inside it.
 #
 # Programs live at the paths the adapters are configured with:
-#   /usr/bin/qpdf        Apache-2.0   PDF structure        (qpdf 11.3 in bookworm)
-#   /usr/bin/soffice     MPL-2.0      office conversion    (LibreOffice 7.4 in bookworm)
-#   /usr/bin/tesseract   Apache-2.0   OCR                  (Tesseract 5.3 in bookworm)
+#   /usr/bin/qpdf        Apache-2.0   PDF structure        (qpdf 12.2 in trixie)
+#   /usr/bin/soffice     MPL-2.0      office conversion    (LibreOffice 25.2 in trixie)
+#   /usr/bin/tesseract   Apache-2.0   OCR                  (Tesseract 5.5 in trixie)
 #   /usr/bin/chromium    BSD-3-Clause HTML rendering
 #
 # Licence position (CON-03, LIC-04). The engines above are each started as a separate
@@ -18,7 +18,8 @@
 #
 # Nothing here is a tunable: limits come from configuration, at `docker run` time.
 
-FROM debian:bookworm-slim
+# Trixie, not bookworm: bookworm's qpdf is 11.3, older than the adapter's 11.7 floor.
+FROM debian:trixie-slim
 
 RUN apt-get update \
  && apt-get install --yes --no-install-recommends \
