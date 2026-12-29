@@ -76,6 +76,10 @@ for (const host of await engineHosts('office-conversion')) {
 
     describeDocumentConverterContract(converter, { skipped: false, slow: true });
 
+    it('reports itself available', async () => {
+      expect(await converter().availability({ signal: new AbortController().signal })).toMatchObject({ available: true });
+    }, TIMEOUT_MS);
+
     it('converts a CSV of Urdu text to a PDF', async () => {
       const outcome = await converter().convert(
         { document: new TextEncoder().encode('شہر,آبادی\nلاہور,1\n'), conversion: { from: 'csv', to: 'pdf' } },

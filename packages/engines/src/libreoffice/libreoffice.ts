@@ -8,9 +8,10 @@
  * some components also offered under LGPL-3.0-or-later — neither is network copyleft, and
  * the program is run as a separate process rather than linked, so CON-03 is not engaged.
  * SRS Appendix C records it as the candidate for FR-201 to FR-206. Written against
- * **7.4 to 25.x**: the year-numbered releases (24.2 onwards) kept the command line this
+ * **7.4 to 26.x**: the year-numbered releases (24.2 onwards) kept the command line this
  * adapter uses, and `belowMajor` bounds it so a release that changes it is noticed at
- * startup rather than in a user's job.
+ * startup rather than in a user's job. 26.8 is what the engines image installs, and the
+ * suite passes against it there.
  *
  * ## What it converts, and what it does not
  *
@@ -76,7 +77,7 @@ import { withWorkspace } from '../process/workspace.js';
 export const LIBREOFFICE_ENGINE: EngineDescription = Object.freeze({
   capability: 'office-conversion',
   binary: 'soffice',
-  versions: { minimum: [7, 4], belowMajor: 26 },
+  versions: { minimum: [7, 4], belowMajor: 27 },
   licence: 'MPL-2.0',
   failureModes: [
     { symptom: 'encrypted-input', becomes: 'PasswordRequired' },

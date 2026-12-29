@@ -8,7 +8,7 @@
 #
 # Programs live at the paths the adapters are configured with:
 #   /usr/bin/qpdf        Apache-2.0   PDF structure        (qpdf 12.2 in trixie)
-#   /usr/bin/soffice     MPL-2.0      office conversion    (LibreOffice 25.2 in trixie)
+#   /usr/bin/soffice     MPL-2.0      office conversion    (LibreOffice 26.8 in trixie)
 #   /usr/bin/tesseract   Apache-2.0   OCR                  (Tesseract 5.5 in trixie)
 #   /usr/bin/chromium    BSD-3-Clause HTML rendering
 #
