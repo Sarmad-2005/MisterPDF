@@ -107,12 +107,25 @@ const READY = `new Promise((done) => {
   else addEventListener('load', fonts, { once: true });
 })`;
 
+/**
+ * Switches every launch gets, the version probe included, alongside `profileSwitch`.
+ *
+ * Keep the browser away from the host's credential store. On macOS a fresh profile asks the
+ * login keychain for its encryption key on every start, which prompts whoever is at the
+ * machine; on Linux it reaches for the desktop keyring. A renderer holds no secrets worth
+ * protecting, so a dummy store is the right answer everywhere, not just in tests.
+ */
+const PROFILE = [
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--use-mock-keychain',
+  '--password-store=basic',
+] as const;
+
 /** Switches every render gets: no profile state, no background traffic, no extensions. */
 const QUIET = [
   '--headless=new',
   '--remote-debugging-pipe',
-  '--no-first-run',
-  '--no-default-browser-check',
   '--disable-extensions',
   '--disable-component-extensions-with-background-pages',
   '--disable-background-networking',
@@ -124,13 +137,17 @@ const QUIET = [
   '--disable-gpu',
   '--hide-scrollbars',
   '--mute-audio',
-  // Keep the browser away from the host's credential store. On macOS a fresh profile asks
-  // the login keychain for its encryption key on every start, which prompts whoever is at
-  // the machine; on Linux it reaches for the desktop keyring. A renderer holds no secrets
-  // worth protecting, so a dummy store is the right answer everywhere, not just in tests.
-  '--use-mock-keychain',
-  '--password-store=basic',
+  ...PROFILE,
 ] as const;
+
+/**
+ * The profile directory of one launch: inside that launch's own `mkdtemp` workspace, which
+ * `withWorkspace` removes however the launch ends. Without it the browser opens the host's
+ * real user-data directory — a person's own browser profile on a developer's machine.
+ */
+function profileSwitch(workspace: string): string {
+  return `--user-data-dir=${path.join(workspace, 'profile')}`;
+}
 
 export class ChromiumHtmlRenderer implements HtmlRenderer {
   readonly capability = 'html-render' as const;
@@ -147,15 +164,20 @@ export class ChromiumHtmlRenderer implements HtmlRenderer {
    * its version over the pipe, is the only check that finds that before a user's job does.
    */
   async availability(call: EngineCall): Promise<EngineAvailability> {
-    const version = await probeVersion(
-      {
-        executable: this.settings.executable,
-        args: ['--version'],
-        versions: CHROMIUM_ENGINE.versions,
-        cwd: this.settings.workRoot,
-        timeoutMs: this.settings.timeoutMs,
-      },
-      call,
+    // Even a version probe gets a profile of its own: no launch of this program may ever
+    // fall back to the host's default user-data directory, whose first open on macOS asks the
+    // login keychain for a key and prompts whoever is at the machine.
+    const version = await withWorkspace(this.settings.workRoot, (directory) =>
+      probeVersion(
+        {
+          executable: this.settings.executable,
+          args: [...PROFILE, profileSwitch(directory), '--version'],
+          versions: CHROMIUM_ENGINE.versions,
+          cwd: directory,
+          timeoutMs: this.settings.timeoutMs,
+        },
+        call,
+      ),
     );
     if (!version.available) return version;
     try {
@@ -188,7 +210,7 @@ export class ChromiumHtmlRenderer implements HtmlRenderer {
   private launch(directory: string, network: readonly string[], call: EngineCall): RunningProcess {
     return start({
       executable: this.settings.executable,
-      args: [...QUIET, `--user-data-dir=${path.join(directory, 'profile')}`, ...network, 'about:blank'],
+      args: [...QUIET, profileSwitch(directory), ...network, 'about:blank'],
       cwd: directory,
       timeoutMs: this.settings.timeoutMs,
       signal: call.signal,

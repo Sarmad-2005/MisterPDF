@@ -9,7 +9,7 @@
  */
 
 import { createServer, type Server } from 'node:http';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -204,5 +204,96 @@ describe('ChromiumHtmlRenderer, given a program that claims to be a browser and 
       error: { kind: 'EngineFailure', detail: { capability: 'html-render', exitCode: 1 } },
     });
     expect(readdirSync(workRoot)).toEqual(['chromium']);
+  });
+});
+
+/**
+ * Every launch of the browser gets a profile directory of its own, and that directory goes.
+ *
+ * Without `--user-data-dir` a browser opens the host's default profile — on a developer's
+ * machine their own browser profile, whose first open on macOS asks the login keychain for a
+ * key and prompts them. These tests read the switches each launch was actually started with,
+ * from a stand-in program that writes its arguments down, so they need no browser installed
+ * and fail the moment the switch is dropped from any launch: the version probe, the start
+ * check, or a render.
+ */
+describe('ChromiumHtmlRenderer launch profile', () => {
+  let binaries = '';
+  let workRoot = '';
+  const workRoots: string[] = [];
+  let record = '';
+  let recorder = '';
+  let hanging = '';
+
+  // One line per launch, its arguments separated by tabs. Answers `--version` as a supported
+  // browser does and refuses everything else; the hanging variant never answers a launch.
+  const script = (onLaunch: string): string =>
+    [
+      '#!/bin/sh',
+      `{ for a in "$@"; do printf '%s\\t' "$a"; done; printf '\\n'; } >> '${record}'`,
+      'for a in "$@"; do [ "$a" = --version ] && { echo "Chromium 130.0.6723.58"; exit 0; }; done',
+      onLaunch,
+      '',
+    ].join('\n');
+
+  beforeAll(() => {
+    binaries = mkdtempSync(path.join(tmpdir(), 'engines-recorder-'));
+    record = path.join(binaries, 'launches');
+    recorder = path.join(binaries, 'chromium');
+    hanging = path.join(binaries, 'chromium-hanging');
+    writeFileSync(recorder, script('exit 1'), { mode: 0o755 });
+    writeFileSync(hanging, script('exec sleep 30'), { mode: 0o755 });
+  });
+  afterAll(() => rmSync(binaries, { recursive: true, force: true }));
+
+  const markup = {
+    source: { kind: 'markup', html: '<p>x</p>' },
+    pageSize: 'a4',
+    orientation: 'portrait',
+    backgrounds: false,
+  } as const;
+
+  /** Run every kind of launch the adapter makes, and return each launch's profile switch values. */
+  async function profilesOfEveryLaunch(): Promise<string[][]> {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'engines-profile-'));
+    workRoots.push(workRoot);
+    writeFileSync(record, '');
+    const call = { signal: new AbortController().signal };
+    await new ChromiumHtmlRenderer({ executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [] }).availability(call);
+    await new ChromiumHtmlRenderer({ executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [] }).render(markup, call);
+    const timedOut = await new ChromiumHtmlRenderer({ executable: hanging, workRoot, timeoutMs: 500, allowedHosts: [] }).render(markup, call);
+    expect(timedOut).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 500 } } });
+
+    const launches = readFileSync(record, 'utf8').split('\n').filter((line) => line !== '');
+    // The availability call launches twice (probe, start check) and each render once.
+    expect(launches.length).toBeGreaterThanOrEqual(4);
+    return launches.map((line) =>
+      line
+        .split('\t')
+        .filter((arg) => arg.startsWith('--user-data-dir='))
+        .map((arg) => arg.slice('--user-data-dir='.length)),
+    );
+  }
+
+  afterAll(() => {
+    for (const root of workRoots) rmSync(root, { recursive: true, force: true });
+  });
+
+  it('passes exactly one --user-data-dir on every launch, the version probe included', async () => {
+    const profiles = await profilesOfEveryLaunch();
+    for (const profile of profiles) expect(profile).toHaveLength(1);
+  });
+
+  it('puts each profile under the system temp directory, fresh per launch, and removes it however the launch ended', async () => {
+    const profiles = (await profilesOfEveryLaunch()).flat();
+    expect(profiles.length).toBeGreaterThanOrEqual(4);
+    for (const profile of profiles) {
+      const relative = path.relative(tmpdir(), profile);
+      expect(relative.startsWith('..') || path.isAbsolute(relative), `${profile} is under ${tmpdir()}`).toBe(false);
+      expect(existsSync(profile), `${profile} was removed`).toBe(false);
+    }
+    expect(new Set(profiles).size).toBe(profiles.length);
+    // Completed probe, failed render, timed-out render: the work root is empty after all of them.
+    expect(readdirSync(workRoot)).toEqual([]);
   });
 });
