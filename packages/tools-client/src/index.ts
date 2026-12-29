@@ -223,3 +223,9 @@ export type { PdfToMarkdownOptions } from './pdf-to-markdown/pdf-to-markdown.js'
 export { comparePdf } from './compare-pdf/compare-pdf.js';
 export type { ComparePdfOptions } from './compare-pdf/compare-pdf.js';
 export type { CompareReportLabels } from './compare-pdf/report.js';
+
+// FR-126, HW-01. Pictures of pages in, one PDF out, each sheet found, cut out and squared up first.
+// The camera is the route's business; by the time a capture reaches this tool it is a JPEG like an
+// uploaded one, which is what makes the upload fallback the same operation rather than a second one.
+export { scanToPdf } from './scan-to-pdf/scan-to-pdf.js';
+export type { ScanToPdfOptions } from './scan-to-pdf/scan-to-pdf.js';

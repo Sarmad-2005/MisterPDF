@@ -1,0 +1,29 @@
+---
+/**
+ * Scan to PDF's island, mounted — FR-126, HW-01, INV-5, D-15.
+ *
+ * Pictures in, one PDF out, so no output bound (D-17); no minimum beyond one page. The camera is
+ * the island's own business and needs no configuration: what it asks the camera for is a
+ * preference, not a limit (`../scan/camera.ts`).
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { ScanToPdfTool } from '../ScanToPdfTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<ScanToPdfTool
+  client:load
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  limits={web.intake}
+  deadlines={web.deadlines}
+  toolId={tool.id}
+/>

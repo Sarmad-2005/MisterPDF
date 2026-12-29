@@ -528,6 +528,21 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-126, UI-03, HW-01. `convert` beside JPG to PDF, whose inputs it shares: what reaches the
+  // tool is pictures, whether the camera took them or the user uploaded them where the camera was
+  // refused. No ceiling on how many, for JPG to PDF's reason — the limit is what the device can
+  // hold, which intake enforces in bytes (HW-02).
+  Object.freeze({
+    id: 'scan-to-pdf',
+    path: '/scan-to-pdf',
+    category: 'convert',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['jpg', 'png']),
+    minimumDocuments: 1,
+    maximumDocuments: 'unbounded',
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

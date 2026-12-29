@@ -691,7 +691,30 @@ export type CompareUiStringId =
   | 'tool.compare-pdf.ui.report.summary'
   | 'tool.compare-pdf.ui.report.page';
 
+/** Scan to PDF's own vocabulary (FR-126, HW-01): the camera, its fallback, the pages and the options. */
+export type ScanUiStringId =
+  | 'tool.scan-to-pdf.ui.camera.start'
+  | 'tool.scan-to-pdf.ui.camera.starting'
+  | 'tool.scan-to-pdf.ui.camera.preview'
+  | 'tool.scan-to-pdf.ui.camera.hint'
+  | 'tool.scan-to-pdf.ui.camera.capture'
+  | 'tool.scan-to-pdf.ui.camera.replace'
+  | 'tool.scan-to-pdf.ui.camera.done'
+  | 'tool.scan-to-pdf.ui.camera.denied'
+  | 'tool.scan-to-pdf.ui.camera.unavailable'
+  | 'tool.scan-to-pdf.ui.pages.heading'
+  | 'tool.scan-to-pdf.ui.pages.item'
+  | 'tool.scan-to-pdf.ui.pages.retake'
+  | 'tool.scan-to-pdf.ui.needed'
+  | 'tool.scan-to-pdf.ui.straighten'
+  | 'tool.scan-to-pdf.ui.straighten.hint'
+  | 'tool.scan-to-pdf.ui.size.heading'
+  | 'tool.scan-to-pdf.ui.size.a4'
+  | 'tool.scan-to-pdf.ui.size.letter'
+  | 'tool.scan-to-pdf.ui.size.fit';
+
 export type StringId =
+  | ScanUiStringId
   | CompareUiStringId
   | ErrorStringId
   | LabelStringId

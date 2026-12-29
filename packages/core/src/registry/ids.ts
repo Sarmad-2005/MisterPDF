@@ -73,6 +73,7 @@ export const TOOL_IDS = [
   'pdf-to-text',
   'pdf-to-markdown',
   'compare-pdf',
+  'scan-to-pdf',
 ] as const;
 
 /** A tool the product ships. */

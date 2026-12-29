@@ -1244,6 +1244,42 @@ export const en: StringCatalogue = Object.freeze({
   'tool.compare-pdf.faq.3.answer':
     'The earlier version. Words that are in the first file and not the second are shown as removed, and words in the second and not the first as added. If you add them the wrong way round, swap them before comparing.',
 
+  // --- Scan to PDF (FR-126) ----------------------------------------------------------------
+  //
+  // Most people arriving here are on a phone with a paper in front of them. The copy says how to
+  // get a good picture, and that the camera is optional: photos already taken work too.
+
+  'tool.scan-to-pdf.title': 'Scan documents to PDF with your phone camera | MisterPDF',
+  'tool.scan-to-pdf.meta-description':
+    'Photograph paper pages with your camera, straighten them automatically, and save them as one PDF. Your pictures never leave your device.',
+  'tool.scan-to-pdf.heading': 'Scan to PDF',
+  'tool.scan-to-pdf.summary':
+    'Photograph paper pages with your phone or webcam, have each one cut out and straightened, and save them all as one PDF.',
+  'tool.scan-to-pdf.action': 'Make PDF',
+  'tool.scan-to-pdf.steps.heading': 'How to scan a document to PDF',
+  'tool.scan-to-pdf.steps.1':
+    'Press use the camera and take a picture of each page, or add photos you have already taken.',
+  'tool.scan-to-pdf.steps.2':
+    'Check the pages. Retake any that are blurred, and move them into the right order.',
+  'tool.scan-to-pdf.steps.3':
+    'Press make PDF and download the document, one page for each picture.',
+  'tool.scan-to-pdf.about.heading': 'About scanning to PDF',
+  'tool.scan-to-pdf.about.body':
+    'You do not need a scanner to turn paper into a PDF. Lay the page on a table, ideally one darker than the paper, and take a picture with all four corners in view. Each picture is then searched for the edges of the page, the page is cut out from the table around it, and it is straightened, so a sheet photographed at an angle comes out square, as if it had been scanned flat. If the edges cannot be found, for example when a white page is lying on a white desk, the picture is kept whole rather than cut wrongly, and you can retake it or turn straightening off. You can retake any page, remove it, or move it up or down before the PDF is made. Each page is placed on an A4 or Letter sheet, turned to match the picture, or on a page the same shape as the picture. If the camera cannot be used, because there is none or you have not allowed it, you can add photos of your pages instead and the result is the same. The pages are pictures, so their text cannot be selected or searched until it has been recognised with OCR.',
+  'tool.scan-to-pdf.privacy.heading': 'Your pictures never leave your device',
+  'tool.scan-to-pdf.privacy.body':
+    'The camera picture goes straight from your camera into this page, and the straightening and the PDF are made inside your browser, using your own device. Nothing is uploaded, stored, or sent to us, so there is no copy of your pages anywhere for us to delete. You can check this for yourself: once the page has loaded, turn off your internet connection and scan a page anyway. It still works.',
+  'tool.scan-to-pdf.faq.heading': 'Questions',
+  'tool.scan-to-pdf.faq.1.question': 'Why was my page not straightened?',
+  'tool.scan-to-pdf.faq.1.answer':
+    'Because its edges could not be told apart from what it was lying on. This works best with the paper on a darker surface and all four corners in the picture. A white page on a white desk, or a picture where the page fills the whole frame, is kept as it is. Retake it on a darker surface if you want it cut out.',
+  'tool.scan-to-pdf.faq.2.question': 'Why does it ask to use my camera?',
+  'tool.scan-to-pdf.faq.2.answer':
+    'Because your browser asks before any page uses the camera. The picture is only used here, on your device. If you would rather not allow it, say no and add photos from your gallery instead; everything else works the same.',
+  'tool.scan-to-pdf.faq.3.question': 'Can I search the text in the PDF?',
+  'tool.scan-to-pdf.faq.3.answer':
+    'Not yet. Each page is a picture of the paper, so the words are not text a computer can read. Text recognition, called OCR, turns a picture of words into searchable text, and is a separate step.',
+
   // --- The region drawer (FR-122) ---------------------------------------------------------
   //
   // Shared, because none of it names the operation. The whole-page button is the UI-07
@@ -1463,6 +1499,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.compare-pdf.ui.result.summary.one': 'Compared {count} document.',
   'tool.compare-pdf.ui.result.summary.other':
     'Compared {count} documents. Download the comparison to keep it or send it on.',
+  'tool.scan-to-pdf.ui.selection.heading': 'Pages to scan',
+  'tool.scan-to-pdf.ui.progress.stage.process': 'Finding and straightening each page',
+  'tool.scan-to-pdf.ui.progress.stage.assemble': 'Building the PDF',
+  'tool.scan-to-pdf.ui.result.heading': 'Your scanned PDF is ready',
+  'tool.scan-to-pdf.ui.result.summary.one': 'Scanned {count} page into a PDF.',
+  'tool.scan-to-pdf.ui.result.summary.other': 'Scanned {count} pages into a PDF.',
 
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 
@@ -1771,4 +1813,30 @@ export const en: StringCatalogue = Object.freeze({
     'The two documents have the same text. Nothing was removed or added.',
   'tool.compare-pdf.ui.report.summary': 'Words removed: {removed}. Words added: {added}.',
   'tool.compare-pdf.ui.report.page': 'p. {page}',
+
+  // --- Scan to PDF: the camera, the pages and the options (FR-126, HW-01) ------------------
+
+  'tool.scan-to-pdf.ui.camera.start': 'Use the camera',
+  'tool.scan-to-pdf.ui.camera.starting': 'Starting the camera.',
+  'tool.scan-to-pdf.ui.camera.preview': 'Camera preview',
+  'tool.scan-to-pdf.ui.camera.hint':
+    'Lay the page on a darker surface and fit all four corners in the picture.',
+  'tool.scan-to-pdf.ui.camera.capture': 'Take picture',
+  'tool.scan-to-pdf.ui.camera.replace': 'Retake page {page}',
+  'tool.scan-to-pdf.ui.camera.done': 'Done',
+  'tool.scan-to-pdf.ui.camera.denied':
+    'The camera was not allowed, so add photos of your pages instead. To use the camera, allow it in your browser\'s settings and try again.',
+  'tool.scan-to-pdf.ui.camera.unavailable':
+    'There is no camera this page can use, so add photos of your pages instead.',
+  'tool.scan-to-pdf.ui.pages.heading': 'Pages, in order',
+  'tool.scan-to-pdf.ui.pages.item': 'Page {page}',
+  'tool.scan-to-pdf.ui.pages.retake': 'Retake',
+  'tool.scan-to-pdf.ui.needed': 'Take or add at least one picture to continue.',
+  'tool.scan-to-pdf.ui.straighten': 'Find the edges of each page and straighten it',
+  'tool.scan-to-pdf.ui.straighten.hint':
+    'Pictures where no page edge can be found are kept whole. Turn this off if a page is being cut wrongly.',
+  'tool.scan-to-pdf.ui.size.heading': 'Page size',
+  'tool.scan-to-pdf.ui.size.a4': 'A4',
+  'tool.scan-to-pdf.ui.size.letter': 'Letter',
+  'tool.scan-to-pdf.ui.size.fit': 'The same shape as the picture',
 });
