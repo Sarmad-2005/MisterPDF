@@ -210,3 +210,9 @@ export { linesOf, paragraphsOf, type TextLine } from './text/lines.js';
 // `no-text-layer` rather than answered with an empty file.
 export { pdfToText } from './pdf-to-text/pdf-to-text.js';
 export type { PdfToTextOptions } from './pdf-to-text/pdf-to-text.js';
+
+// FR-124. The text layer with its structure inferred from how it is set: headings by size or by
+// bold, lists by their markers, code by its fixed-pitch face. Reads font weight, which PDF to text
+// does not, because a bold heading at body size has no other tell.
+export { pdfToMarkdown } from './pdf-to-markdown/pdf-to-markdown.js';
+export type { PdfToMarkdownOptions } from './pdf-to-markdown/pdf-to-markdown.js';

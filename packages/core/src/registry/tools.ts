@@ -501,6 +501,19 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-124. `extract` beside PDF to text, and one document for the same reason. The output is
+  // text too; what differs is that the structure is inferred, which the route says.
+  Object.freeze({
+    id: 'pdf-to-markdown',
+    path: '/pdf-to-markdown',
+    category: 'extract',
+    tier: 'client',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

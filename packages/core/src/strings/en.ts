@@ -1171,6 +1171,42 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-text.faq.3.answer':
     'A PDF stores where each piece of text goes on the page, not the order to read it in. Text comes out in the order the program that made the PDF wrote it, which is almost always the reading order, but a heavily designed page, such as a magazine spread or a form, can come out jumbled.',
 
+  // --- PDF to Markdown (FR-124) ------------------------------------------------------------
+  //
+  // Honest that the structure is a reading of how the page looks, because it is: a PDF does not
+  // record which line is a heading, and the people who use Markdown will check.
+
+  'tool.pdf-to-markdown.title': 'Convert PDF to Markdown in your browser | MisterPDF',
+  'tool.pdf-to-markdown.meta-description':
+    'Turn a PDF into Markdown with its headings, lists and paragraphs worked out from the page. Your file never leaves your device.',
+  'tool.pdf-to-markdown.heading': 'PDF to Markdown',
+  'tool.pdf-to-markdown.summary':
+    'Turn a PDF into a Markdown file, with headings, lists, paragraphs and code worked out from how the page looks.',
+  'tool.pdf-to-markdown.action': 'Convert to Markdown',
+  'tool.pdf-to-markdown.steps.heading': 'How to convert a PDF to Markdown',
+  'tool.pdf-to-markdown.steps.1':
+    'Add your PDF. Drag it onto the page, choose it from your device, or paste it from the clipboard.',
+  'tool.pdf-to-markdown.steps.2':
+    'Press convert to Markdown. Every page is read, and its headings, lists and paragraphs are worked out.',
+  'tool.pdf-to-markdown.steps.3':
+    'Download the Markdown file and open it in your editor, notes app or documentation site.',
+  'tool.pdf-to-markdown.about.heading': 'About converting a PDF to Markdown',
+  'tool.pdf-to-markdown.about.body':
+    'Markdown is plain text with a few marks that give it structure: a # before a heading, a dash before a list item. It is what most notes apps, wikis, documentation sites and code repositories use. A PDF does not record which line is a heading, so this works it out the way a reader does. Text set clearly larger than the body of the document, on a short line of its own, becomes a heading, and the largest sizes become the highest levels. A short bold line on its own becomes a heading too. Lines that start with a bullet or a number become a list, and a line that wraps stays part of its item. Text in a typewriter-style font becomes a code block with its indentation kept. Everything else becomes paragraphs, with words broken across a line joined back together. Characters that mean something in Markdown, such as * and _, are escaped so your text stays text. Pictures are not text, so a scanned PDF has nothing to convert, and you are told so.',
+  'tool.pdf-to-markdown.privacy.heading': 'Your file never leaves your device',
+  'tool.pdf-to-markdown.privacy.body':
+    'The conversion runs inside your browser, using your own device. Your document is not uploaded, not stored, and not sent to us, and neither is the text taken from it, so there is no copy of either anywhere for us to delete. You can check this for yourself: once the page has loaded, turn off your internet connection and convert a file anyway. It still works.',
+  'tool.pdf-to-markdown.faq.heading': 'Questions',
+  'tool.pdf-to-markdown.faq.1.question': 'Why is a heading in my PDF plain text in the Markdown?',
+  'tool.pdf-to-markdown.faq.1.answer':
+    'Because it looked like the text around it. Headings are recognised by being larger than the body text, or bold and on a line of their own. A heading set at the same size and weight as the paragraphs has nothing to tell it apart, so it stays a paragraph. You can add the # yourself in a moment.',
+  'tool.pdf-to-markdown.faq.2.question': 'Are tables and pictures converted?',
+  'tool.pdf-to-markdown.faq.2.answer':
+    'No. The text inside a table comes out, row by row, but not as a Markdown table, because a PDF does not record where one cell ends and the next begins. Pictures are left out, since a Markdown file can only point to a picture stored somewhere else.',
+  'tool.pdf-to-markdown.faq.3.question': 'Why does it say my PDF has no text?',
+  'tool.pdf-to-markdown.faq.3.answer':
+    'Because its pages are pictures of text, which is what a scanner or a phone camera makes. If you cannot select a word in a PDF viewer, there is no text to convert. Text has to be recognised from the picture first, which is a different job called OCR.',
+
   // --- The region drawer (FR-122) ---------------------------------------------------------
   //
   // Shared, because none of it names the operation. The whole-page button is the UI-07
@@ -1377,6 +1413,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-text.ui.result.heading': 'Your text file is ready',
   'tool.pdf-to-text.ui.result.summary.one': 'Extracted the text of {count} document.',
   'tool.pdf-to-text.ui.result.summary.other': 'Extracted the text of {count} documents.',
+  'tool.pdf-to-markdown.ui.selection.heading': 'File to convert to Markdown',
+  'tool.pdf-to-markdown.ui.progress.stage.process': 'Reading the text and its layout',
+  'tool.pdf-to-markdown.ui.progress.stage.assemble': 'Writing the Markdown file',
+  'tool.pdf-to-markdown.ui.result.heading': 'Your Markdown file is ready',
+  'tool.pdf-to-markdown.ui.result.summary.one': 'Converted {count} document to Markdown.',
+  'tool.pdf-to-markdown.ui.result.summary.other': 'Converted {count} documents to Markdown.',
 
   // --- Rotate PDF: its own form (FR-106) ------------------------------------------------
 

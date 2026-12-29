@@ -71,6 +71,7 @@ export const TOOL_IDS = [
   // `text/` in `packages/tools-client`, which reads the text layer with pdf.js; the fourth turns
   // camera pictures into pages.
   'pdf-to-text',
+  'pdf-to-markdown',
 ] as const;
 
 /** A tool the product ships. */

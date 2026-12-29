@@ -86,11 +86,16 @@ function textOf(runs: readonly TextRun[], widthPt: number): string {
 }
 
 function lineOf(runs: readonly TextRun[], widthPt: number): TextLine {
+  // Measured from the visible runs only. A whitespace run carries a position and a size like any
+  // other, and pdf.js places some at the start of the *next* line — a 16-point space ahead of a
+  // heading would otherwise make the line before it 16 points tall.
+  const visible = runs.filter((run) => run.text.trim().length > 0);
+  const measured = visible.length > 0 ? visible : runs;
   return {
     runs,
     text: textOf(runs, widthPt),
-    box: boundsOf(runs),
-    fontSizePt: Math.max(...runs.map((run) => run.fontSizePt)),
+    box: boundsOf(measured),
+    fontSizePt: Math.max(...measured.map((run) => run.fontSizePt)),
   };
 }
 
@@ -126,7 +131,9 @@ export function linesOf(page: PageText): TextLine[] {
       if (breakPending || moved || wentBack) close();
       breakPending = false;
     }
-    if (visible || current.length > 0) current.push(run);
+    // pdf.js marks a line's end with an empty run placed where the next line starts. It says
+    // where a line ends and nothing else, so it is kept as that signal and not as a run.
+    if (run.text.length > 0 && (visible || current.length > 0)) current.push(run);
     if (run.endsLine) breakPending = true;
   }
   close();
@@ -134,12 +141,26 @@ export function linesOf(page: PageText): TextLine[] {
 }
 
 /**
+ * A line's weight, where every visible run on it shares one that was read; `undefined` otherwise.
+ *
+ * Mixed lines — a bold word inside a sentence — and lines whose weight was not asked for both
+ * answer `undefined`, so a change of weight only separates paragraphs where it is the whole line
+ * that changed: a bold heading set at body size, directly above its body.
+ */
+function uniformWeight(line: TextLine): 'bold' | 'regular' | undefined {
+  const weights = new Set(line.runs.filter((run) => run.text.trim().length > 0).map((run) => run.weight));
+  if (weights.size !== 1) return undefined;
+  const [weight] = weights;
+  return weight === 'bold' || weight === 'regular' ? weight : undefined;
+}
+
+/**
  * The lines grouped into paragraphs.
  *
  * A new paragraph starts where the gap above a line is larger than the line spacing warrants,
  * where the text size changes enough to be a change of role (a heading followed by its body),
- * or where the next line sits *above* the previous one — a new column, or a block placed out of
- * order.
+ * where a whole line changes weight (a bold heading at body size, followed by its body), or where
+ * the next line sits *above* the previous one — a new column, or a block placed out of order.
  */
 export function paragraphsOf(lines: readonly TextLine[], page: PageText): TextLine[][] {
   const paragraphs: TextLine[][] = [];
@@ -155,7 +176,8 @@ export function paragraphsOf(lines: readonly TextLine[], page: PageText): TextLi
         Math.abs(line.fontSizePt - previous.fontSizePt) >
         SIZE_CHANGE * Math.min(line.fontSizePt, previous.fontSizePt);
       const roseAbove = top > (previous.box.bottomFraction + previous.box.heightFraction) * page.heightPt;
-      if (gap > PARAGRAPH_GAP * size || resized || roseAbove) {
+      const reweighted = uniformWeight(previous) !== uniformWeight(line);
+      if (gap > PARAGRAPH_GAP * size || resized || roseAbove || reweighted) {
         paragraphs.push(current);
         current = [];
       }

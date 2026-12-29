@@ -30,6 +30,15 @@ describe('lines', () => {
     expect(lines).toEqual(['left one', 'left two', 'left three', 'right one', 'right two', 'right three']);
   });
 
+  it('is not stretched by the end-of-line marker pdf.js places where the next line starts', async () => {
+    // The italic line is followed by a 16-point heading; its marker sits at the heading.
+    const lines = linesOf(await firstPage(await article()));
+    const noted = lines.find((line) => line.text === 'Noted in passing.');
+    expect(noted?.fontSizePt).toBeCloseTo(11, 5);
+    expect(noted?.runs.every((run) => run.text.length > 0)).toBe(true);
+    expect(lines.find((line) => line.text === 'Risks')).toBeDefined();
+  });
+
   it('records the largest size on each line', async () => {
     const lines = linesOf(await firstPage(await article()));
     expect(lines[0]?.fontSizePt).toBeCloseTo(24, 5);
