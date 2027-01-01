@@ -15,7 +15,7 @@ import { ContainerJobSandbox } from '@misterpdf/engines';
 import { writeStandInRuntime } from '@misterpdf/engines/testing';
 
 import { pdf } from '../../testing/documents.js';
-import { pieces, testService, type TestService } from '../../testing/service.js';
+import { fakeEngines, pieces, testService, type TestService } from '../../testing/service.js';
 import { runJob } from './worker.js';
 
 let service: TestService | undefined;
@@ -59,7 +59,7 @@ it('kills a job at its deadline, reaps its process, fails it as a timeout, and d
   if (job === undefined) throw new Error('nothing to claim');
 
   const began = Date.now();
-  await runJob(service.jobs, sandbox, 'worker-a', job);
+  await runJob(service.jobs, fakeEngines({ sandbox }), 'worker-a', job, 60_000);
   expect(Date.now() - began).toBeLessThan(15_000);
   expect(service.jobs.status(job.id)).toEqual({
     ok: true,

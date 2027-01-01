@@ -1,19 +1,36 @@
 /**
  * The operations the server tier offers, by the name a request uses — FR-222, FR-601.
  *
- * One today: `echo`, which returns its input unchanged through the whole pipeline. The
- * conversion tools of the FR-200 series are added here, each naming the formats it accepts
- * and the program it runs inside the sandbox; nothing else in the pipeline changes.
+ * `echo` returns its input unchanged through the whole pipeline, and proves the pipeline.
+ * The conversions of the FR-200 series are the rest: each names the formats it accepts and
+ * what it does, and nothing else in the pipeline changes when one is added.
+ *
+ * Two ways an operation executes, because they are two different kinds of work:
+ *
+ * - `program`: a command run inside the job's sandbox, against the job's scratch directory.
+ * - `office-to-pdf`: the office conversion engine, then the PDF structure engine to remove
+ *   what the first wrote about itself (FR-800 to FR-802). Each engine program runs in a
+ *   container of its own, through the adapters in `packages/engines` (FR-227, INV-2).
  */
 
 import type { FormatId } from '@misterpdf/core';
 import { ECHO_PROGRAM, type SandboxProgram } from '@misterpdf/engines';
 
+export type Execution =
+  | { readonly kind: 'program'; readonly program: SandboxProgram }
+  | { readonly kind: 'office-to-pdf' };
+
 export interface Operation {
   readonly id: string;
-  /** Formats inspection must find, by content (FR-220). */
+  /** Formats inspection must find, by content (FR-220), as this operation names them. */
   readonly accepts: readonly FormatId[];
-  readonly program: SandboxProgram;
+  /**
+   * What this operation takes a detected format to be, where that differs from what
+   * inspection can tell. Content cannot tell a CSV from other text, so a spreadsheet
+   * conversion reads text as CSV.
+   */
+  readonly readsAs?: Readonly<Partial<Record<FormatId, FormatId>>>;
+  readonly execution: Execution;
   /** What the output is, given what the input was. */
   readonly outputFormat: (input: FormatId) => FormatId;
 }
@@ -24,6 +41,23 @@ const DOCUMENTS: readonly FormatId[] = [
   'pptx', 'ppt', 'odp', 'jpg', 'png', 'html', 'md',
 ];
 
-export const OPERATIONS: ReadonlyMap<string, Operation> = new Map([
-  ['echo', { id: 'echo', accepts: DOCUMENTS, program: ECHO_PROGRAM, outputFormat: (input: FormatId) => input }],
-]);
+const toPdf = (): FormatId => 'pdf';
+const OFFICE_TO_PDF: Execution = { kind: 'office-to-pdf' };
+
+const ALL: readonly Operation[] = [
+  { id: 'echo', accepts: DOCUMENTS, execution: { kind: 'program', program: ECHO_PROGRAM }, outputFormat: (input) => input },
+  // FR-202
+  { id: 'word-to-pdf', accepts: ['docx', 'doc', 'odt', 'rtf', 'txt'], execution: OFFICE_TO_PDF, outputFormat: toPdf },
+  // FR-204
+  {
+    id: 'excel-to-pdf',
+    accepts: ['xlsx', 'xls', 'ods', 'csv'],
+    readsAs: { txt: 'csv' },
+    execution: OFFICE_TO_PDF,
+    outputFormat: toPdf,
+  },
+  // FR-206
+  { id: 'powerpoint-to-pdf', accepts: ['pptx', 'ppt', 'odp'], execution: OFFICE_TO_PDF, outputFormat: toPdf },
+];
+
+export const OPERATIONS: ReadonlyMap<string, Operation> = new Map(ALL.map((operation) => [operation.id, operation]));

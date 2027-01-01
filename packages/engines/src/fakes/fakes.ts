@@ -198,6 +198,19 @@ export class FakePdfStructureTool implements PdfStructureTool {
     }));
   }
 
+  /**
+   * Returns the document unchanged: a fake's documents carry no producer to remove. Each
+   * document it was handed is kept, so a suite can show the step happened, and on what.
+   */
+  readonly provenanceRemovedFrom: Uint8Array[] = [];
+
+  removeProvenance(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    return answer(call, this.options, this.unlockedPdf(request.document), () => {
+      this.provenanceRemovedFrom.push(request.document);
+      return { status: 'completed', value: request.document };
+    });
+  }
+
   /** A document an operation other than decryption can work on: a PDF, not encrypted. */
   private unlockedPdf(document: Uint8Array): ToolError | undefined {
     if (!startsWithPdfHeader(document)) return corruptHeader();

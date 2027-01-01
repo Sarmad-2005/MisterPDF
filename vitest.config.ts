@@ -41,6 +41,7 @@ const CONTAINER_SUITES = [
   'packages/engines/src/tesseract/tesseract.test.ts',
   'packages/engines/src/chromium/chromium.test.ts',
   'apps/api/src/main/workers.test.ts',
+  'apps/api/src/services/jobs/conversions.container.test.ts',
 ];
 
 export default defineConfig({

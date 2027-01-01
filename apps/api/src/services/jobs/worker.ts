@@ -7,14 +7,41 @@
  * So a worker can be killed at any moment and another started anywhere, and the only
  * consequence is the job it was holding, which the sweep fails when its lease runs out.
  *
- * The deadline is the sandbox's: the job is killed and reaped there (FR-223), and the
- * worker records the `Timeout` it reports.
+ * The deadline is the job's, 120 seconds of wall clock (FR-223). A program job is killed
+ * and reaped by the sandbox at it. A conversion is two engine calls — the conversion, then
+ * the removal of what the conversion engine wrote about itself — and the deadline covers
+ * both: each engine program is killed at the job's limit, and whatever is still running
+ * when the job's own clock runs out is cancelled, its container removed, and the job
+ * failed as `Timeout`.
  */
 
-import { createError } from '@misterpdf/core';
-import type { JobSandbox } from '@misterpdf/engines';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import { createError, type ToolError } from '@misterpdf/core';
+import {
+  OFFICE_FORMATS,
+  SCRATCH_INPUT,
+  SCRATCH_OUTPUT,
+  type DocumentConverter,
+  type EngineCall,
+  type JobSandbox,
+  type PdfStructureTool,
+} from '@misterpdf/engines';
 
 import type { ClaimedJob, JobService } from './service.js';
+
+/** The engines a worker runs jobs with. On a server, every one starts its programs in containers. */
+export interface Engines {
+  readonly sandbox: JobSandbox;
+  readonly converter: DocumentConverter;
+  readonly structure: PdfStructureTool;
+}
+
+/** How a job ended, as the worker records it. */
+type Ending = { readonly status: 'completed' } | { readonly status: 'failed'; readonly error: ToolError } | { readonly status: 'aborted' };
+
+const COMPLETED: Ending = { status: 'completed' };
 
 export interface WorkerSettings {
   /** This process's name in the store, so a lease records who holds it. Random per start. */
@@ -23,6 +50,8 @@ export interface WorkerSettings {
   readonly concurrency: number;
   /** How long an idle worker waits before asking again (`API_WORKER_POLL_MS`). */
   readonly pollMs: number;
+  /** A job's wall-clock limit (`API_JOB_TIMEOUT_SECONDS`, FR-223). */
+  readonly jobTimeoutMs: number;
 }
 
 export interface RunningWorker {
@@ -39,22 +68,61 @@ const pause = (ms: number, signal: AbortSignal): Promise<void> =>
     }, { once: true });
   });
 
-/** Run one claimed job to its end and record that end. Never throws. */
-export async function runJob(jobs: JobService, sandbox: JobSandbox, worker: string, job: ClaimedJob): Promise<void> {
-  try {
-    const outcome = await sandbox.run(
-      { scratch: job.scratch, program: job.operation.program },
-      { signal: new AbortController().signal },
-    );
-    if (outcome.status === 'completed') await jobs.complete(job.id, worker);
-    else if (outcome.status === 'failed') await jobs.fail(job.id, worker, outcome.error);
-    else await jobs.fail(job.id, worker, createError('Internal', {}));
-  } catch {
-    await jobs.fail(job.id, worker, createError('Internal', {})).catch(() => false);
+/** Convert an office document to PDF, remove the converter's stamp, write the output. */
+async function officeToPdf(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
+  const from = OFFICE_FORMATS.find((format) => format === job.inputFormat);
+  if (from === undefined) {
+    return { status: 'failed', error: createError('UnsupportedFormat', { detected: job.inputFormat, accepted: job.operation.accepts }) };
+  }
+  const document = new Uint8Array(await readFile(path.join(job.scratch, SCRATCH_INPUT)));
+  const converted = await engines.converter.convert({ document, conversion: { from, to: 'pdf' } }, call);
+  if (converted.status !== 'completed') return converted;
+  const clean = await engines.structure.removeProvenance({ document: converted.value }, call);
+  if (clean.status !== 'completed') return clean;
+  await writeFile(path.join(job.scratch, SCRATCH_OUTPUT), clean.value, { mode: 0o600 });
+  return COMPLETED;
+}
+
+function execute(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
+  const { execution } = job.operation;
+  switch (execution.kind) {
+    case 'program':
+      return engines.sandbox.run({ scratch: job.scratch, program: execution.program }, call);
+    case 'office-to-pdf':
+      return officeToPdf(engines, job, call);
+    default: {
+      // A kind added to `Execution` without a case here does not compile. At runtime,
+      // `runJob` records the throw as `Internal`.
+      const unhandled: never = execution;
+      throw new TypeError(`unhandled execution: ${JSON.stringify(unhandled)}`);
+    }
   }
 }
 
-export function startWorker(jobs: JobService, sandbox: JobSandbox, settings: WorkerSettings): RunningWorker {
+/** Run one claimed job to its end, within `deadlineMs`, and record that end. Never throws. */
+export async function runJob(
+  jobs: JobService,
+  engines: Engines,
+  worker: string,
+  job: ClaimedJob,
+  deadlineMs: number,
+): Promise<void> {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), deadlineMs);
+  try {
+    const outcome = await execute(engines, job, { signal: deadline.signal });
+    if (outcome.status === 'completed') await jobs.complete(job.id, worker);
+    else if (outcome.status === 'failed') await jobs.fail(job.id, worker, outcome.error);
+    else if (deadline.signal.aborted) await jobs.fail(job.id, worker, createError('Timeout', { limitMs: deadlineMs }));
+    else await jobs.fail(job.id, worker, createError('Internal', {}));
+  } catch {
+    await jobs.fail(job.id, worker, createError('Internal', {})).catch(() => false);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function startWorker(jobs: JobService, engines: Engines, settings: WorkerSettings): RunningWorker {
   const stopping = new AbortController();
   const running = new Set<Promise<void>>();
 
@@ -74,7 +142,7 @@ export function startWorker(jobs: JobService, sandbox: JobSandbox, settings: Wor
         await pause(settings.pollMs, stopping.signal);
         continue;
       }
-      const task = runJob(jobs, sandbox, settings.workerId, job).finally(() => running.delete(task));
+      const task = runJob(jobs, engines, settings.workerId, job, settings.jobTimeoutMs).finally(() => running.delete(task));
       running.add(task);
     }
   };

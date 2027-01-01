@@ -6,7 +6,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { FakeDocumentConverter, FakeJobSandbox, FakePdfStructureTool } from '@misterpdf/engines/fakes';
+
 import { JobService, type JobServiceSettings } from '../services/jobs/service.js';
+import type { Engines } from '../services/jobs/worker.js';
 
 export interface TestService {
   readonly jobs: JobService;
@@ -63,4 +66,14 @@ export function testService(overrides: Partial<JobServiceSettings> = {}): TestSe
 /** An upload as the multipart reader would hand it over: in pieces. */
 export async function* pieces(bytes: Uint8Array, size = 64 * 1024): AsyncGenerator<Uint8Array> {
   for (let at = 0; at < bytes.length; at += size) yield bytes.subarray(at, at + size);
+}
+
+/** The engines a worker runs with, all fakes: nothing is started, on any machine. */
+export function fakeEngines(overrides: Partial<Engines> = {}): Engines {
+  return {
+    sandbox: new FakeJobSandbox(),
+    converter: new FakeDocumentConverter(),
+    structure: new FakePdfStructureTool(),
+    ...overrides,
+  };
 }

@@ -1,28 +1,38 @@
 /**
  * A worker process — FR-222, FR-227, DC-07.
  *
- * Refuses to start without a working sandbox: there is no unisolated way to run a job, so a
- * host whose container runtime is missing, stopped, or lacks the image runs no jobs at all,
- * and says so with a non-zero exit for the supervisor to report.
+ * Refuses to start without a working sandbox and working engines: there is no unisolated
+ * way to run a job, so a host whose container runtime is missing, stopped, or lacks the
+ * image runs no jobs at all, and says so with a non-zero exit for the supervisor to report.
+ * The engines are checked the same way, inside the image, so a worker that would fail
+ * every conversion never claims one.
  */
 
 import { startWorker } from '../services/jobs/worker.js';
-import { config, jobService, sandbox, workerName } from './wiring.js';
+import { config, engines, jobService, workerName } from './wiring.js';
 
 const EXIT_NO_SANDBOX = 3; // config-exempt: an exit status for the process supervisor, not a tunable
 
-const containers = sandbox();
-const availability = await containers.availability({ signal: new AbortController().signal });
-if (!availability.available) {
-  process.stderr.write(`worker: the job sandbox is not available (${availability.reason}); no job will run unisolated\n`);
-  process.exit(EXIT_NO_SANDBOX);
+const available = engines();
+const call = { signal: new AbortController().signal };
+const checks = [
+  ['the job sandbox', await available.sandbox.availability(call)],
+  ['the office conversion engine', await available.converter.availability(call)],
+  ['the PDF structure engine', await available.structure.availability(call)],
+] as const;
+for (const [what, availability] of checks) {
+  if (!availability.available) {
+    process.stderr.write(`worker: ${what} is not available (${availability.reason}); no job will run\n`);
+    process.exit(EXIT_NO_SANDBOX);
+  }
 }
 
 const jobs = jobService();
-const worker = startWorker(jobs, containers, {
+const worker = startWorker(jobs, available, {
   workerId: workerName(),
   concurrency: config.maxConcurrentJobs,
   pollMs: config.workerPollMs,
+  jobTimeoutMs: config.jobTimeoutMs,
 });
 
 const shutdown = (): void => {

@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FakeJobSandbox } from '@misterpdf/engines/fakes';
 
 import { docx, pdf, zip } from '../../testing/documents.js';
-import { MINUTE, pieces, SECOND, testService, type TestService } from '../../testing/service.js';
+import { fakeEngines, MINUTE, pieces, SECOND, testService, type TestService } from '../../testing/service.js';
 import type { JobService } from './service.js';
 import { runJob } from './worker.js';
 
@@ -33,7 +33,7 @@ async function submitted(jobs: JobService, bytes: Uint8Array = pdf(), client = C
 /** Claim the next job and run it to its end with `sandbox`. */
 async function work(jobs: JobService, sandbox = new FakeJobSandbox(), worker = 'worker-a'): Promise<string | undefined> {
   const job = jobs.claim(worker);
-  if (job !== undefined) await runJob(jobs, sandbox, worker, job);
+  if (job !== undefined) await runJob(jobs, fakeEngines({ sandbox }), worker, job, 60_000);
   return job?.id;
 }
 

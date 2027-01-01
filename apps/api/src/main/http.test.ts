@@ -13,11 +13,10 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { FakeJobSandbox } from '@misterpdf/engines/fakes';
 
 import { startWorker, type RunningWorker } from '../services/jobs/worker.js';
 import { docx, pdf } from '../testing/documents.js';
-import { testService, type TestService } from '../testing/service.js';
+import { fakeEngines, testService, type TestService } from '../testing/service.js';
 import { createRouter } from '../routes/router.js';
 
 const PUBLIC_ORIGIN = 'https://api.misterpdf.test'; // config-exempt: the origin URLs are built on, under test
@@ -43,7 +42,7 @@ async function serve(options: { work?: boolean; maxUploadBytes?: number; quota?:
   await once(server, 'listening');
   const address = server.address() as AddressInfo;
   const host = address.family === 'IPv6' ? `[${address.address}]` : address.address;
-  const worker = options.work === false ? undefined : startWorker(service.jobs, new FakeJobSandbox(), { workerId: 'worker-test', concurrency: 2, pollMs: 20 });
+  const worker = options.work === false ? undefined : startWorker(service.jobs, fakeEngines(), { workerId: 'worker-test', concurrency: 2, pollMs: 20, jobTimeoutMs: 60_000 });
   running = { base: `http://${host}:${address.port}`, service, worker, server };
   return running;
 }

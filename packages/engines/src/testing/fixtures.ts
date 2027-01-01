@@ -102,3 +102,38 @@ export function textPng(text: string): Uint8Array {
 
 /** A blank white page image. */
 export const blankPng = (): Uint8Array => greyscalePng(200, 100, () => false);
+
+/**
+ * A PDF stamped the way a conversion engine stamps one: an information dictionary with the
+ * document's own title and author beside the producer, the creating application and two
+ * dates; an XMP packet in the catalog; and a trailer entry ISO 32000 does not define. The
+ * shape LibreOffice writes, at a size a test can read.
+ */
+export function stampedPdf(): Uint8Array {
+  const xmp =
+    '<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/">' +
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about=""' + // config-exempt: XMP namespace, a format constant
+    ' xmlns:pdf="http://ns.adobe.com/pdf/1.3/"><pdf:Producer>Stamping Engine 1.0</pdf:Producer>' + // config-exempt: XMP namespace, a format constant
+    '</rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>',
+    '<< /Title (Quarterly Report) /Author (Ayesha Khan) /Producer (Stamping Engine 1.0) /Creator (Writer)' +
+      " /CreationDate (D:20270101120000Z') /ModDate (D:20270101120000Z') >>",
+    `<< /Type /Metadata /Subtype /XML /Length ${String(xmp.length)} >>\nstream\n${xmp}\nendstream`,
+  ];
+  let body = '%PDF-1.7\n';
+  const offsets: number[] = [];
+  objects.forEach((object, index) => {
+    offsets.push(body.length);
+    body += `${String(index + 1)} 0 obj\n${object}\nendobj\n`;
+  });
+  const xref = body.length;
+  body += `xref\n0 ${String(objects.length + 1)}\n0000000000 65535 f \n`;
+  for (const offset of offsets) body += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  body +=
+    `trailer\n<< /Size ${String(objects.length + 1)} /Root 1 0 R /Info 4 0 R /DocChecksum /0123456789ABCDEF >>\n` +
+    `startxref\n${String(xref)}\n%%EOF\n`;
+  return encoder.encode(body);
+}

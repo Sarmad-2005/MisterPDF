@@ -23,6 +23,7 @@
 
 import {
   requiredAbsolutePath,
+  requiredChoice,
   requiredSocketAddress,
   requiredCount,
   requiredOrigin,
@@ -61,6 +62,20 @@ export interface DecompressionConfig {
   readonly maxPdfNesting: number;
 }
 
+/**
+ * The engine adapters the server tier converts with, and where their programs are. The
+ * paths are as the program sees them: inside the engines image, since every engine
+ * program runs in a job container (FR-227).
+ */
+export interface EnginesConfig {
+  /** `ENGINE_OFFICE_CONVERSION`. One adapter today; the choice exists so a second is a configuration change (DC-10). */
+  readonly officeConversion: 'libreoffice';
+  readonly officeBinary: string;
+  /** `ENGINE_PDF_STRUCTURE`. */
+  readonly pdfStructure: 'qpdf';
+  readonly pdfStructureBinary: string;
+}
+
 export interface ApiConfig {
   readonly port: number;
   readonly publicOrigin: string;
@@ -81,6 +96,7 @@ export interface ApiConfig {
   /** Proxies in front of the server, so the client address is read from the right hop. */
   readonly trustedProxyHops: number;
   readonly sandbox: SandboxConfig;
+  readonly engines: EnginesConfig;
   readonly decompression: DecompressionConfig;
 }
 
@@ -156,6 +172,12 @@ function readApiConfig(): ApiConfig {
         requiredPositiveInteger('API_SANDBOX_MEMORY_MB', BOUNDS.sandboxMemoryMb) * BYTES_PER_MB,
       cpuMillis: requiredPositiveInteger('API_SANDBOX_CPU_MILLIS', BOUNDS.sandboxCpuMillis),
       pidsLimit: requiredPositiveInteger('API_SANDBOX_PIDS_LIMIT', BOUNDS.sandboxPids),
+    }),
+    engines: Object.freeze({
+      officeConversion: requiredChoice('ENGINE_OFFICE_CONVERSION', ['libreoffice']),
+      officeBinary: requiredAbsolutePath('ENGINE_OFFICE_BINARY'),
+      pdfStructure: requiredChoice('ENGINE_PDF_STRUCTURE', ['qpdf']),
+      pdfStructureBinary: requiredAbsolutePath('ENGINE_PDF_STRUCTURE_BINARY'),
     }),
     decompression: Object.freeze({
       maxBytes:

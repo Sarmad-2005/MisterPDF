@@ -11,7 +11,7 @@
  * runs, so the pipeline is proven end to end inside real isolation.
  */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,9 +19,10 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  engineHosts,
   startProgram,
+  TEST_ENGINES_IMAGE,
   TEST_SANDBOX_ENDPOINT,
-  TEST_SANDBOX_IMAGE,
   usableSandboxRuntime,
   writeStandInRuntime,
   type RunningProcess,
@@ -56,8 +57,31 @@ function deployment(): Deployment {
   return { root, workDir: path.join(root, 'work'), queueFile: path.join(root, 'state', 'queue.sqlite') };
 }
 
+/** Where the engine programs are, as the runtime will see them. */
+interface EngineBinaries {
+  readonly office: string;
+  readonly structure: string;
+}
+
+/**
+ * Engine programs for the stand-in runtime, which runs commands on this host: each answers
+ * its version probe as the real one does, and does nothing else — these suites run `echo`
+ * jobs, and a worker refuses to start unless its engines answer.
+ */
+function standInEngines(directory: string): EngineBinaries {
+  const program = (name: string, banner: string): string => {
+    const file = path.join(directory, name);
+    writeFileSync(file, `#!/bin/sh\necho '${banner}'\n`, { mode: 0o755 });
+    return file;
+  };
+  return {
+    office: program('soffice', 'LibreOffice 26.8.3.1 680(Build:1)'),
+    structure: program('qpdf', 'qpdf version 12.2.0'),
+  };
+}
+
 /** Every variable a worker process reads, for this deployment. Nothing inherited. */
-function workerEnvironment(where: Deployment, runtime: string, image: string): Record<string, string> {
+function workerEnvironment(where: Deployment, runtime: string, image: string, binaries: EngineBinaries): Record<string, string> {
   return {
     API_PORT: '4000',
     API_PUBLIC_ORIGIN: 'https://api.misterpdf.test', // config-exempt: an origin the worker never serves, under test
@@ -75,13 +99,17 @@ function workerEnvironment(where: Deployment, runtime: string, image: string): R
     API_SANDBOX_RUNTIME: runtime,
     API_SANDBOX_ENDPOINT: TEST_SANDBOX_ENDPOINT,
     API_SANDBOX_IMAGE: image,
-    API_SANDBOX_MEMORY_MB: '256',
-    API_SANDBOX_CPU_MILLIS: '500',
-    API_SANDBOX_PIDS_LIMIT: '64',
+    API_SANDBOX_MEMORY_MB: '2048',
+    API_SANDBOX_CPU_MILLIS: '1000',
+    API_SANDBOX_PIDS_LIMIT: '512',
     API_MAX_DECOMPRESSED_MB: '250',
     API_MAX_ARCHIVE_DEPTH: '3',
     API_MAX_ARCHIVE_ENTRIES: '10000',
     API_MAX_PDF_NESTING_DEPTH: '100',
+    ENGINE_OFFICE_CONVERSION: 'libreoffice',
+    ENGINE_OFFICE_BINARY: binaries.office,
+    ENGINE_PDF_STRUCTURE: 'qpdf',
+    ENGINE_PDF_STRUCTURE_BINARY: binaries.structure,
   };
 }
 
@@ -95,12 +123,12 @@ const settings = (where: Deployment): JobServiceSettings => ({
   decompression: { maxBytes: 250_000_000, maxArchiveDepth: 3, maxArchiveEntries: 10_000, maxPdfNesting: 100 },
 });
 
-function startWorkerProcess(where: Deployment, runtime: string, image: string): RunningProcess {
+function startWorkerProcess(where: Deployment, runtime: string, image: string, binaries: EngineBinaries): RunningProcess {
   const worker = startProgram({
     executable: process.execPath,
     args: [WORKER],
     cwd: where.root,
-    env: workerEnvironment(where, runtime, image),
+    env: workerEnvironment(where, runtime, image, binaries),
     timeoutMs: 120_000,
     signal: new AbortController().signal,
   });
@@ -109,7 +137,7 @@ function startWorkerProcess(where: Deployment, runtime: string, image: string): 
 }
 
 /** Submit the jobs, run two workers over them, and return each job's record once all are done. */
-async function runThroughTwoWorkers(where: Deployment, runtime: string, image: string) {
+async function runThroughTwoWorkers(where: Deployment, runtime: string, image: string, binaries: EngineBinaries) {
   const jobs = new JobService(where.queueFile, settings(where));
   try {
     const submitted: { id: string; input: Buffer }[] = [];
@@ -120,8 +148,8 @@ async function runThroughTwoWorkers(where: Deployment, runtime: string, image: s
       submitted.push({ id: result.value.job.id, input });
     }
 
-    startWorkerProcess(where, runtime, image);
-    startWorkerProcess(where, runtime, image);
+    startWorkerProcess(where, runtime, image, binaries);
+    startWorkerProcess(where, runtime, image, binaries);
 
     for (let waited = 0; waited < 90_000; waited += 100) {
       const statuses = submitted.map(({ id }) => jobs.record(id)?.status);
@@ -142,7 +170,7 @@ describe('two worker processes over one queue (DC-07)', () => {
   it('runs every job exactly once between them, with no shared in-process state', async () => {
     const where = deployment();
     const standIn = writeStandInRuntime(where.root, { image: 'standin-image', onRun: 'execute', delaySeconds: 0.2 });
-    const results = await runThroughTwoWorkers(where, standIn.executable, 'standin-image');
+    const results = await runThroughTwoWorkers(where, standIn.executable, 'standin-image', standInEngines(where.root));
 
     for (const { record, scratch, input } of results) {
       expect(record?.status).toBe('completed');
@@ -156,14 +184,22 @@ describe('two worker processes over one queue (DC-07)', () => {
   }, 120_000);
 });
 
+// The engines image, because that is what a worker runs jobs in: it refuses to start unless
+// LibreOffice and qpdf answer inside it.
+const office = (await engineHosts('office-conversion')).find((host) => host.name === 'container');
+const structure = (await engineHosts('pdf-structure')).find((host) => host.name === 'container');
 const runtimeDir = mkdtempSync(path.join(tmpdir(), 'api-workers-runtime-'));
 roots.push(runtimeDir);
 const runtime = await usableSandboxRuntime(runtimeDir);
+const realEngines =
+  office?.executable === undefined || structure?.executable === undefined || runtime === undefined
+    ? undefined
+    : { office: office.executable, structure: structure.executable };
 
-describe.skipIf(runtime === undefined)('two worker processes, each job in a real container (FR-227)', () => {
+describe.skipIf(realEngines === undefined)('two worker processes, each job in a real container (FR-227)', () => {
   it('runs every job exactly once, isolated, with its output intact', async () => {
     const where = deployment();
-    const results = await runThroughTwoWorkers(where, runtime ?? '', TEST_SANDBOX_IMAGE);
+    const results = await runThroughTwoWorkers(where, runtime ?? '', TEST_ENGINES_IMAGE, realEngines ?? standInEngines(where.root));
     for (const { record, scratch, input } of results) {
       expect(record?.status).toBe('completed');
       expect(record?.attempts).toBe(1);

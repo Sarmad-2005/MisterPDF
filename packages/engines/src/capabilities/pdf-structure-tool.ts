@@ -76,7 +76,26 @@ export interface PdfStructureTool extends Engine {
   repair(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>>;
   /** The document rearranged so its first page displays before the rest has arrived. */
   linearize(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>>;
+  /**
+   * The document with every trace of the software that produced it removed, and nothing
+   * else changed (FR-800 to FR-802). For the output of another engine — a conversion
+   * engine stamps itself, and its invented dates, into every PDF it writes.
+   *
+   * Removed: `/Producer`, `/Creator`, `/CreationDate` and `/ModDate` from the document
+   * information dictionary; the document's XMP packet, which repeats the dictionary's
+   * entries alongside the producer's own and the dates it invented; and any trailer entry
+   * ISO 32000 does not define, such as LibreOffice's `/DocChecksum`. Every other entry of
+   * the dictionary — the title, author, subject and keywords a conversion carried over
+   * from its input — is kept as it is.
+   */
+  removeProvenance(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>>;
 }
+
+/** Information dictionary entries that record the producing software or its clock. */
+export const PROVENANCE_ENTRIES = ['/Producer', '/Creator', '/CreationDate', '/ModDate'] as const;
+
+/** The trailer entries ISO 32000-1 defines (7.5.5, 7.5.8). Anything else is a producer's own. */
+export const STANDARD_TRAILER_ENTRIES = ['/Size', '/Prev', '/Root', '/Encrypt', '/Info', '/ID', '/XRefStm'] as const;
 
 /**
  * Characters a password may not contain.

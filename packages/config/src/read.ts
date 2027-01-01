@@ -206,6 +206,18 @@ export function requiredSocketAddress(name: string): string {
 }
 
 /**
+ * A required choice from a fixed set, such as which adapter serves a capability (DC-10).
+ * An unsupported value fails at boot, not on the first job that needs it.
+ */
+export function requiredChoice<const T extends string>(name: string, choices: readonly T[]): T {
+  const value = raw(name);
+  if (value === undefined) invalid(name, 'is not set');
+  const chosen = choices.find((choice) => choice === value);
+  if (chosen === undefined) invalid(name, `must be one of: ${choices.join(', ')}`);
+  return chosen;
+}
+
+/**
  * A required single token: a name with no whitespace, such as a container image reference.
  *
  * Whitespace is refused because these values end up as one argument to a program, and a

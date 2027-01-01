@@ -7,9 +7,10 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { apiConfig, type ApiConfig } from '@misterpdf/config/api';
-import { ContainerJobSandbox } from '@misterpdf/engines';
+import { ContainerJobSandbox, ContainerLauncher, LibreOfficeConverter, QpdfStructureTool } from '@misterpdf/engines';
 
 import { JobService } from '../services/jobs/service.js';
+import type { Engines } from '../services/jobs/worker.js';
 
 export const config: ApiConfig = apiConfig;
 
@@ -38,8 +39,28 @@ export function sandbox(): ContainerJobSandbox {
     ...config.sandbox,
     timeoutMs: config.jobTimeoutMs,
     workRoot: runtimeDir,
-    instance: Buffer.from(config.queuePath).toString('base64url').slice(-40),
+    instance: instance(),
   });
+}
+
+const instance = (): string => Buffer.from(config.queuePath).toString('base64url').slice(-40);
+
+/**
+ * Every engine a worker runs jobs with. The adapters are handed a `ContainerLauncher`, so
+ * each engine program starts in a container of its own, under the sandbox's limits, and
+ * never on the host (FR-227). Their workspaces live under the work directory, which is
+ * ephemeral storage (DC-08), and are removed however each call ends.
+ */
+export function engines(): Engines {
+  const engineRoot = path.join(config.workDir, 'engines');
+  mkdirSync(engineRoot, { recursive: true, mode: 0o700 });
+  const launcher = new ContainerLauncher({ ...config.sandbox, clientRoot: engineRoot, instance: instance() });
+  const common = { launcher, workRoot: engineRoot, timeoutMs: config.jobTimeoutMs };
+  return {
+    sandbox: sandbox(),
+    converter: new LibreOfficeConverter({ ...common, executable: config.engines.officeBinary }),
+    structure: new QpdfStructureTool({ ...common, executable: config.engines.pdfStructureBinary }),
+  };
 }
 
 export const workerName = (): string => `worker-${randomBytes(8).toString('hex')}`;

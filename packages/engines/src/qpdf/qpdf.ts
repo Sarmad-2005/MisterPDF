@@ -49,11 +49,14 @@ import {
   type DecryptionRequest,
   type DocumentPermissions,
   type EncryptionRequest,
+  PROVENANCE_ENTRIES,
+  STANDARD_TRAILER_ENTRIES,
   type PdfStructureTool,
   type StructureRequest,
 } from '../capabilities/pdf-structure-tool.js';
 import { completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
 import { launch, type Launcher } from '../process/launcher.js';
+import type { RunResult } from '../process/run.js';
 import { withWorkspace } from '../process/workspace.js';
 
 export const QPDF_ENGINE: EngineDescription = Object.freeze({
@@ -97,6 +100,42 @@ const EXIT_WARNINGS = 3; // config-exempt: qpdf exit status — succeeded, with 
 const INPUT = 'document.pdf'; // config-exempt: file name inside the private workspace
 const OUTPUT = 'result.pdf'; // config-exempt: file name inside the private workspace
 const ARGUMENTS = 'arguments'; // config-exempt: file name inside the private workspace
+const PATCH = 'patch.json'; // config-exempt: file name inside the private workspace
+
+/** qpdf's JSON view of a document, version 2: a header, then objects keyed `obj:N G R`. */
+const JSON_VERSION = '2'; // config-exempt: qpdf JSON format version the adapter reads and writes
+
+type Dictionary = Readonly<Record<string, unknown>>;
+
+const isDictionary = (value: unknown): value is Dictionary =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The `qpdf` section of a JSON dump: its header, and its objects. Undefined if it is not one. */
+function sectionOf(stdout: string): { readonly header: Dictionary; readonly objects: Dictionary } | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+  const section = isDictionary(parsed) ? parsed['qpdf'] : undefined;
+  if (!Array.isArray(section)) return undefined;
+  const [header, objects] = section as readonly unknown[];
+  return isDictionary(header) && isDictionary(objects) ? { header, objects } : undefined;
+}
+
+/** The dictionary value of one object in a JSON dump, by its key (`trailer`, `obj:5 0 R`). */
+function valueOf(objects: Dictionary, key: string): Dictionary | undefined {
+  const object = objects[key];
+  const value = isDictionary(object) ? object['value'] : undefined;
+  return isDictionary(value) ? value : undefined;
+}
+
+const reference = (value: unknown): string | undefined =>
+  typeof value === 'string' && /^\d+ \d+ R$/.test(value) ? value : undefined;
+
+const without = (dictionary: Dictionary, keys: readonly string[]): Dictionary =>
+  Object.fromEntries(Object.entries(dictionary).filter(([key]) => !keys.includes(key)));
 
 const yesNo = (value: boolean): string => (value ? 'y' : 'n');
 
@@ -193,6 +232,82 @@ export class QpdfStructureTool implements PdfStructureTool {
 
   linearize(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
     return this.transform(request.document, ['--linearize', INPUT, OUTPUT], false, call);
+  }
+
+  /**
+   * Three runs of qpdf in one workspace: read the trailer, read the catalog and the
+   * information dictionary it names, then write the document back with a patch that drops
+   * the provenance entries (see `PdfStructureTool.removeProvenance`). The dictionaries are
+   * read and rewritten as qpdf's JSON, so each value is copied through untouched rather
+   * than decoded and re-encoded here.
+   */
+  removeProvenance(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    return guarded('pdf-structure', call, () =>
+      withWorkspace(this.settings.workRoot, async (directory) => {
+        await writeFile(path.join(directory, INPUT), request.document);
+        const inspect = (objects: readonly string[]) =>
+          this.qpdf(directory, [`--json=${JSON_VERSION}`, '--json-key=qpdf', ...objects.map((o) => `--json-object=${o}`), INPUT], call);
+
+        const first = await inspect(['trailer']);
+        const trailerDump = first.result.exitCode === EXIT_SUCCESS ? sectionOf(first.result.stdout) : undefined;
+        if (trailerDump === undefined) return first.ending ?? this.failure(first.result);
+        const trailer = valueOf(trailerDump.objects, 'trailer');
+        const root = reference(trailer?.['/Root']);
+        if (trailer === undefined || root === undefined) return failed(createError('CorruptDocument', { stage: 'cross-reference-table' }));
+        const info = reference(trailer['/Info']);
+
+        const second = await inspect(info === undefined ? [root] : [root, info]);
+        const dump = second.result.exitCode === EXIT_SUCCESS ? sectionOf(second.result.stdout) : undefined;
+        if (dump === undefined) return second.ending ?? this.failure(second.result);
+        const catalog = valueOf(dump.objects, `obj:${root}`);
+        if (catalog === undefined) return failed(createError('CorruptDocument', { stage: 'cross-reference-table' }));
+        const information = info === undefined ? undefined : valueOf(dump.objects, `obj:${info}`);
+
+        const keptTrailer = Object.fromEntries(
+          Object.entries(trailer).filter(([key]) => (STANDARD_TRAILER_ENTRIES as readonly string[]).includes(key)),
+        );
+        const patch: Record<string, unknown> = {
+          trailer: { value: keptTrailer },
+          [`obj:${root}`]: { value: without(catalog, ['/Metadata']) },
+        };
+        if (info !== undefined && information !== undefined) {
+          patch[`obj:${info}`] = { value: without(information, PROVENANCE_ENTRIES) };
+        }
+        await writeFile(path.join(directory, PATCH), JSON.stringify({ qpdf: [dump.header, patch] }));
+
+        const written = await this.qpdf(directory, [INPUT, `--update-from-json=${PATCH}`, OUTPUT], call);
+        if (written.ending !== undefined) return written.ending;
+        if (written.result.exitCode !== EXIT_SUCCESS && written.result.exitCode !== EXIT_WARNINGS) return this.failure(written.result);
+        try {
+          return completed(new Uint8Array(await readFile(path.join(directory, OUTPUT))));
+        } catch {
+          return engineFailure('pdf-structure', written.result.exitCode);
+        }
+      }),
+    );
+  }
+
+  /** One run of qpdf in a workspace, its arguments read from a file there. */
+  private async qpdf(
+    directory: string,
+    args: readonly string[],
+    call: EngineCall,
+  ): Promise<{ readonly result: RunResult; readonly ending: EngineOutcome<Uint8Array> | undefined }> {
+    await writeFile(path.join(directory, ARGUMENTS), `${args.join('\n')}\n`, { mode: 0o600 });
+    const result = await launch(this.settings.launcher, {
+      executable: this.settings.executable,
+      args: [`@${ARGUMENTS}`],
+      cwd: directory,
+      timeoutMs: this.settings.timeoutMs,
+      signal: call.signal,
+    });
+    return { result, ending: processEnding(result, 'pdf-structure', this.settings.timeoutMs) };
+  }
+
+  /** A run that did not succeed, as the taxonomy names it. */
+  private failure(result: RunResult): EngineOutcome<Uint8Array> {
+    const known = classifyQpdfFailure(result.stderr, false);
+    return known === undefined ? engineFailure('pdf-structure', result.exitCode) : failed(known);
   }
 
   /** Write the document, run qpdf over it with these arguments, read the result back. */

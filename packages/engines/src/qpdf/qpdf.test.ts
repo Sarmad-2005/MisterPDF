@@ -10,8 +10,9 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { engineHosts } from '../testing/hosts.js';
-import { describePdfStructureContract } from '../testing/contracts.js';
-import { TRUNCATED_PDF } from '../testing/fixtures.js';
+import { describePdfStructureContract, valueOf } from '../testing/contracts.js';
+import { stampedPdf, TRUNCATED_PDF } from '../testing/fixtures.js';
+import { metadataGraph } from '../testing/graph.js';
 import { classifyQpdfFailure, QpdfStructureTool } from './qpdf.js';
 
 describe('classifyQpdfFailure', () => {
@@ -57,6 +58,32 @@ for (const host of await engineHosts('pdf-structure')) {
     it('reports a document damaged past recovery as corrupt', async () => {
       const outcome = await tool().repair({ document: TRUNCATED_PDF }, { signal: new AbortController().signal });
       expect(outcome.status === 'failed' ? outcome.error.kind : outcome.status).toBe('CorruptDocument');
+    });
+
+    describe('removeProvenance (FR-800 to FR-802)', () => {
+      const call = (): { signal: AbortSignal } => ({ signal: new AbortController().signal });
+      const graph = (document: Uint8Array) => metadataGraph(host.launcher(workRoot), host.executable ?? '', workRoot, document);
+
+      it('starts from a document that does carry a producer, dates, XMP and a private trailer entry', async () => {
+        const before = await graph(stampedPdf());
+        expect(Object.keys(before.info ?? {})).toEqual(expect.arrayContaining(['/Producer', '/Creator', '/CreationDate', '/ModDate']));
+        expect(before.catalogHasMetadata).toBe(true);
+        expect(before.trailerKeys).toContain('/DocChecksum');
+      }, TIMEOUT_MS);
+
+      it('removes the producer, the creating application, both dates, the XMP packet and the private trailer entry', async () => {
+        const after = await graph(valueOf(await tool().removeProvenance({ document: stampedPdf() }, call())));
+        expect(after.info).toEqual({ '/Title': 'u:Quarterly Report', '/Author': 'u:Ayesha Khan' });
+        expect(after.catalogHasMetadata).toBe(false);
+        expect(after.anyXmpStream).toBe(false);
+        expect(after.anyPageMetadata).toBe(false);
+        expect(after.trailerKeys.filter((key) => key !== '/ID')).toEqual(['/Info', '/Root', '/Size']);
+      }, TIMEOUT_MS);
+
+      it('refuses a document that is not a PDF, rather than passing it through', async () => {
+        const outcome = await tool().removeProvenance({ document: TRUNCATED_PDF }, call());
+        expect(outcome.status).toBe('failed');
+      }, TIMEOUT_MS);
     });
 
     it('leaves no working files behind', () => {

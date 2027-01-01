@@ -3,7 +3,7 @@
  * needs — including the shapes no honest program would write.
  */
 
-import { deflateRawSync, deflateSync } from 'node:zlib';
+import { crc32, deflateRawSync, deflateSync } from 'node:zlib';
 
 export interface ZipPart {
   readonly name: string;
@@ -37,12 +37,14 @@ export function zip(parts: readonly ZipPart[], options: { readonly duplicateFirs
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(flags, 6);
     local.writeUInt16LE(method, 8);
-    local.writeUInt32LE(0, 14);
+    // A real checksum: a reader that verifies it, as LibreOffice does, refuses a wrong one.
+    const crc = crc32(raw);
+    local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(data.length, 18);
     local.writeUInt32LE(raw.length, 22);
     local.writeUInt16LE(name.length, 26);
     locals.push(local, name, data);
-    records.push({ name, method, flags, crc: 0, compressed: data.length, size: raw.length, offset });
+    records.push({ name, method, flags, crc, compressed: data.length, size: raw.length, offset });
     offset += local.length + name.length + data.length;
   }
   const first = records[0];
@@ -155,4 +157,90 @@ export function compoundFile(streamNames: readonly string[]): Buffer {
     directory.writeUInt8(index === 0 ? 5 : 2, at + 0x42);
   });
   return Buffer.concat([header, fat, directory]);
+}
+
+/** What a Word document says about itself, in `docProps/core.xml`. */
+export interface CoreProperties {
+  readonly title: string;
+  readonly creator: string;
+  readonly subject: string;
+  readonly keywords: string;
+  /** W3C date-times, as Word writes them. */
+  readonly created: string;
+  readonly modified: string;
+}
+
+/**
+ * A Word document a real converter opens: one paragraph, and the document's own
+ * properties. For the conversion suites, which need something LibreOffice will render and
+ * a title, author, subject and keywords to check it carried over (FR-800).
+ */
+export function wordDocument(text: string, properties: CoreProperties): Buffer {
+  const rels = 'http://schemas.openxmlformats.org/package/2006/relationships'; // config-exempt: OOXML namespace, a format constant
+  const officeRels = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'; // config-exempt: OOXML namespace, a format constant
+  return zip([
+    {
+      name: '[Content_Types].xml',
+      content:
+        '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' + // config-exempt: OOXML namespace, a format constant
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>',
+    },
+    {
+      name: '_rels/.rels',
+      content:
+        `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${rels}">` +
+        `<Relationship Id="rId1" Type="${officeRels}/officeDocument" Target="word/document.xml"/>` +
+        `<Relationship Id="rId2" Type="${rels}/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
+    },
+    {
+      name: 'word/document.xml',
+      content:
+        '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' + // config-exempt: OOXML namespace, a format constant
+        `<w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`,
+    },
+    {
+      name: 'docProps/core.xml',
+      content:
+        '<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties' +
+        ' xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"' + // config-exempt: OOXML namespace, a format constant
+        ' xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/"' + // config-exempt: Dublin Core namespace, a format constant
+        ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' + // config-exempt: XML Schema namespace, a format constant
+        `<dc:title>${properties.title}</dc:title><dc:creator>${properties.creator}</dc:creator>` +
+        `<dc:subject>${properties.subject}</dc:subject><cp:keywords>${properties.keywords}</cp:keywords>` +
+        `<dcterms:created xsi:type="dcterms:W3CDTF">${properties.created}</dcterms:created>` +
+        `<dcterms:modified xsi:type="dcterms:W3CDTF">${properties.modified}</dcterms:modified></cp:coreProperties>`,
+    },
+  ]);
+}
+
+/** An OpenDocument presentation a real converter opens: one slide per line of `slides`. */
+export function presentation(slides: readonly string[]): Buffer {
+  const pages = slides
+    .map(
+      (line, index) =>
+        `<draw:page draw:name="slide${String(index + 1)}"><draw:frame svg:x="2cm" svg:y="2cm" svg:width="10cm" svg:height="3cm">` +
+        `<draw:text-box><text:p>${line}</text:p></draw:text-box></draw:frame></draw:page>`,
+    )
+    .join('');
+  return zip([
+    { name: 'mimetype', content: 'application/vnd.oasis.opendocument.presentation', stored: true },
+    {
+      name: 'META-INF/manifest.xml',
+      content:
+        '<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">' +
+        '<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.presentation"/>' +
+        '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>',
+    },
+    {
+      name: 'content.xml',
+      content:
+        '<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"' +
+        ' xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"' +
+        ' xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.2">' +
+        `<office:body><office:presentation>${pages}</office:presentation></office:body></office:document-content>`,
+    },
+  ]);
 }

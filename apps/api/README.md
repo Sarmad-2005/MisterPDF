@@ -12,7 +12,7 @@ environment through `@misterpdf/config/api` (every variable is in `.env.example`
 | Process | Does |
 | --- | --- |
 | `node dist/server.js` | HTTP surface, and the retention sweep on its own timer (FR-226) |
-| `node dist/worker.js` | Claims jobs and runs each in its own container. Refuses to start without a working sandbox |
+| `node dist/worker.js` | Claims jobs and runs each in its own container. Refuses to start unless the sandbox and every engine answer, inside the engines image |
 | `node dist/settings.js` | Operator settings that change at runtime, without a restart (FR-228, DC-09) |
 
 Any number of servers and workers may run over one `QUEUE_URL`. That store is the only
@@ -36,10 +36,27 @@ directory, and memory, CPU, process and time limits (FR-227, FR-223) → complet
 unfetched outputs at the retention deadline; and the sweep clears every job past its
 deadline whatever state it is in, plus anything no record accounts for (FR-225, FR-226).
 
+## Operations
+
+| Operation | Accepts, by content | Does |
+| --- | --- | --- |
+| `word-to-pdf` | docx, doc, odt, rtf, txt | FR-202 |
+| `excel-to-pdf` | xlsx, xls, ods, csv | FR-204. Content cannot tell CSV from other text, so a text upload is read as CSV |
+| `powerpoint-to-pdf` | pptx, ppt, odp | FR-206 |
+| `echo` | any document | Returns its input unchanged; proves the pipeline |
+
+A conversion is two engine calls, both within the job's 120 seconds (FR-223), each engine
+program in a container of its own: LibreOffice converts, then qpdf removes what LibreOffice
+wrote about itself. Its name, version and creating application, the moment of conversion,
+its XMP packet and its private trailer entry would otherwise reach whoever the user sends
+the document to (FR-801, FR-802). The input's own title, author, subject and keywords are
+kept (FR-800). LibreOffice does not carry the input's creation and modification dates into
+the PDF, so the output has none.
+
 ## HTTP
 
 ```
-POST /v1/operations/echo     multipart, one part named "file"  →  202 { job, downloadUrl }
+POST /v1/operations/:op      multipart, one part named "file"  →  202 { job, downloadUrl }
 GET  /v1/jobs/:id            → 200 { job: { status, position?, error? } }
 GET  /v1/downloads/:token    → 200 the output, once; 409 while not ready; 404 after
 ```

@@ -87,6 +87,8 @@ export interface ClaimedJob {
   readonly operation: Operation;
   /** The job's private directory, holding `SCRATCH_INPUT`. */
   readonly scratch: string;
+  /** What inspection found the input to be, as the operation reads it (FR-220). */
+  readonly inputFormat: FormatId;
 }
 
 export type Download =
@@ -211,10 +213,11 @@ export class JobService {
 
     const inspection = await inspectUpload(await readFile(input), this.settings.decompression);
     if (!inspection.ok) return refused(inspection.error);
-    if (!operation.accepts.includes(inspection.format)) {
-      return refused(createError('UnsupportedFormat', { detected: inspection.format, accepted: operation.accepts }));
+    const format = operation.readsAs?.[inspection.format] ?? inspection.format;
+    if (!operation.accepts.includes(format)) {
+      return refused(createError('UnsupportedFormat', { detected: format, accepted: operation.accepts }));
     }
-    return ok(inspection.format);
+    return ok(format);
   }
 
   /** A refused upload leaves nothing: not its files, not its record. */
@@ -255,7 +258,14 @@ export class JobService {
       this.store.finish(job.id, worker, { status: 'failed', errorKind: 'Internal', errorDetail: '{}', now, purgeAt: now });
       return undefined;
     }
-    return { id: job.id, operation, scratch: this.scratchOf(job.id) };
+    // The format intake recorded, as one this operation accepts; anything else is a record
+    // that did not come from intake, and is failed rather than run.
+    const inputFormat = operation.accepts.find((accepted) => accepted === job.inputFormat);
+    if (inputFormat === undefined) {
+      this.store.finish(job.id, worker, { status: 'failed', errorKind: 'Internal', errorDetail: '{}', now, purgeAt: now });
+      return undefined;
+    }
+    return { id: job.id, operation, scratch: this.scratchOf(job.id), inputFormat };
   }
 
   /** The worker finished the job. False when it no longer held it — the sweep had taken it. */
