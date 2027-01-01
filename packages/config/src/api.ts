@@ -27,6 +27,7 @@ import {
   requiredSocketAddress,
   requiredCount,
   requiredOrigin,
+  requiredOriginList,
   requiredPositiveInteger,
   requiredToken,
 } from './read.js';
@@ -95,6 +96,11 @@ export interface ApiConfig {
   readonly conversionsPerIpPerDay: number;
   /** Proxies in front of the server, so the client address is read from the right hop. */
   readonly trustedProxyHops: number;
+  /**
+   * The web origins a browser may call the API from (FR-200). The site and the API are
+   * different origins, so without these a browser refuses to hand the page the response.
+   */
+  readonly allowedOrigins: readonly string[];
   readonly sandbox: SandboxConfig;
   readonly engines: EnginesConfig;
   readonly decompression: DecompressionConfig;
@@ -164,6 +170,7 @@ function readApiConfig(): ApiConfig {
       BOUNDS.quotaPerDay,
     ),
     trustedProxyHops: requiredCount('API_TRUSTED_PROXY_HOPS', BOUNDS.proxyHops),
+    allowedOrigins: requiredOriginList('API_ALLOWED_ORIGINS'),
     sandbox: Object.freeze({
       runtime: requiredAbsolutePath('API_SANDBOX_RUNTIME'),
       endpoint: requiredSocketAddress('API_SANDBOX_ENDPOINT'),

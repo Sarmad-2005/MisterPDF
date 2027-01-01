@@ -77,7 +77,12 @@ const { tool } = Astro.props;
 // The one parameter any route copy takes: the combined size limit, which the first question
 // quotes. Read from the configuration rather than written into the catalogue, so that
 // changing the limit changes the answer (INV-4).
-const params = { limit: formatMegabytes(en, config.web.intake.maxTotalBytes) };
+const params = {
+  limit: formatMegabytes(en, config.web.intake.maxTotalBytes),
+  // A server-tier route's answer quotes the upload cap instead (FR-221), which is the server's
+  // limit rather than the device's.
+  uploadLimit: formatMegabytes(en, config.web.server.maxUploadBytes),
+};
 
 /**
  * A catalogue entry for this tool. Keyed from the identifier, never listed on the entry.

@@ -11,7 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FormatId } from '@misterpdf/core';
 
-import { acceptFiles } from './accept.js';
+import { acceptFiles, acceptForUpload } from './accept.js';
 import { readDocuments } from './read.js';
 import { SNIFF_BYTES, sniffFormat } from './sniff.js';
 import {
@@ -381,5 +381,57 @@ describe('reading the selection, when a run starts', () => {
 
   it('reads nothing for an empty selection', async () => {
     expect(await readDocuments([])).toEqual([]);
+  });
+});
+
+describe('taking a file in to upload (FR-200, FR-220)', () => {
+  const WORD: IntakeOptions = { ...BASE, acceptedFormats: ['docx', 'doc', 'odt', 'rtf', 'txt'], maximumDocuments: 1 };
+  /** The first bytes of a ZIP archive, which is what a .docx is. */
+  const zipBytes = (size: number): Uint8Array => {
+    const bytes = new Uint8Array(size);
+    bytes.set([0x50, 0x4b, 0x03, 0x04], 0);
+    return bytes;
+  };
+
+  it('passes a file the browser cannot place to the server, which can', async () => {
+    const letter = fakeFile('letter.docx', zipBytes(400));
+    const outcome = await acceptForUpload([letter.file], WORD);
+    expect(outcome.rejected).toEqual([]);
+    expect(outcome.accepted).toHaveLength(1);
+    expect(outcome.accepted[0]).toMatchObject({ name: 'letter.docx', sizeBytes: 400 });
+    expect(outcome.accepted[0]).not.toHaveProperty('format');
+    // A kilobyte to judge it, and nothing more until the upload itself.
+    expect(letter.reads).toEqual([`head:0-${SNIFF_BYTES}`]);
+  });
+
+  it('refuses a file it can already see is the wrong kind, before a byte is sent', async () => {
+    const outcome = await acceptForUpload([fakeFile('letter.docx', pdfBytes(400)).file], WORD);
+    expect(outcome.accepted).toEqual([]);
+    expect(outcome.rejected[0]?.error).toEqual({
+      kind: 'UnsupportedFormat',
+      detail: { detected: 'pdf', accepted: WORD.acceptedFormats },
+    });
+  });
+
+  it('refuses an oversized file without reading it (FR-221)', async () => {
+    const big = fakeFile('big.docx', zipBytes(10), 5_000);
+    const outcome = await acceptForUpload([big.file], WORD);
+    expect(outcome.rejected[0]?.error.kind).toBe('FileTooLarge');
+    expect(big.reads).toEqual([]);
+  });
+
+  it('keeps to the route\'s one document', async () => {
+    const outcome = await acceptForUpload(
+      [fakeFile('a.docx', zipBytes(10)).file, fakeFile('b.docx', zipBytes(10)).file],
+      WORD,
+    );
+    expect(outcome.accepted).toHaveLength(1);
+    expect(outcome.rejected[0]?.error).toEqual({ kind: 'InvalidInput', detail: { expectation: 'file-selection' } });
+  });
+
+  it('hands back the platform file it was given, for the form body', async () => {
+    const letter = fakeFile('letter.docx', zipBytes(10));
+    const outcome = await acceptForUpload([letter.file], WORD);
+    expect(outcome.accepted[0]?.file).toBe(letter.file);
   });
 });

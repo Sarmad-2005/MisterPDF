@@ -67,6 +67,10 @@ describe('the English catalogue', () => {
     // template as an option because the report is its output (see `compare-pdf/report.ts`).
     'removed',
     'added',
+    // A server-tier route's upload limit, which the route reads from configuration and formats
+    // (FR-221), and the formats line of upload intake, built from the registry entry's list.
+    'uploadLimit',
+    'formats',
   ];
 
   it('uses only placeholders the error renderer supplies', () => {

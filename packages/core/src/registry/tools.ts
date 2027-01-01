@@ -543,6 +543,50 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // --- The server tier: Office documents to PDF (FR-202, FR-204, FR-206) -------------------
+  //
+  // `tier: 'server'` is what every difference on these routes is read from: the upload notice
+  // in place of UI-09's claim (FR-200), an island that uploads instead of starting a worker,
+  // and no `<noscript>` sentence saying the device does the work. The accepted formats are
+  // the SRS's lists exactly, and the API's operation for each id accepts the same list — a
+  // test in `apps/api` fails if they drift, because a route that offers a format the server
+  // refuses is a picker that lets the user choose a file only to be told no after uploading it.
+  //
+  // One document each. The API takes one file per job, and a merged conversion of several
+  // Word files is a different operation nobody has specified.
+  Object.freeze({
+    id: 'word-to-pdf',
+    path: '/word-to-pdf',
+    category: 'convert',
+    tier: 'server',
+    acceptedFormats: Object.freeze<FormatId[]>(['docx', 'doc', 'odt', 'rtf', 'txt']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
+  Object.freeze({
+    id: 'excel-to-pdf',
+    path: '/excel-to-pdf',
+    category: 'convert',
+    tier: 'server',
+    acceptedFormats: Object.freeze<FormatId[]>(['xlsx', 'xls', 'ods', 'csv']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
+  Object.freeze({
+    id: 'powerpoint-to-pdf',
+    path: '/powerpoint-to-pdf',
+    category: 'convert',
+    tier: 'server',
+    acceptedFormats: Object.freeze<FormatId[]>(['pptx', 'ppt', 'odp']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

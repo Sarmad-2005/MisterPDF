@@ -74,6 +74,13 @@ export const TOOL_IDS = [
   'pdf-to-markdown',
   'compare-pdf',
   'scan-to-pdf',
+  // The first server-tier tools (FR-202, FR-204, FR-206). Office documents cannot be converted
+  // in a browser at any weight the user profile survives (SRS Appendix C), so these upload the
+  // file, which the route discloses (FR-200). Each id is also the name of the operation the
+  // API runs, and `apps/api` asserts the two agree.
+  'word-to-pdf',
+  'excel-to-pdf',
+  'powerpoint-to-pdf',
 ] as const;
 
 /** A tool the product ships. */

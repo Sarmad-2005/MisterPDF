@@ -13,13 +13,17 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { createError, en, toApiPayload } from '@misterpdf/core';
+import { FakeDocumentConverter } from '@misterpdf/engines/fakes';
 
-import { startWorker, type RunningWorker } from '../services/jobs/worker.js';
+import { startWorker, type Engines, type RunningWorker } from '../services/jobs/worker.js';
 import { docx, pdf } from '../testing/documents.js';
 import { fakeEngines, testService, type TestService } from '../testing/service.js';
 import { createRouter } from '../routes/router.js';
 
 const PUBLIC_ORIGIN = 'https://api.misterpdf.test'; // config-exempt: the origin URLs are built on, under test
+const SITE_ORIGIN = 'https://misterpdf.test'; // config-exempt: the one web origin allowed, under test
+const OTHER_ORIGIN = 'https://elsewhere.test'; // config-exempt: an origin nobody listed, under test
 
 interface Running {
   readonly base: string;
@@ -30,19 +34,21 @@ interface Running {
 
 let running: Running | undefined;
 
-async function serve(options: { work?: boolean; maxUploadBytes?: number; quota?: number } = {}): Promise<Running> {
+async function serve(
+  options: { work?: boolean; maxUploadBytes?: number; quota?: number; engines?: Engines } = {},
+): Promise<Running> {
   const service = testService({
     maxUploadBytes: options.maxUploadBytes ?? 1_000_000,
     conversionsPerIpPerDay: options.quota ?? 20,
     now: Date.now,
   });
-  const route = createRouter(service.jobs, { publicOrigin: PUBLIC_ORIGIN, trustedProxyHops: 0 });
+  const route = createRouter(service.jobs, { publicOrigin: PUBLIC_ORIGIN, trustedProxyHops: 0, allowedOrigins: [SITE_ORIGIN] });
   const server = createServer((request, response) => void route(request, response));
   server.listen(0, 'localhost');
   await once(server, 'listening');
   const address = server.address() as AddressInfo;
   const host = address.family === 'IPv6' ? `[${address.address}]` : address.address;
-  const worker = options.work === false ? undefined : startWorker(service.jobs, fakeEngines(), { workerId: 'worker-test', concurrency: 2, pollMs: 20, jobTimeoutMs: 60_000 });
+  const worker = options.work === false ? undefined : startWorker(service.jobs, options.engines ?? fakeEngines(), { workerId: 'worker-test', concurrency: 2, pollMs: 20, jobTimeoutMs: 60_000 });
   running = { base: `http://${host}:${address.port}`, service, worker, server };
   return running;
 }
@@ -169,5 +175,58 @@ describe('refusals, each with a stable code and a plain message (CI-08, UI-10)',
     const server = await serve();
     expect((await fetch(`${server.base}/v1/operations/teleport`, { method: 'POST', body: form(pdf()) })).status).toBe(400);
     expect((await fetch(`${server.base}/v1/jobs/${'A'.repeat(22)}`)).status).toBe(404);
+  });
+});
+
+describe('a failed job, over HTTP (CI-08)', () => {
+  it('reports its error as the published payload, not the internal kind', async () => {
+    const failure = createError('CorruptDocument', { stage: 'header' });
+    const server = await serve({ engines: fakeEngines({ converter: new FakeDocumentConverter({ failWith: failure }) }) });
+    const submitted = (await (
+      await fetch(`${server.base}/v1/operations/word-to-pdf`, { method: 'POST', body: form(docx(), 'letter.docx') })
+    ).json()) as { job: { statusUrl: string } };
+    const status = await until(
+      async () => (await (await fetch(local(server, submitted.job.statusUrl))).json()) as { job: { status: string; error?: unknown } },
+      (body) => body.job.status === 'failed',
+    );
+    expect(status.job.error).toEqual(toApiPayload(failure, en));
+    expect(JSON.stringify(status)).not.toContain('CorruptDocument');
+  });
+});
+
+describe('browsers on the site, and only the site (FR-200)', () => {
+  it('names a listed origin in the answer, so the page may read it', async () => {
+    const server = await serve({ work: false });
+    const answer = await fetch(`${server.base}/v1/operations/echo`, {
+      method: 'POST',
+      body: form(pdf()),
+      headers: { origin: SITE_ORIGIN },
+    });
+    expect(answer.status).toBe(202);
+    expect(answer.headers.get('access-control-allow-origin')).toBe(SITE_ORIGIN);
+    expect(answer.headers.get('vary')).toBe('Origin');
+  });
+
+  it('names no origin for a page it does not list, and never a wildcard', async () => {
+    const server = await serve({ work: false });
+    const answer = await fetch(`${server.base}/v1/jobs/unknown`, { headers: { origin: OTHER_ORIGIN } });
+    expect(answer.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('names the origin on a refusal too, so the page can say why', async () => {
+    const server = await serve({ work: false });
+    const answer = await fetch(`${server.base}/v1/jobs/unknown`, { headers: { origin: SITE_ORIGIN } });
+    expect(answer.status).toBe(404);
+    expect(answer.headers.get('access-control-allow-origin')).toBe(SITE_ORIGIN);
+  });
+
+  it('answers a preflight from a listed origin, and refuses one from anywhere else', async () => {
+    const server = await serve({ work: false });
+    const listed = await fetch(`${server.base}/v1/operations/echo`, { method: 'OPTIONS', headers: { origin: SITE_ORIGIN } });
+    expect(listed.status).toBe(204);
+    expect(listed.headers.get('access-control-allow-methods')).toBe('GET, POST');
+    const other = await fetch(`${server.base}/v1/operations/echo`, { method: 'OPTIONS', headers: { origin: OTHER_ORIGIN } });
+    expect(other.status).toBe(404);
+    expect(other.headers.get('access-control-allow-origin')).toBeNull();
   });
 });

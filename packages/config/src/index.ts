@@ -131,6 +131,35 @@ export interface PageGridConfig {
   readonly thumbnailEdgePx: number;
 }
 
+/**
+ * How a server-tier route talks to the API — FR-200, FR-221, FR-222.
+ *
+ * Read at build time like the rest of `WebConfig`, and handed to the island as props; the
+ * browser never reads the environment (INV-4).
+ */
+export interface ServerJobConfig {
+  /** Where the API is, for uploads, status and downloads. A different origin from the site. */
+  readonly apiOrigin: string;
+  /**
+   * The largest file the route lets the user upload.
+   *
+   * The server enforces its own cap (FR-221) and this is not a substitute for it: it is what
+   * lets intake refuse a 40MB file at the drop, rather than after the user has waited for it
+   * to upload. It should equal `API_MAX_UPLOAD_MB`, and a larger figure here only moves the
+   * refusal to the server.
+   */
+  readonly maxUploadBytes: number;
+  /** How often the route asks whether the job has finished (FR-222). */
+  readonly pollIntervalMs: number;
+  /**
+   * How long the route waits for a job before giving up on it.
+   *
+   * Covers the queue as well as the conversion, so it is longer than the server's 120-second
+   * job limit (FR-223) by as much waiting as the operator is prepared to ask of a visitor.
+   */
+  readonly waitMs: number;
+}
+
 /** Configuration the browser tier obeys. */
 export interface WebConfig {
   /** Origin used to build canonical URLs and structured data (FR-503). */
@@ -139,6 +168,7 @@ export interface WebConfig {
   readonly intake: IntakeLimitConfig;
   readonly output: OutputLimitConfig;
   readonly pageGrid: PageGridConfig;
+  readonly server: ServerJobConfig;
 }
 
 export interface Config {
@@ -169,6 +199,13 @@ const BOUNDS = {
   // anything; above about 400px a 500-page document is more rasterised pixels than a
   // mid-range phone has memory for (HW-02).
   thumbnailEdgePx: { min: 80, max: 400 },
+  // FR-221's 25MB is the anonymous cap; the ceiling leaves room for the account tiers.
+  uploadMb: { min: 1, max: 500 },
+  // Faster than a quarter second is load on the API for no visible gain; slower than ten
+  // seconds is a finished conversion the visitor sits looking at.
+  pollMs: { min: 250, max: 10_000 },
+  // At least the server's own job limit (FR-223), at most what anybody will wait on a page.
+  jobWaitMs: { min: 120_000, max: 1_800_000 },
 } as const;
 
 function readWebConfig(): WebConfig {
@@ -202,6 +239,12 @@ function readWebConfig(): WebConfig {
         'WEB_PAGE_THUMBNAIL_EDGE_PX',
         BOUNDS.thumbnailEdgePx,
       ),
+    }),
+    server: Object.freeze({
+      apiOrigin: requiredOrigin('WEB_API_ORIGIN'),
+      maxUploadBytes: requiredPositiveInteger('WEB_SERVER_MAX_UPLOAD_MB', BOUNDS.uploadMb) * BYTES_PER_MB,
+      pollIntervalMs: requiredPositiveInteger('WEB_JOB_POLL_INTERVAL_MS', BOUNDS.pollMs),
+      waitMs: requiredPositiveInteger('WEB_JOB_WAIT_TIMEOUT_MS', BOUNDS.jobWaitMs),
     }),
   });
 }

@@ -9,17 +9,41 @@
  * names no DOM worker type.
  */
 
-export { CatalogueContext, useText, type TextRenderer } from './catalogue.js';
+export { CatalogueContext, useCatalogue, useText, type TextRenderer } from './catalogue.js';
 
 export { FileIntake, type FileIntakeProps } from './intake/FileIntake.js';
+export { UploadIntake, type UploadIntakeProps } from './intake/UploadIntake.js';
 export {
   acceptFiles,
+  acceptForUpload,
   type AcceptedFile,
   type IntakeOptions,
   type IntakeOutcome,
   type ReadableFile,
   type Rejection,
+  type UploadFile,
+  type UploadOutcome,
 } from './intake/accept.js';
+
+// The server tier (FR-200, FR-222): upload, wait, collect. `fetch` is a parameter of the
+// lifecycle for the reason a worker factory is a parameter of `useToolRun`.
+export {
+  runServerJob,
+  type JobFetch,
+  type JobOutcome,
+  type JobResponse,
+  type JobStage,
+  type ServerJobRequest,
+} from './server/job.js';
+export {
+  outputNameFor,
+  useServerJob,
+  type ServerJob,
+  type ServerJobPhase,
+  type ServerJobSettings,
+  type UseServerJobOptions,
+} from './server/useServerJob.js';
+export { JobProgress, jobStageText, type JobProgressProps } from './server/JobProgress.js';
 export { readDocuments } from './intake/read.js';
 export { SNIFF_BYTES, sniffFormat } from './intake/sniff.js';
 export {

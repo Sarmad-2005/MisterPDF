@@ -35,17 +35,12 @@
  * opened (UI-07).
  */
 
-import {
-  extensionFor,
-  mediaTypeFor,
-  type FormatId,
-  type MaximumDocuments,
-} from '@misterpdf/core';
-import { useCallback, useEffect, useState } from 'preact/hooks';
-import type { JSX, TargetedDragEvent, TargetedEvent } from 'preact';
+import type { FormatId, MaximumDocuments } from '@misterpdf/core';
+import { useCallback } from 'preact/hooks';
+import type { JSX } from 'preact';
 
-import { useText } from '../catalogue.js';
 import { acceptFiles, type IntakeOutcome } from './accept.js';
+import { IntakeZone, pickerFilter } from './IntakeZone.js';
 import type { IntakeLimits } from './validate.js';
 
 export interface FileIntakeProps {
@@ -71,12 +66,8 @@ export function FileIntake({
   onIntake,
   disabled = false,
 }: FileIntakeProps): JSX.Element {
-  const t = useText();
-  const [dragging, setDragging] = useState(false);
-
   const take = useCallback(
     (files: readonly File[]): void => {
-      if (disabled || files.length === 0) return;
       // Deliberately not awaited: reading files is asynchronous and the handler returns at
       // once, which is what keeps the drop gesture from blocking the main thread (PR-12).
       // `acceptFiles` handles its own failures by classifying them, so there is no rejection
@@ -89,92 +80,21 @@ export function FileIntake({
         selectedCount,
       }).then(onIntake);
     },
-    [acceptedFormats, disabled, limits, maximumDocuments, onIntake, selectedBytes, selectedCount],
+    [acceptedFormats, limits, maximumDocuments, onIntake, selectedBytes, selectedCount],
   );
 
-  // UI-02: paste. Bound to the window, because a paste has no target.
-  useEffect(() => {
-    const onPaste = (event: ClipboardEvent): void => {
-      const files = [...(event.clipboardData?.files ?? [])];
-      if (files.length === 0) return;
-      // Only once there is something to take: calling this on every paste would swallow
-      // ordinary text pasted into some future field on the page.
-      event.preventDefault();
-      take(files);
-    };
-    window.addEventListener('paste', onPaste);
-    return () => {
-      window.removeEventListener('paste', onPaste);
-    };
-  }, [take]);
-
-  const onDrop = (event: TargetedDragEvent<HTMLDivElement>): void => {
-    event.preventDefault();
-    setDragging(false);
-    take([...(event.dataTransfer?.files ?? [])]);
-  };
-
-  const onDragOver = (event: TargetedDragEvent<HTMLDivElement>): void => {
-    // Without this the browser navigates to the dropped file, which replaces the page with
-    // the user's own document and looks exactly like an upload.
-    event.preventDefault();
-    setDragging(true);
-  };
-
-  const onSelected = (event: TargetedEvent<HTMLInputElement>): void => {
-    take([...(event.currentTarget.files ?? [])]);
-    // Cleared so that choosing the same file twice in a row fires a change event the second
-    // time. Without it, removing a file and re-picking it does nothing.
-    event.currentTarget.value = '';
-  };
-
-  // The picker's filter, from the formats the registry says this route accepts (UI-02).
-  // Both spellings per format, because a file picker matches on either and operating
-  // systems disagree about which one a file has: the extension is what the name carries and
-  // the media type is what the system claims about it. Neither is trusted afterwards —
-  // FR-220 requires content inspection, which is `sniffFormat` — so being wrong here costs a
-  // file greyed out in a dialog, not an accepted file of the wrong kind.
-  const accept = acceptedFormats
-    .flatMap((format) => [extensionFor(format), mediaTypeFor(format)])
-    .join(',');
-
   return (
-    <section class="mp-intake">
-      <h2 class="mp-intake__heading">{t('intake.heading')}</h2>
-
-      {/* UI-09, in the pre-rendered document rather than drawn when work starts. */}
-      <p class="mp-intake__privacy">{t('intake.no-upload-notice')}</p>
-
-      <div
-        class={dragging ? 'mp-intake__zone mp-intake__zone--over' : 'mp-intake__zone'}
-        onDrop={onDrop}
-        onDragOver={onDragOver}
-        onDragEnter={onDragOver}
-        onDragLeave={() => setDragging(false)}
-      >
-        <p class="mp-intake__prompt">{t('intake.drop-prompt')}</p>
-
-        <label class="mp-button mp-button--primary" for="mp-intake-input">
-          {t('intake.browse')}
-        </label>
-        {/*
-          A single-document route offers a single-file picker. The attribute is the courtesy
-          and `checkSelectionCount` is the enforcement: a drop and a paste both bypass the
-          picker entirely (UI-02), so the bound cannot live in the markup alone (D-6).
-        */}
-        <input
-          id="mp-intake-input"
-          class="mp-visually-hidden"
-          type="file"
-          multiple={maximumDocuments === 'unbounded' || maximumDocuments > 1}
-          accept={accept}
-          disabled={disabled}
-          onChange={onSelected}
-        />
-
-        <p class="mp-intake__hint">{t('intake.paste-hint')}</p>
-        <p class="mp-intake__formats">{t('intake.accepted-formats')}</p>
-      </div>
-    </section>
+    <IntakeZone
+      // UI-09, in the pre-rendered document rather than drawn when work starts.
+      notice="intake.no-upload-notice"
+      heading="intake.heading"
+      dropPrompt="intake.drop-prompt"
+      browse="intake.browse"
+      formats={{ id: 'intake.accepted-formats' }}
+      accept={pickerFilter(acceptedFormats)}
+      multiple={maximumDocuments === 'unbounded' || maximumDocuments > 1}
+      disabled={disabled}
+      onFiles={take}
+    />
   );
 }

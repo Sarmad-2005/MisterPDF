@@ -25,3 +25,11 @@ export function useText(): TextRenderer {
   const catalogue = useContext(CatalogueContext);
   return (id: StringId, params?: StringParams): string => renderString(catalogue, id, params);
 }
+
+/**
+ * The catalogue in force, for the few components that build a phrase from several entries —
+ * a list of format names, say — rather than rendering one.
+ */
+export function useCatalogue(): StringCatalogue {
+  return useContext(CatalogueContext);
+}

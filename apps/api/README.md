@@ -60,3 +60,20 @@ POST /v1/operations/:op      multipart, one part named "file"  →  202 { job, d
 GET  /v1/jobs/:id            → 200 { job: { status, position?, error? } }
 GET  /v1/downloads/:token    → 200 the output, once; 409 while not ready; 404 after
 ```
+
+A failed job's `error` is the same payload every refusal carries — `{ code, message,
+retryable, detail }` (CI-08) — so a client matches on one stable code whichever way the
+failure reached it.
+
+### Browsers
+
+The site and the API are different origins. A request whose `Origin` is listed in
+`API_ALLOWED_ORIGINS` is answered with `Access-Control-Allow-Origin` naming it, and a
+preflight from it gets `204`; any other origin gets no CORS headers, and the browser withholds
+the answer from the page. Never `*`: a download link is a credential (FR-230). Programmatic
+callers send no `Origin` and are unaffected.
+
+The server-tier routes in `apps/web` (Word, Excel and PowerPoint to PDF) call these three
+endpoints through `runServerJob` in `packages/ui`. Each route's id is the operation it
+submits to, and `services/jobs/operations.test.ts` fails if a registry entry and its
+operation disagree about the formats they accept.

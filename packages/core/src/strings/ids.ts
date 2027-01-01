@@ -174,6 +174,13 @@ export type UiStringId =
   // JavaScript off reads the whole page. What they cannot do is use the tool, and saying
   // why turns the limitation into the differentiator rather than a dead end.
   | 'intake.no-script'
+  // Intake on a server-tier route (FR-200, FR-220). One file, of the formats the registry
+  // lists, so the words are singular and the format line is built from the entry rather than
+  // saying "PDF files only" over a Word converter.
+  | 'intake.upload.heading'
+  | 'intake.upload.drop-prompt'
+  | 'intake.upload.browse'
+  | 'intake.upload.accepted-formats'
   // The selected files: how many, how they are reordered, how one is taken out. The heading
   // over them is per tool, because it is the one line that names the operation.
   | 'selection.count.one'
@@ -215,6 +222,16 @@ export type UiStringId =
   | 'progress.count'
   | 'progress.working'
   | 'progress.cancelled'
+  // A server job's stages (FR-222, FR-224). Sending, waiting and fetching are the mechanics
+  // of any upload; the stage in between names the operation and is the tool's own
+  // `progress.stage.process`. Waiting has three forms because "0 files ahead of yours" is a
+  // sentence nobody should read.
+  | 'job.stage.upload'
+  | 'job.stage.queued.none'
+  | 'job.stage.queued.one'
+  | 'job.stage.queued.other'
+  | 'job.stage.download'
+  | 'job.cancelled'
   // The overlay positioner (FR-107 to FR-110). Four tools put something onto a page and all
   // four ask where, with the same controls: a picture of the page, nine points to anchor to,
   // two offsets, and the three ways a mark is drawn. Every word here describes the control

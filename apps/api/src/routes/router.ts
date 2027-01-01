@@ -13,7 +13,7 @@
 import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { createError, mediaTypeFor } from '@misterpdf/core';
+import { createError, en, mediaTypeFor, toApiPayload } from '@misterpdf/core';
 
 import { chunksOf } from './body.js';
 import { clientUnit } from './client-address.js';
@@ -25,6 +25,15 @@ export interface RouterSettings {
   /** Origin the URLs handed to clients are built on (`API_PUBLIC_ORIGIN`). */
   readonly publicOrigin: string;
   readonly trustedProxyHops: number;
+  /**
+   * Web origins whose pages may read the answers (`API_ALLOWED_ORIGINS`, FR-200).
+   *
+   * The site and the API are different origins, so a browser withholds every response from
+   * the page unless it names the page's origin. Only listed origins are named — never `*`,
+   * because a download link is a credential and a wildcard would let any page that learned
+   * one read the file it fetches. Programmatic callers send no `Origin` and are unaffected.
+   */
+  readonly allowedOrigins: readonly string[];
 }
 
 const SUBMIT = /^\/v1\/operations\/([a-z0-9-]{1,64})$/;
@@ -45,9 +54,26 @@ function closeAfter(request: IncomingMessage, response: ServerResponse): void {
   response.once('finish', () => request.resume());
 }
 
+/** How long a browser may remember a preflight answer. */
+const PREFLIGHT_MAX_AGE_SECONDS = '600'; // config-exempt: a cache hint for the preflight, not a limit
+
 export function createRouter(jobs: JobsPort, settings: RouterSettings) {
   const statusUrl = (id: string): string => `${settings.publicOrigin}/v1/jobs/${id}`;
-  const jobBody = (job: JobView) => ({ job: { ...job, statusUrl: statusUrl(job.id) } });
+  // A failed job's error is the same payload every refusal is (CI-08): a stable code, the
+  // message, whether to retry and the detail — never the taxonomy's internal kind name, which
+  // is not a published code and may change.
+  const jobBody = ({ error, ...job }: JobView) => ({
+    job: { ...job, statusUrl: statusUrl(job.id), ...(error === undefined ? {} : { error: toApiPayload(error, en) }) },
+  });
+
+  /** Name the page's origin in the answer, if it is one the operator listed. */
+  function allowOrigin(request: IncomingMessage, response: ServerResponse): boolean {
+    const origin = request.headers.origin;
+    if (origin === undefined || !settings.allowedOrigins.includes(origin)) return false;
+    response.setHeader('access-control-allow-origin', origin);
+    response.setHeader('vary', 'Origin');
+    return true;
+  }
 
   async function submit(request: IncomingMessage, response: ServerResponse, operation: string): Promise<void> {
     closeAfter(request, response);
@@ -113,6 +139,20 @@ export function createRouter(jobs: JobsPort, settings: RouterSettings) {
     try {
       const url = new URL(request.url ?? '/', 'http://request.invalid'); // config-exempt: a base for parsing the path only, never fetched
       const path = url.pathname;
+      const allowed = allowOrigin(request, response);
+      if (request.method === 'OPTIONS') {
+        // A preflight. An upload with a form body needs none, but a page that adds a header
+        // would, and answering it is cheaper than a refusal nobody can read.
+        if (!allowed) return notFound(response);
+        response.writeHead(204, {
+          ...SECURITY_HEADERS,
+          'access-control-allow-methods': 'GET, POST',
+          'access-control-allow-headers': 'content-type',
+          'access-control-max-age': PREFLIGHT_MAX_AGE_SECONDS,
+        });
+        response.end();
+        return;
+      }
       const submitting = SUBMIT.exec(path);
       if (submitting !== null) {
         if (request.method !== 'POST') return notFound(response);

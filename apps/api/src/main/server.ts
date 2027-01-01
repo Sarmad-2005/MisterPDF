@@ -13,7 +13,11 @@ import { config, jobService, sandbox } from './wiring.js';
 
 const jobs = jobService();
 const containers = sandbox();
-const route = createRouter(jobs, { publicOrigin: config.publicOrigin, trustedProxyHops: config.trustedProxyHops });
+const route = createRouter(jobs, {
+  publicOrigin: config.publicOrigin,
+  trustedProxyHops: config.trustedProxyHops,
+  allowedOrigins: config.allowedOrigins,
+});
 
 const server = createServer((request, response) => void route(request, response));
 server.requestTimeout = config.jobTimeoutMs;

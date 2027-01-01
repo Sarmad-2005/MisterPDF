@@ -178,6 +178,10 @@ export const en: StringCatalogue = Object.freeze({
   // prose is a number that goes stale silently. The route's own privacy section states it.
   'intake.upload-notice':
     'This tool converts on our server, so your file is uploaded. It is deleted as soon as you have downloaded the result.',
+  'intake.upload.heading': 'Add your file',
+  'intake.upload.drop-prompt': 'Drag your file here',
+  'intake.upload.browse': 'Choose a file',
+  'intake.upload.accepted-formats': 'Accepted: {formats}.',
   'intake.no-script':
     'This tool needs JavaScript switched on, because your files are processed by your own device rather than on a server. Nothing about this page uploads your files.',
 
@@ -245,6 +249,14 @@ export const en: StringCatalogue = Object.freeze({
   // Cancelling is not a failure, so it does not read like one. The reassurance is the
   // point: the user still has everything they started with.
   'progress.cancelled': 'Stopped. Your files are still here, unchanged.',
+  'job.stage.upload': 'Uploading your file',
+  'job.stage.queued.none': 'Waiting to start',
+  'job.stage.queued.one': 'Waiting to start. 1 file is ahead of yours.',
+  'job.stage.queued.other': 'Waiting to start. {position} files are ahead of yours.',
+  'job.stage.download': 'Downloading the result',
+  // Not "your files are unchanged": the upload has happened. What is true is that nothing
+  // more will come of it, and that the server deletes it on its own schedule (FR-226).
+  'job.cancelled': 'Stopped. Your uploaded file will be deleted from our server shortly.',
 
   // Results (UI-05). The heading and the sentence about what came out are per tool; these
   // are the controls.
@@ -1293,6 +1305,102 @@ export const en: StringCatalogue = Object.freeze({
   'tool.scan-to-pdf.faq.3.answer':
     'Not yet. Each page is a picture of the paper, so the words are not text a computer can read. Text recognition, called OCR, turns a picture of words into searchable text, and is a separate step.',
 
+  // --- The server tier: Office documents to PDF (FR-200, FR-202, FR-204, FR-206) ---------
+  //
+  // The privacy section says the opposite of every other route's, because it has to (FR-200):
+  // the file is uploaded. What it can promise is what the server enforces — an isolated
+  // conversion with no network (FR-227), deletion on download (FR-225), and a sweep for the
+  // files nobody collected (FR-226). No retention figure in the words, for the reason the
+  // upload notice gives: the period is runtime-configurable (DC-09). `{uploadLimit}` is read
+  // from configuration by the route, so the answer changes when the limit does.
+
+  'tool.word-to-pdf.title': 'Convert Word to PDF online, free | MisterPDF',
+  'tool.word-to-pdf.meta-description':
+    'Turn a Word document into a PDF. Works with DOCX, DOC, ODT, RTF and plain text. Free, with no sign-up, and your file is deleted once you download the PDF.',
+  'tool.word-to-pdf.heading': 'Word to PDF',
+  'tool.word-to-pdf.summary':
+    'Turn a Word document into a PDF that looks the same on every device.',
+  'tool.word-to-pdf.action': 'Convert to PDF',
+  'tool.word-to-pdf.steps.heading': 'How to convert Word to PDF',
+  'tool.word-to-pdf.steps.1': 'Choose your Word document, or drag it onto the page.',
+  'tool.word-to-pdf.steps.2':
+    'Press Convert to PDF. Your file is uploaded and converted on our server.',
+  'tool.word-to-pdf.steps.3': 'Download your PDF. The copy on our server is deleted as you do.',
+  'tool.word-to-pdf.about.heading': 'About converting Word to PDF',
+  'tool.word-to-pdf.about.body':
+    'A PDF keeps your layout, fonts and page breaks fixed, so the document reads the same wherever it is opened. The title, author, subject and keywords you gave the document are kept. Nothing is added to say which software made the PDF.',
+  'tool.word-to-pdf.privacy.heading': 'What happens to your file',
+  'tool.word-to-pdf.privacy.body':
+    'Word documents cannot be converted inside a browser, so this tool uploads your file. It is converted in a sealed space with no internet access, and deleted as soon as you download the PDF. If you never download it, an automatic sweep deletes it anyway. We never keep a copy.',
+  'tool.word-to-pdf.faq.heading': 'Questions',
+  'tool.word-to-pdf.faq.1.question': 'How large a document can I convert?',
+  'tool.word-to-pdf.faq.1.answer':
+    'Up to {uploadLimit}. For a larger file, save a copy with smaller pictures and try that.',
+  'tool.word-to-pdf.faq.2.question': 'Why does my PDF look slightly different from Word?',
+  'tool.word-to-pdf.faq.2.answer':
+    'Usually a font. If the document uses a font our server does not have, a similar one is used instead. Embedding the fonts when you save in Word avoids this.',
+  'tool.word-to-pdf.faq.3.question': 'Can I convert a document with a password?',
+  'tool.word-to-pdf.faq.3.answer':
+    'Not yet. Remove the password in Word, convert the document, and protect the PDF afterwards if you need to.',
+
+  'tool.excel-to-pdf.title': 'Convert Excel to PDF online, free | MisterPDF',
+  'tool.excel-to-pdf.meta-description':
+    'Turn a spreadsheet into a PDF. Works with XLSX, XLS, ODS and CSV. Free, with no sign-up, and your file is deleted once you download the PDF.',
+  'tool.excel-to-pdf.heading': 'Excel to PDF',
+  'tool.excel-to-pdf.summary': 'Turn a spreadsheet into a PDF that is easy to share and print.',
+  'tool.excel-to-pdf.action': 'Convert to PDF',
+  'tool.excel-to-pdf.steps.heading': 'How to convert Excel to PDF',
+  'tool.excel-to-pdf.steps.1': 'Choose your spreadsheet, or drag it onto the page.',
+  'tool.excel-to-pdf.steps.2':
+    'Press Convert to PDF. Your file is uploaded and converted on our server.',
+  'tool.excel-to-pdf.steps.3': 'Download your PDF. The copy on our server is deleted as you do.',
+  'tool.excel-to-pdf.about.heading': 'About converting Excel to PDF',
+  'tool.excel-to-pdf.about.body':
+    'Each sheet is laid out on pages using the print settings saved in the spreadsheet, such as page size, orientation and print area. A CSV file has no print settings, so it is laid out on standard pages.',
+  'tool.excel-to-pdf.privacy.heading': 'What happens to your file',
+  'tool.excel-to-pdf.privacy.body':
+    'Spreadsheets cannot be converted inside a browser, so this tool uploads your file. It is converted in a sealed space with no internet access, and deleted as soon as you download the PDF. If you never download it, an automatic sweep deletes it anyway. We never keep a copy.',
+  'tool.excel-to-pdf.faq.heading': 'Questions',
+  'tool.excel-to-pdf.faq.1.question': 'How large a spreadsheet can I convert?',
+  'tool.excel-to-pdf.faq.1.answer':
+    'Up to {uploadLimit}. For a larger file, delete the sheets you do not need and try again.',
+  'tool.excel-to-pdf.faq.2.question': 'Why is my sheet split across several pages?',
+  'tool.excel-to-pdf.faq.2.answer':
+    'The sheet is wider or longer than one page. Set a print area, or choose to fit the sheet on one page in your spreadsheet\'s print settings, then convert again.',
+  'tool.excel-to-pdf.faq.3.question': 'Are formulas kept?',
+  'tool.excel-to-pdf.faq.3.answer':
+    'The PDF shows the values your formulas had when the file was last saved. A PDF cannot recalculate them.',
+
+  'tool.powerpoint-to-pdf.title': 'Convert PowerPoint to PDF online, free | MisterPDF',
+  'tool.powerpoint-to-pdf.meta-description':
+    'Turn a presentation into a PDF, one slide per page. Works with PPTX, PPT and ODP. Free, with no sign-up, and your file is deleted once you download the PDF.',
+  'tool.powerpoint-to-pdf.heading': 'PowerPoint to PDF',
+  'tool.powerpoint-to-pdf.summary':
+    'Turn a presentation into a PDF with one slide on each page.',
+  'tool.powerpoint-to-pdf.action': 'Convert to PDF',
+  'tool.powerpoint-to-pdf.steps.heading': 'How to convert PowerPoint to PDF',
+  'tool.powerpoint-to-pdf.steps.1': 'Choose your presentation, or drag it onto the page.',
+  'tool.powerpoint-to-pdf.steps.2':
+    'Press Convert to PDF. Your file is uploaded and converted on our server.',
+  'tool.powerpoint-to-pdf.steps.3':
+    'Download your PDF. The copy on our server is deleted as you do.',
+  'tool.powerpoint-to-pdf.about.heading': 'About converting PowerPoint to PDF',
+  'tool.powerpoint-to-pdf.about.body':
+    'Each slide becomes one page, in order, at the slide\'s own shape. A PDF is easy to send, opens on any device, and cannot be changed by accident while it is being read.',
+  'tool.powerpoint-to-pdf.privacy.heading': 'What happens to your file',
+  'tool.powerpoint-to-pdf.privacy.body':
+    'Presentations cannot be converted inside a browser, so this tool uploads your file. It is converted in a sealed space with no internet access, and deleted as soon as you download the PDF. If you never download it, an automatic sweep deletes it anyway. We never keep a copy.',
+  'tool.powerpoint-to-pdf.faq.heading': 'Questions',
+  'tool.powerpoint-to-pdf.faq.1.question': 'How large a presentation can I convert?',
+  'tool.powerpoint-to-pdf.faq.1.answer':
+    'Up to {uploadLimit}. For a larger file, compress the pictures in PowerPoint and try again.',
+  'tool.powerpoint-to-pdf.faq.2.question': 'Are animations and videos kept?',
+  'tool.powerpoint-to-pdf.faq.2.answer':
+    'No. A PDF page is still, so each slide appears as it looks once every animation has finished. Videos show their first frame.',
+  'tool.powerpoint-to-pdf.faq.3.question': 'Are my speaker notes included?',
+  'tool.powerpoint-to-pdf.faq.3.answer':
+    'No. The PDF shows the slides only, so your notes stay private.',
+
   // --- The region drawer (FR-122) ---------------------------------------------------------
   //
   // Shared, because none of it names the operation. The whole-page button is the UI-07
@@ -1512,6 +1620,24 @@ export const en: StringCatalogue = Object.freeze({
   'tool.compare-pdf.ui.result.summary.one': 'Compared {count} document.',
   'tool.compare-pdf.ui.result.summary.other':
     'Compared {count} documents. Download the comparison to keep it or send it on.',
+  'tool.word-to-pdf.ui.selection.heading': 'Document to convert',
+  'tool.word-to-pdf.ui.progress.stage.process': 'Converting your document',
+  'tool.word-to-pdf.ui.progress.stage.assemble': 'Building the PDF',
+  'tool.word-to-pdf.ui.result.heading': 'Your PDF is ready',
+  'tool.word-to-pdf.ui.result.summary.one': 'Converted {count} document to PDF.',
+  'tool.word-to-pdf.ui.result.summary.other': 'Converted {count} documents to PDF.',
+  'tool.excel-to-pdf.ui.selection.heading': 'Spreadsheet to convert',
+  'tool.excel-to-pdf.ui.progress.stage.process': 'Converting your spreadsheet',
+  'tool.excel-to-pdf.ui.progress.stage.assemble': 'Building the PDF',
+  'tool.excel-to-pdf.ui.result.heading': 'Your PDF is ready',
+  'tool.excel-to-pdf.ui.result.summary.one': 'Converted {count} spreadsheet to PDF.',
+  'tool.excel-to-pdf.ui.result.summary.other': 'Converted {count} spreadsheets to PDF.',
+  'tool.powerpoint-to-pdf.ui.selection.heading': 'Presentation to convert',
+  'tool.powerpoint-to-pdf.ui.progress.stage.process': 'Converting your slides',
+  'tool.powerpoint-to-pdf.ui.progress.stage.assemble': 'Building the PDF',
+  'tool.powerpoint-to-pdf.ui.result.heading': 'Your PDF is ready',
+  'tool.powerpoint-to-pdf.ui.result.summary.one': 'Converted {count} presentation to PDF.',
+  'tool.powerpoint-to-pdf.ui.result.summary.other': 'Converted {count} presentations to PDF.',
   'tool.scan-to-pdf.ui.selection.heading': 'Pages to scan',
   'tool.scan-to-pdf.ui.progress.stage.process': 'Finding and straightening each page',
   'tool.scan-to-pdf.ui.progress.stage.assemble': 'Building the PDF',

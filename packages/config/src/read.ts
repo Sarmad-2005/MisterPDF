@@ -139,7 +139,26 @@ export interface Bounds {
 export function requiredOrigin(name: string): string {
   const value = raw(name);
   if (value === undefined) invalid(name, 'is not set');
+  return originOf(name, value);
+}
 
+/**
+ * A required list of origins, separated by commas — at least one.
+ *
+ * Each is held to `requiredOrigin`'s rule, and for a sharper reason: the list is compared
+ * with a browser's `Origin` header character for character, so `https://misterpdf.com/` with
+ * a trailing slash would match nothing and every conversion from the site would be refused
+ * as cross-origin with no clue why.
+ */
+export function requiredOriginList(name: string): readonly string[] {
+  const value = raw(name);
+  if (value === undefined) invalid(name, 'is not set');
+  const origins = value.split(',').map((entry) => entry.trim());
+  if (origins.some((entry) => entry === '')) invalid(name, 'must be origins separated by commas, with none empty');
+  return Object.freeze([...new Set(origins.map((entry) => originOf(name, entry)))]);
+}
+
+function originOf(name: string, value: string): string {
   let parsed: URL;
   try {
     parsed = new URL(value);

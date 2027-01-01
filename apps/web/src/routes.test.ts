@@ -109,6 +109,9 @@ const componentsUnder = (root: string): readonly string[] =>
 const hydratedComponents = [...componentsUnder(islandsRoot), ...componentsUnder(uiRoot)];
 
 const clientTools = TOOL_REGISTRY.filter((tool) => tool.tier === 'client');
+const serverTools = TOOL_REGISTRY.filter((tool) => tool.tier === 'server');
+/** Every tool with an island: each client tool has its own, each server tool mounts the upload one. */
+const mountedTools = [...clientTools, ...serverTools];
 
 describe('registry and routes agree, in both directions', () => {
   it('reads the pages directory, so an empty scan cannot pass', () => {
@@ -230,20 +233,20 @@ describe('no route code names a tool', () => {
  * misspells a file name — at which point the page renders its explanation, omits the tool,
  * and passes every other test in this file.
  */
-describe('every client-tier tool has an island, and every island has a tool', () => {
+describe('every tool has an island, and every island has a tool', () => {
   const mountIds = mountFiles
     .filter((name) => name.endsWith('.astro'))
     .map((name) => name.slice(0, -'.astro'.length));
 
-  it('has a mount for each client-tier entry and no others', () => {
-    expect([...mountIds].sort()).toEqual([...clientTools.map((tool) => tool.id)].sort());
+  it('has a mount for each client-tier and server-tier entry and no others', () => {
+    expect([...mountIds].sort()).toEqual([...mountedTools.map((tool) => tool.id)].sort());
   });
 
-  it.each(clientTools)('$id has a mount file named for its slug', (tool) => {
+  it.each(mountedTools)('$id has a mount file named for its slug', (tool) => {
     expect(mountFiles, tool.id).toContain(`${tool.id}.astro`);
   });
 
-  it.each(clientTools)('$id mounts its island with a client directive', ({ id }) => {
+  it.each(mountedTools)('$id mounts its island with a client directive', ({ id }) => {
     const source = readFileSync(join(mountsRoot, `${id}.astro`), 'utf8');
     // `client:load` and not `client:idle`: the file input is real markup in the pre-rendered
     // document, and a picker that opens before anything can use the chosen file is worse than
@@ -255,7 +258,7 @@ describe('every client-tier tool has an island, and every island has a tool', ()
     expect(source).toMatch(/^import \{ \w+ \} from '\.\.\/\w+';$/m);
   });
 
-  it.each(clientTools)('$id is given the input bound its entry declares — D-6', ({ id }) => {
+  it.each(mountedTools)('$id is given the input bound its entry declares — D-6', ({ id }) => {
     // Declaring `maximumDocuments` is worth nothing if the mount does not pass it: intake
     // would fall back to whatever the island felt like doing with the extra files, which on
     // `/split-pdf` was discarding them silently. Both halves of the arity travel, and the
@@ -277,7 +280,7 @@ describe('every client-tier tool has an island, and every island has a tool', ()
     },
   );
 
-  it.each(clientTools)('$id hands its island configuration as props, never the module', ({ id }) => {
+  it.each(mountedTools)('$id hands its island configuration as props, never the module', ({ id }) => {
     // INV-4: a browser bundle has only the `PUBLIC_` part of the environment, so an island
     // that imported the config module would build and then fail on a visitor's phone. The
     // mount receives the configuration from the route and passes numbers down.
@@ -334,7 +337,7 @@ describe('no prose outside the catalogue', () => {
         '[tool].astro',
         'Base.astro',
         'index.astro',
-        ...clientTools.map((tool) => `${tool.id}.astro`),
+        ...mountedTools.map((tool) => `${tool.id}.astro`),
       ].sort(),
     );
   });
@@ -373,6 +376,53 @@ describe('no prose outside the catalogue', () => {
  * no bundle. That distinction is the one thing this block has to be careful about, and it is
  * asserted rather than assumed.
  */
+/**
+ * The server tier, where a file does leave the device (FR-200).
+ *
+ * Three things a server-tier mount must get right that a client one has no counterpart for.
+ * It mounts the shared upload island rather than one of its own, so nothing about uploading
+ * is written twice; it sends the file to the operation its own id names, which `apps/api`
+ * asserts exists with the same formats; and it is given the upload cap and the API's address
+ * from configuration, because both change without a redeployment (DC-09, INV-4).
+ */
+describe('every server-tier tool uploads through the shared island', () => {
+  it('has server-tier tools to check', () => {
+    expect(serverTools.length).toBeGreaterThan(0);
+  });
+
+  it.each(serverTools)('$id mounts the upload island, for its own operation', ({ id }) => {
+    const source = readFileSync(join(mountsRoot, `${id}.astro`), 'utf8');
+    expect(source).toContain("import { UploadTool } from '../UploadTool';");
+    expect(source).toContain('toolId={tool.id}');
+    expect(source).toContain('acceptedFormats={tool.acceptedFormats}');
+  });
+
+  it.each(serverTools)('$id is given the upload cap and the API from configuration', ({ id }) => {
+    const source = readFileSync(join(mountsRoot, `${id}.astro`), 'utf8');
+    expect(source).toContain('maxUploadBytes={web.server.maxUploadBytes}');
+    expect(source).toContain('web.server.apiOrigin');
+    // The device's own intake limit is the wrong number here: it is a heap budget, and the
+    // server refuses what exceeds its cap however much the phone could hold (FR-221).
+    expect(source).not.toContain('web.intake');
+  });
+
+  it.each(serverTools)('$id starts no worker and loads no engine', ({ id }) => {
+    const source = readFileSync(join(mountsRoot, `${id}.astro`), 'utf8');
+    expect(source).not.toContain('Worker');
+    expect(source).not.toContain('tools-client');
+  });
+
+  it('keeps the upload island free of workers, engines and configuration', () => {
+    const island = readFileSync(join(webRoot, 'islands/UploadTool.tsx'), 'utf8');
+    expect(island).not.toContain('new Worker(');
+    expect(island).not.toContain('@misterpdf/tools-client');
+    expect(island).not.toContain("from '@misterpdf/config'");
+    // FR-200's disclosure is the upload intake's, and UI-09's claim must not appear with it.
+    expect(island).toContain('UploadIntake');
+    expect(island).not.toContain('FileIntake');
+  });
+});
+
 describe('FR-501: the engine loads on interaction', () => {
   /** The per-tool files, by the naming convention. A missing one fails as a read error. */
   const filesFor = (id: string): { readonly island: string; readonly worker: string } => ({

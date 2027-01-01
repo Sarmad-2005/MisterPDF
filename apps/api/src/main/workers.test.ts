@@ -96,6 +96,7 @@ function workerEnvironment(where: Deployment, runtime: string, image: string, bi
     RETENTION_SWEEP_INTERVAL_SECONDS: '60',
     RATE_LIMIT_CONVERSIONS_PER_IP_PER_DAY: '1000',
     API_TRUSTED_PROXY_HOPS: '0',
+    API_ALLOWED_ORIGINS: 'https://misterpdf.test', // config-exempt: a site origin the worker never serves, under test
     API_SANDBOX_RUNTIME: runtime,
     API_SANDBOX_ENDPOINT: TEST_SANDBOX_ENDPOINT,
     API_SANDBOX_IMAGE: image,

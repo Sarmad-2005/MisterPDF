@@ -52,6 +52,8 @@
 
 import {
   asFileName,
+  createError,
+  isToolError,
   type FileName,
   type FormatId,
   type MaximumDocuments,
@@ -134,7 +136,94 @@ export async function acceptFiles(
   files: readonly ReadableFile[],
   options: IntakeOptions,
 ): Promise<IntakeOutcome> {
-  const accepted: AcceptedFile[] = [];
+  const outcome = await admit(files, options, (detected) => {
+    const wrongFormat = checkFormat(detected, options.acceptedFormats);
+    if (wrongFormat !== undefined) return wrongFormat;
+    // `checkFormat` has refused `'unknown'` and anything outside the accepted set, so what
+    // is left is a `FormatId` the route accepts. Narrowed by the check rather than asserted,
+    // which is why this reads as a redundant guard and is not one: `detected` is still
+    // `FormatId | 'unknown'` to the compiler.
+    return detected === 'unknown' ? createError('Internal', {}) : { format: detected };
+  });
+  return {
+    rejected: outcome.rejected,
+    accepted: outcome.accepted.map(({ file, name, sizeBytes, admitted }) => ({
+      file,
+      name,
+      // The format established by inspection, not the first one the route accepts — the
+      // same answer for a tool that takes one format and the wrong one for every tool that
+      // takes several.
+      format: admitted.format,
+      sizeBytes,
+    })),
+  };
+}
+
+/**
+ * A file a server-tier route will upload — FR-200, FR-220.
+ *
+ * No `format`, and that is the difference from `AcceptedFile` rather than an omission. The
+ * browser cannot tell a Word document from a spreadsheet without reading a ZIP archive's
+ * directory or a compound file's streams (`sniff.ts` says why it does not), and the server
+ * does exactly that before the job is queued. So the browser refuses only what it can see
+ * is wrong, and the verdict on the rest is the server's, returned as the same
+ * `UnsupportedFormat` a wrong drop produces here.
+ *
+ * Generic over the file, because the upload needs the platform's own `File` to put in a form
+ * body while the checks need nothing but `ReadableFile`.
+ */
+export interface UploadFile<F extends ReadableFile = ReadableFile> {
+  readonly file: F;
+  readonly name: FileName;
+  readonly sizeBytes: number;
+}
+
+export interface UploadOutcome<F extends ReadableFile = ReadableFile> {
+  readonly accepted: readonly UploadFile<F>[];
+  readonly rejected: readonly Rejection[];
+}
+
+/**
+ * Accept files to upload, by the same checks in the same order, except the format.
+ *
+ * A file the sniffer recognises as a format the route does not take — a PDF dropped on Word
+ * to PDF, a photograph — is refused here, at the cost of a kilobyte and before a byte is
+ * sent. A file it cannot place is passed to the server, which can.
+ */
+export async function acceptForUpload<F extends ReadableFile>(
+  files: readonly F[],
+  options: IntakeOptions,
+): Promise<UploadOutcome<F>> {
+  const outcome = await admit(files, options, (detected) =>
+    detected === 'unknown' || options.acceptedFormats.includes(detected)
+      ? {}
+      : createError('UnsupportedFormat', { detected, accepted: options.acceptedFormats }),
+  );
+  return {
+    rejected: outcome.rejected,
+    accepted: outcome.accepted.map(({ file, name, sizeBytes }) => ({ file, name, sizeBytes })),
+  };
+}
+
+interface Admitted<F, A> {
+  readonly file: F;
+  readonly name: FileName;
+  readonly sizeBytes: number;
+  readonly admitted: A;
+}
+
+/**
+ * The four passes, with the format judged by the caller. See the file header for the order.
+ *
+ * One loop for both kinds of intake, because the order is the design and two copies of it is
+ * two chances for one of them to read a file before checking its size.
+ */
+async function admit<F extends ReadableFile, A extends object>(
+  files: readonly F[],
+  options: IntakeOptions,
+  judge: (detected: FormatId | 'unknown') => A | ToolError,
+): Promise<{ readonly accepted: readonly Admitted<F, A>[]; readonly rejected: readonly Rejection[] }> {
+  const accepted: Admitted<F, A>[] = [];
   const rejected: Rejection[] = [];
   let runningBytes = options.selectedBytes;
   let runningCount = options.selectedCount;
@@ -147,17 +236,11 @@ export async function acceptFiles(
     }
 
     const head = new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer());
-    const detected = sniffFormat(head);
-    const wrongFormat = checkFormat(detected, options.acceptedFormats);
-    if (wrongFormat !== undefined) {
-      rejected.push({ name: file.name, error: wrongFormat });
+    const verdict = judge(sniffFormat(head));
+    if (isToolError(verdict)) {
+      rejected.push({ name: file.name, error: verdict });
       continue;
     }
-    // `checkFormat` has refused `'unknown'` and anything outside the accepted set, so what
-    // is left is a `FormatId` the route accepts. Narrowed by the check rather than asserted,
-    // which is why this reads as a redundant guard and is not one: `detected` is still
-    // `FormatId | 'unknown'` to the compiler.
-    if (detected === 'unknown') continue;
 
     // The set-level checks, after the per-file ones and for the same reason the total is:
     // a file refused for its format must not consume a slot a usable file needed. Counting
@@ -178,15 +261,7 @@ export async function acceptFiles(
 
     runningBytes += file.size;
     runningCount += 1;
-    accepted.push({
-      file,
-      name: asFileName(file.name),
-      // The format established by inspection, not the first one the route accepts — the
-      // same answer for a tool that takes one format and the wrong one for every tool that
-      // takes several.
-      format: detected,
-      sizeBytes: file.size,
-    });
+    accepted.push({ file, name: asFileName(file.name), sizeBytes: file.size, admitted: verdict });
   }
 
   return { accepted, rejected };
