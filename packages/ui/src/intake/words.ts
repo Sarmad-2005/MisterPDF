@@ -14,15 +14,27 @@
  *   - PDF beside anything else is a PDF, with a picture offered rather than asked for: on both
  *     of today's routes the picture is optional — a text watermark, a drawn signature.
  *
+ * Each is singular where the route takes one document (`maximumDocuments: 1`), which is
+ * most of them: "Add your PDF files" over a picker that takes one is an instruction the route
+ * then refuses. A route that takes two, such as Compare PDF, keeps the plural.
+ *
  * Anything other than PDF only lists its formats from the catalogue rather than summarising
  * them, because "JPEG image or PNG image" is the answer to the question the line exists for.
  */
 
-import { formatList, type FormatId, type StringCatalogue, type StringId, type StringParams } from '@misterpdf/core';
+import {
+  formatList,
+  type FormatId,
+  type MaximumDocuments,
+  type StringCatalogue,
+  type StringId,
+  type StringParams,
+} from '@misterpdf/core';
 
 export interface IntakeWords {
   readonly heading: StringId;
   readonly dropPrompt: StringId;
+  readonly browse: StringId;
   readonly formats: { readonly id: StringId; readonly params?: StringParams };
 }
 
@@ -35,16 +47,29 @@ export function formatsLine(
   return { id: 'intake.accepted-formats.list', params: { formats: formatList(catalogue, names) } };
 }
 
-export function intakeWordsFor(catalogue: StringCatalogue, formats: readonly FormatId[]): IntakeWords {
+export function intakeWordsFor(
+  catalogue: StringCatalogue,
+  formats: readonly FormatId[],
+  maximumDocuments: MaximumDocuments,
+): IntakeWords {
+  const one = maximumDocuments === 1;
+  const browse: StringId = one ? 'intake.browse.one' : 'intake.browse';
   const takesPdf = formats.includes('pdf');
   if (takesPdf && formats.every((format) => format === 'pdf')) {
     return {
-      heading: 'intake.heading',
-      dropPrompt: 'intake.drop-prompt',
+      heading: one ? 'intake.heading.one' : 'intake.heading',
+      dropPrompt: one ? 'intake.drop-prompt.one' : 'intake.drop-prompt',
+      browse,
       formats: { id: 'intake.accepted-formats' },
     };
   }
-  return takesPdf
-    ? { heading: 'intake.heading.mixed', dropPrompt: 'intake.drop-prompt.mixed', formats: formatsLine(catalogue, formats) }
-    : { heading: 'intake.heading.images', dropPrompt: 'intake.drop-prompt.images', formats: formatsLine(catalogue, formats) };
+  const listed = formatsLine(catalogue, formats);
+  if (!takesPdf) {
+    return one
+      ? { heading: 'intake.heading.image', dropPrompt: 'intake.drop-prompt.image', browse, formats: listed }
+      : { heading: 'intake.heading.images', dropPrompt: 'intake.drop-prompt.images', browse, formats: listed };
+  }
+  return one
+    ? { heading: 'intake.heading.file', dropPrompt: 'intake.drop-prompt.file', browse, formats: listed }
+    : { heading: 'intake.heading.mixed', dropPrompt: 'intake.drop-prompt.mixed', browse, formats: listed };
 }

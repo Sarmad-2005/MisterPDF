@@ -181,6 +181,16 @@ export const en: StringCatalogue = Object.freeze({
   // drawn signature need none (`minimumDocuments: 1`), so the words offer it rather than ask.
   'intake.drop-prompt.mixed': 'Drag your PDF here, and a picture if you are using one',
   'intake.accepted-formats.list': 'Accepted: {formats}.',
+  // A route that takes one document says so: "Add your PDF files" over a picker that takes one
+  // tells the visitor to do something the route will then refuse.
+  'intake.heading.one': 'Add your PDF',
+  'intake.drop-prompt.one': 'Drag your PDF here',
+  'intake.browse.one': 'Choose a file',
+  'intake.heading.image': 'Add your picture',
+  'intake.drop-prompt.image': 'Drag your picture here',
+  // One document that may be a PDF or a picture: neither word alone is true.
+  'intake.heading.file': 'Add your file',
+  'intake.drop-prompt.file': 'Drag your file here',
   // UI-09, and the product's whole differentiator. In the pre-rendered document, so it is
   // read before anything is chosen rather than appearing once work starts.
   'intake.no-upload-notice': 'Your files are not uploaded. Everything happens on your device.',

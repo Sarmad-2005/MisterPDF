@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { en, findTool, renderString, TOOL_REGISTRY, type FormatId } from '@misterpdf/core';
+import { en, findTool, renderString, TOOL_REGISTRY, type FormatId, type MaximumDocuments } from '@misterpdf/core';
 
 import { acceptFiles, acceptForUpload } from './accept.js';
 import { readDocuments } from './read.js';
@@ -438,48 +438,89 @@ describe('taking a file in to upload (FR-200, FR-220)', () => {
 });
 
 describe('what intake says, from what the route accepts (UI-02)', () => {
-  const rendered = (formats: readonly FormatId[]) => {
-    const words = intakeWordsFor(en, formats);
+  const rendered = (formats: readonly FormatId[], maximumDocuments: MaximumDocuments) => {
+    const words = intakeWordsFor(en, formats, maximumDocuments);
     return {
       heading: renderString(en, words.heading),
       prompt: renderString(en, words.dropPrompt),
+      browse: renderString(en, words.browse),
       formats: renderString(en, words.formats.id, words.formats.params),
     };
   };
-  const formatsOf = (id: string): readonly FormatId[] => findTool(id)?.acceptedFormats ?? [];
+  /** What the route for `id` says, from its own registry entry. */
+  const routeWords = (id: string) => {
+    const tool = findTool(id);
+    if (tool === undefined) throw new Error(`no tool ${id}`);
+    return rendered(tool.acceptedFormats, tool.maximumDocuments);
+  };
 
-  it('keeps the PDF wording where PDFs are all a route takes', () => {
-    expect(rendered(formatsOf('merge-pdf'))).toEqual({
+  it('keeps the plural PDF wording where a route takes any number of PDFs', () => {
+    expect(routeWords('merge-pdf')).toEqual({
       heading: 'Add your PDF files',
       prompt: 'Drag your PDFs here',
+      browse: 'Choose files',
       formats: 'PDF files only.',
     });
   });
 
+  it.each(['split-pdf', 'compress-pdf', 'protect-pdf', 'redact-pdf'])(
+    'asks %s, which takes one document, for one PDF',
+    (id) => {
+      expect(routeWords(id)).toEqual({
+        heading: 'Add your PDF',
+        prompt: 'Drag your PDF here',
+        browse: 'Choose a file',
+        formats: 'PDF files only.',
+      });
+    },
+  );
+
+  it('keeps the plural on a route that takes two PDFs', () => {
+    expect(routeWords('compare-pdf')).toMatchObject({ heading: 'Add your PDF files', browse: 'Choose files' });
+  });
+
   it.each(['jpg-to-pdf', 'scan-to-pdf'])('asks %s for pictures, and names the formats', (id) => {
-    expect(rendered(formatsOf(id))).toEqual({
+    expect(routeWords(id)).toEqual({
       heading: 'Add your pictures',
       prompt: 'Drag your pictures here',
+      browse: 'Choose files',
       formats: 'Accepted: JPEG image or PNG image.',
     });
   });
 
   it.each(['add-watermark', 'sign-pdf'])('asks %s for a PDF, and offers a picture', (id) => {
-    const words = rendered(formatsOf(id));
+    const words = routeWords(id);
     expect(words.heading).toBe('Add your PDF');
     expect(words.prompt).toBe('Drag your PDF here, and a picture if you are using one');
     expect(words.formats).toBe('Accepted: PDF, PNG image or JPEG image.');
   });
 
+  // No route does these today; the words must still be true when one does.
+  it('asks a one-document route that takes only pictures for one picture', () => {
+    expect(rendered(['jpg', 'png'], 1)).toMatchObject({ heading: 'Add your picture', prompt: 'Drag your picture here' });
+  });
+
+  it('asks a one-document route that takes a PDF or a picture for a file, naming neither', () => {
+    expect(rendered(['pdf', 'jpg'], 1)).toMatchObject({ heading: 'Add your file', prompt: 'Drag your file here' });
+  });
+
   it.each(TOOL_REGISTRY.filter((tool) => tool.tier === 'client'))(
     '$id is told "PDF" only if PDF is all it takes',
-    ({ acceptedFormats }) => {
-      const words = rendered(acceptedFormats);
+    ({ acceptedFormats, maximumDocuments }) => {
+      const words = rendered(acceptedFormats, maximumDocuments);
       const pdfOnly = acceptedFormats.every((format) => format === 'pdf');
       expect(words.formats === 'PDF files only.').toBe(pdfOnly);
       for (const format of acceptedFormats) {
         if (!pdfOnly) expect(words.formats).toContain(en[`label.format.${format}`]);
       }
+    },
+  );
+
+  it.each(TOOL_REGISTRY.filter((tool) => tool.tier === 'client' && tool.maximumDocuments === 1))(
+    '$id, which takes one document, asks for it in the singular',
+    ({ acceptedFormats, maximumDocuments }) => {
+      const words = rendered(acceptedFormats, maximumDocuments);
+      for (const line of [words.heading, words.prompt, words.browse]) expect(line).not.toMatch(/files|PDFs|pictures/);
     },
   );
 });

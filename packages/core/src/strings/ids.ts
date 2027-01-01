@@ -168,6 +168,13 @@ export type UiStringId =
   | 'intake.heading.mixed'
   | 'intake.drop-prompt.images'
   | 'intake.drop-prompt.mixed'
+  | 'intake.heading.one'
+  | 'intake.drop-prompt.one'
+  | 'intake.browse.one'
+  | 'intake.heading.image'
+  | 'intake.drop-prompt.image'
+  | 'intake.heading.file'
+  | 'intake.drop-prompt.file'
   | 'intake.accepted-formats.list'
   // UI-09: a persistent indicator that the file is not uploaded. Persistent means it is
   // in the pre-rendered document, not drawn once processing starts.

@@ -68,7 +68,7 @@ export function FileIntake({
   onIntake,
   disabled = false,
 }: FileIntakeProps): JSX.Element {
-  const words = intakeWordsFor(useCatalogue(), acceptedFormats);
+  const words = intakeWordsFor(useCatalogue(), acceptedFormats, maximumDocuments);
   const take = useCallback(
     (files: readonly File[]): void => {
       // Deliberately not awaited: reading files is asynchronous and the handler returns at
@@ -92,7 +92,7 @@ export function FileIntake({
       notice="intake.no-upload-notice"
       heading={words.heading}
       dropPrompt={words.dropPrompt}
-      browse="intake.browse"
+      browse={words.browse}
       formats={words.formats}
       accept={pickerFilter(acceptedFormats)}
       multiple={maximumDocuments === 'unbounded' || maximumDocuments > 1}
