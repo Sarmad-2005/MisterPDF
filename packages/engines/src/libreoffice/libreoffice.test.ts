@@ -16,6 +16,7 @@ import { engineHosts } from '../testing/hosts.js';
 import { describeDocumentConverterContract, valueOf } from '../testing/contracts.js';
 import { isPdf, onePagePdf } from '../testing/fixtures.js';
 import { DESCRIBING_PARTS, packageParts } from '../testing/packages.js';
+import { metadataGraph } from '../testing/graph.js';
 import { LIBREOFFICE_CONVERSIONS, LibreOfficeConverter } from './libreoffice.js';
 
 describe('what LibreOffice is offered for', () => {
@@ -118,3 +119,56 @@ for (const host of await engineHosts('office-conversion')) {
     });
   });
 }
+
+/**
+ * The fonts the engines image draws with (OI-04, finding 3). A converter substitutes a font
+ * the host lacks without a word, so what a document asked for and what the PDF was drawn
+ * in are read separately: the request from the document, the answer from the PDF's object
+ * graph. Only in the image, because the image is what decides.
+ */
+const office = (await engineHosts('office-conversion')).find((host) => host.name === 'container');
+const structure = (await engineHosts('pdf-structure')).find((host) => host.name === 'container');
+
+describe.skipIf(office?.executable === undefined || structure?.executable === undefined)('the engines image’s fonts', () => {
+  let workRoot = '';
+  beforeAll(() => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'engines-fonts-'));
+  });
+  afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
+
+  /** The font families a PDF made from `rtf` was drawn in, without their style: `Carlito`, not `Carlito-Regular`. */
+  async function drawnIn(rtf: string): Promise<readonly string[]> {
+    const converter = new LibreOfficeConverter({
+      launcher: office?.launcher(workRoot) ?? HOST_LAUNCHER,
+      executable: office?.executable ?? '',
+      workRoot,
+      timeoutMs: TIMEOUT_MS,
+    });
+    const pdf = valueOf(await converter.convert({ document: new TextEncoder().encode(rtf), conversion: { from: 'rtf', to: 'pdf' } }, { signal: new AbortController().signal }));
+    const { fonts } = await metadataGraph(structure?.launcher(workRoot) ?? HOST_LAUNCHER, structure?.executable ?? '', workRoot, pdf);
+    return [...new Set(fonts.map((font) => font.replace(/-[A-Za-z]+$/, '')))];
+  }
+
+  it('draws Office’s fonts in metric-compatible ones, so lines break where their author saw them break', async () => {
+    const fonts = await drawnIn(
+      '{\\rtf1\\ansi{\\fonttbl{\\f0 Calibri;}{\\f1 Cambria;}{\\f2 Arial;}{\\f3 Times New Roman;}{\\f4 Courier New;}}' +
+        '\\f0 calibri\\par\\f1 cambria\\par\\f2 arial\\par\\f3 times\\par\\f4 courier\\par}',
+    );
+    expect(fonts).toEqual(['Caladea', 'Carlito', 'LiberationMono', 'LiberationSans', 'LiberationSerif']);
+  }, TIMEOUT_MS);
+
+  const urdu = [...'پاکستان کی رپورٹ'].map((character) => `\\u${String(character.codePointAt(0) ?? 0)}?`).join('');
+  const urduIn = (font: string): string => `{\\rtf1\\ansi{\\fonttbl{\\f0\\fcharset178 ${font};}}\\f0\\rtlch\\lang1056 ${urdu}\\par}`;
+
+  it('draws Urdu set in a Nastaliq font the image lacks in Noto Nastaliq Urdu, as most Urdu documents name one', async () => {
+    const fonts = await drawnIn(urduIn('Jameel Noori Nastaleeq'));
+    expect(fonts).toContain('NotoNastaliqUrdu');
+    expect(fonts).not.toContain('NotoKufiArabic');
+  }, TIMEOUT_MS);
+
+  it('draws Urdu in Nastaliq whatever font it names, not in the first face that covers Arabic script', async () => {
+    const fonts = await drawnIn(urduIn('A Font Nobody Has'));
+    expect(fonts).toContain('NotoNastaliqUrdu');
+    expect(fonts).not.toContain('NotoKufiArabic');
+  }, TIMEOUT_MS);
+});

@@ -183,12 +183,19 @@ bound by them.
    product, its version and the server's CPU architecture. FR-801 forbids that. The PDF
    direction already strips it with qpdf. The Office direction needs its own scrub of the
    OOXML package, which does not exist yet.
+   *Since resolved:* `packages/engines/src/office/package.ts` rewrites the package's
+   properties and theme names on every Office output (shipped with FR-205).
 3. **The production image has one font family.** DejaVu is the only one installed, so
    Word to PDF (FR-202), which has already shipped, also renders every Calibri, Cambria,
    Arial and Times document in a substitute. The clipping seen above happens in those
    outputs too. Carlito (OFL), Caladea (Apache-2.0) and Liberation 2 (OFL) are
    metric-compatible and are in Debian. This is worth doing regardless of what is decided
    about FR-201.
+   *Since resolved:* the engines image now installs Carlito, Caladea, Liberation and
+   `fonts-noto-core`, and `docker/engines/fonts.conf` makes Urdu fall back to Noto Nastaliq
+   Urdu instead of Noto Kufi Arabic. `libreoffice.test.ts` checks both in the image.
+   `fonts-urw-base35` was left out, because Debian ships it under AGPL-3.0 with a font
+   exception.
 4. **Encrypted input is refused before the engine runs**, as `PasswordRequired`. This is
    already in `conversionRefusal` and needs nothing new.
 5. **Speed is not the constraint.** The slowest conversion was 2.7 s for 36 scanned
@@ -240,4 +247,5 @@ and `w:sdt`. The appearance check converts each output back to PDF through the s
 adapter. The font control is the same run on an image that adds `fonts-liberation2`,
 `fonts-crosextra-carlito`, `fonts-crosextra-caladea` and `fonts-urw-base35` to the
 engines image. Those packages pull in no Ghostscript, and the engines Dockerfile's AGPL
-check still passes.
+check passed at the time. The URW fonts were only for this measurement: the production
+image leaves them out (finding 3).

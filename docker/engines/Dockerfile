@@ -12,6 +12,20 @@
 #   /usr/bin/tesseract   Apache-2.0   OCR                  (Tesseract 5.5 in trixie)
 #   /usr/bin/chromium    BSD-3-Clause HTML rendering
 #
+# Fonts, because a converter draws a document in the fonts the host has and substitutes the
+# rest silently (OI-04, finding 3). With only DejaVu, every Calibri, Arial or Times document
+# was drawn in a wider face, and text overflowed and clipped. The first three are
+# metric-compatible: the same advance widths as the font they stand in for, so a line
+# breaks where its author saw it break.
+#   fonts-crosextra-carlito   OFL-1.1      for Calibri
+#   fonts-crosextra-caladea   Apache-2.0   for Cambria
+#   fonts-liberation          OFL-1.1      for Arial, Times New Roman and Courier New
+#   fonts-noto-core           OFL-1.1      Noto, including Noto Nastaliq Urdu, which fonts.conf
+#                                          makes the face Urdu falls back to: the style its
+#                                          readers expect. Also covers scripts DejaVu lacks.
+# Not fonts-urw-base35: Debian ships it under AGPL-3.0 with a font exception, which is
+# refused below with the engines it came from.
+#
 # Licence position (CON-03, LIC-04). The engines above are each started as a separate
 # program, never linked into the product. Ghostscript and MuPDF are AGPL-3.0 and excluded
 # until SRS OI-01 is closed; the last step fails the build if anything installed either.
@@ -33,11 +47,19 @@ RUN apt-get update \
       libreoffice-draw-nogui \
       chromium \
       fonts-dejavu-core \
+      fonts-crosextra-carlito \
+      fonts-crosextra-caladea \
+      fonts-liberation \
+      fonts-noto-core \
  && rm -rf /var/lib/apt/lists/*
+
+# Urdu falls back to Noto Nastaliq Urdu rather than to the first face covering Arabic script.
+COPY fonts.conf /etc/fonts/local.conf
 
 # The excluded engines, refused by name: an image that acquired one through a dependency
 # would be shipping AGPL code, which is the outcome the licence gate exists to prevent.
-RUN if dpkg-query --show --showformat='${Package}\n' | grep -E '^(ghostscript|libgs[0-9]*|mupdf.*|libmupdf.*)$'; then \
+# The URW base 35 fonts are Ghostscript's and carry its licence, so they are refused too.
+RUN if dpkg-query --show --showformat='${Package}\n' | grep -E '^(ghostscript|libgs[0-9]*|mupdf.*|libmupdf.*|fonts-urw-base35)$'; then \
       echo 'an AGPL engine was installed (CLAUDE.md, licence rules)' >&2; exit 1; \
     fi
 

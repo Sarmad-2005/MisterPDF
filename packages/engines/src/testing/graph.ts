@@ -25,6 +25,12 @@ export interface MetadataGraph {
   readonly anyXmpStream: boolean;
   /** Whether any page names an XMP packet of its own. */
   readonly anyPageMetadata: boolean;
+  /**
+   * The fonts the document uses, by `/BaseFont`, without the six-letter prefix a subset
+   * carries (`ABCDEF+Carlito` is `Carlito`), sorted and each once. Which fonts a converter
+   * actually drew with, whatever the document asked for.
+   */
+  readonly fonts: readonly string[];
 }
 
 type Dictionary = Readonly<Record<string, unknown>>;
@@ -75,6 +81,15 @@ export function metadataGraph(
       catalogHasMetadata: '/Metadata' in catalog,
       anyXmpStream: Object.values(objects).some((object) => streamDictionary(object)?.['/Type'] === '/Metadata'),
       anyPageMetadata: pages.some((page) => isDictionary(page) && isDictionary(page['value']) && '/Metadata' in page['value']),
+      fonts: [
+        ...new Set(
+          Object.values(objects).flatMap((object) => {
+            const value = isDictionary(object) ? object['value'] : undefined;
+            const base = isDictionary(value) && value['/Type'] === '/Font' ? value['/BaseFont'] : undefined;
+            return typeof base === 'string' ? [base.replace(/^\/([A-Z]{6}\+)?/, '')] : [];
+          }),
+        ),
+      ].sort(),
     };
   });
 }
