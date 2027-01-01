@@ -11,7 +11,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createError } from '@misterpdf/core';
 import type { DocumentConverter, EngineOutcome, W3cDate } from '@misterpdf/engines';
-import { FakeDocumentConverter, FakeOcrEngine, FakePageRasterizer, FakePdfStructureTool } from '@misterpdf/engines/fakes';
+import { FAKE_TABLE, FakeDocumentConverter, FakeLayoutReader, FakeOcrEngine, FakePageRasterizer, FakePdfStructureTool } from '@misterpdf/engines/fakes';
+import { packageParts } from '@misterpdf/engines/testing';
 
 import { docx, pdf, pdfDocument, presentation } from '../../testing/documents.js';
 import { fakeEngines, pieces, testService, type TestService } from '../../testing/service.js';
@@ -235,6 +236,129 @@ describe('PDF to PowerPoint (FR-205)', () => {
   it('refuses anything but a PDF at upload', async () => {
     service = testService({ now: Date.now });
     expect(await submit(service.jobs, 'pdf-to-powerpoint', docx())).toMatchObject({
+      ok: false,
+      error: { kind: 'UnsupportedFormat', detail: { detected: 'docx', accepted: ['pdf'] } },
+    });
+  });
+});
+
+describe('PDF to Excel (FR-203)', () => {
+  const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const scan = (pageNumber: number) => ({ pageNumber, rotate: 0, image: PICTURE, format: 'jpg', dotsPerInch: 200 }) as const;
+  const NOT_SCANNED = { pageCount: 3, pages: [], undecoded: [], unreadable: 0 } as const;
+  const PROPERTIES = { title: 'Weekly balances', author: 'Statistics unit', created: '2026-12-30T16:30:00Z' as W3cDate };
+  const onPage = (pageNumber: number, text: string) => ({ ...FAKE_TABLE, pageNumber, cells: [{ row: 0, column: 0, rowSpan: 1, columnSpan: 1, text, header: false }] });
+
+  /** Submit, claim and run one job, with the service's own upload cap; its end, output and format. */
+  async function converted(bytes: Uint8Array, engines: Engines, maxUploadBytes = 1_000_000) {
+    service = testService({ now: Date.now, maxUploadBytes });
+    const submitted = await submit(service.jobs, 'pdf-to-excel', bytes);
+    if (!submitted.ok) return { refused: submitted.error, status: undefined, output: undefined, format: undefined };
+    const job = service.jobs.claim('worker-a');
+    if (job === undefined) throw new Error('nothing to claim');
+    await runJob(service.jobs, engines, 'worker-a', job, DEADLINE_MS);
+    const status = service.jobs.status(job.id);
+    const download = await service.jobs.openDownload(submitted.value.downloadToken);
+    if (!download.ok || download.value.kind !== 'ready') return { refused: undefined, status, output: undefined, format: undefined };
+    const output = await readFile(download.value.file);
+    const { format } = download.value;
+    await download.value.release();
+    return { refused: undefined, status, output, format };
+  }
+  const part = (book: Uint8Array | undefined, name: string): string =>
+    book === undefined ? '' : (packageParts(book).get(name)?.content.toString('utf8') ?? '');
+
+  it('converts a clean PDF with a table into a workbook, its figures as numbers and its properties the PDF\'s (FR-800)', async () => {
+    const layout = new FakeLayoutReader();
+    const structure = new FakePdfStructureTool({ properties: PROPERTIES, scanned: NOT_SCANNED });
+    const { status, output, format } = await converted(pdf(), fakeEngines({ layout, structure }));
+    expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    expect(layout.requests).toHaveLength(1);
+    expect(format).toBe('xlsx');
+    expect(part(output, 'xl/workbook.xml')).toContain('<sheet name="Page 1 table 1"');
+    expect(part(output, 'xl/worksheets/sheet1.xml')).toMatch(/<c r="B2" s="\d+"><v>1234<\/v><\/c>/);
+    expect(part(output, 'docProps/core.xml')).toContain('<dc:title>Weekly balances</dc:title>');
+    // No extended-properties part: nowhere for a writer to name itself (FR-801).
+    expect(output === undefined ? [] : [...packageParts(output).keys()]).not.toContain('docProps/app.xml');
+  });
+
+  it('gives each table a sheet named for its page, numbering tables that share one', async () => {
+    const layout = new FakeLayoutReader({ tables: [onPage(1, 'a'), onPage(1, 'b'), onPage(3, 'c')] });
+    const { status, output } = await converted(pdf(), fakeEngines({ layout, structure: new FakePdfStructureTool({ scanned: NOT_SCANNED }) }));
+    expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    const names = [...part(output, 'xl/workbook.xml').matchAll(/<sheet name="([^"]+)"/g)].map((match) => match[1]);
+    expect(names).toEqual(['Page 1 table 1', 'Page 1 table 2', 'Page 3 table 1']);
+  });
+
+  it.each([
+    ['finds no table', []],
+    ['finds only tables with nothing in them', [{ ...FAKE_TABLE, cells: [] }]],
+  ])('refuses a PDF in which it %s, rather than deliver an empty workbook', async (_, tables) => {
+    const layout = new FakeLayoutReader({ tables });
+    const { status, output } = await converted(pdf(), fakeEngines({ layout, structure: new FakePdfStructureTool({ scanned: NOT_SCANNED }) }));
+    expect(status).toEqual({
+      ok: true,
+      value: expect.objectContaining({ status: 'failed', error: createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'no-tables' }) }),
+    });
+    expect(output).toBeUndefined();
+  });
+
+  it('refuses a PDF whose every page is a scan, before the layout engine reads it', async () => {
+    const layout = new FakeLayoutReader();
+    const scanned = { pageCount: 2, pages: [scan(1)], undecoded: [{ pageNumber: 2, rotate: 0 as const, dotsPerInch: 200 }], unreadable: 0 };
+    const { status, output } = await converted(pdf(), fakeEngines({ layout, structure: new FakePdfStructureTool({ scanned }) }));
+    expect(status).toEqual({
+      ok: true,
+      value: expect.objectContaining({ status: 'failed', error: createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'scanned-document' }) }),
+    });
+    expect(layout.requests).toEqual([]);
+    expect(output).toBeUndefined();
+  });
+
+  it('refuses a password-protected PDF as needing its password, before reading any table', async () => {
+    const layout = new FakeLayoutReader();
+    const encrypted = pdf('4 0 obj << /Filter /Standard /V 5 /R 6 >> endobj\n% /Encrypt 4 0 R');
+    const { status, output } = await converted(encrypted, fakeEngines({ layout, structure: new FakePdfStructureTool({ scanned: NOT_SCANNED }) }));
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: createError('PasswordRequired', {}) }) });
+    expect(layout.requests).toEqual([]);
+    expect(output).toBeUndefined();
+  });
+
+  it('fails a corrupt PDF as corrupt, with nothing read and nothing delivered', async () => {
+    const failure = createError('CorruptDocument', { stage: 'cross-reference-table' });
+    const layout = new FakeLayoutReader();
+    const { status, output } = await converted(pdf(), fakeEngines({ layout, structure: new FakePdfStructureTool({ failWith: failure }) }));
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: failure }) });
+    expect(layout.requests).toEqual([]);
+    expect(output).toBeUndefined();
+  });
+
+  it.each([
+    ['a document past its page limit', createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'too-many-pages' })],
+    ['running out of memory', createError('OutOfMemory', { stage: 'process' })],
+    ['an unexplained exit', createError('EngineFailure', { capability: 'layout-analysis', exitCode: 1 })],
+  ])('records the layout engine refusing %s as the job\'s failure', async (_, failure) => {
+    const { status, output } = await converted(
+      pdf(),
+      fakeEngines({ layout: new FakeLayoutReader({ failWith: failure }), structure: new FakePdfStructureTool({ scanned: NOT_SCANNED }) }),
+    );
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: failure }) });
+    expect(output).toBeUndefined();
+  });
+
+  it('converts a PDF exactly at the upload cap, and refuses one a byte over it (FR-221)', async () => {
+    const cap = 200_000;
+    const atCap = pdfDocument([{ text: ['at the cap'] }], { exactBytes: cap });
+    expect(atCap.length).toBe(cap);
+    const engines = () => fakeEngines({ structure: new FakePdfStructureTool({ scanned: NOT_SCANNED }) });
+    expect((await converted(atCap, engines(), cap)).status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    const over = pdfDocument([{ text: ['over the cap'] }], { exactBytes: cap + 1 });
+    expect((await converted(over, engines(), cap)).refused).toEqual(createError('FileTooLarge', { limitBytes: cap, actualBytes: cap + 1 }));
+  });
+
+  it('refuses anything but a PDF at upload', async () => {
+    service = testService({ now: Date.now });
+    expect(await submit(service.jobs, 'pdf-to-excel', docx())).toMatchObject({
       ok: false,
       error: { kind: 'UnsupportedFormat', detail: { detected: 'docx', accepted: ['pdf'] } },
     });

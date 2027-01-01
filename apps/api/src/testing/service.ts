@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { FakeDocumentConverter, FakeJobSandbox, FakeOcrEngine, FakePageRasterizer, FakePdfStructureTool } from '@misterpdf/engines/fakes';
+import { FakeDocumentConverter, FakeJobSandbox, FakeLayoutReader, FakeOcrEngine, FakePageRasterizer, FakePdfStructureTool } from '@misterpdf/engines/fakes';
 
 import { JobService, type JobServiceSettings } from '../services/jobs/service.js';
 import type { Engines } from '../services/jobs/worker.js';
@@ -76,6 +76,7 @@ export function fakeEngines(overrides: Partial<Engines> = {}): Engines {
     structure: new FakePdfStructureTool(),
     ocr: new FakeOcrEngine(),
     rasterizer: new FakePageRasterizer(),
+    layout: new FakeLayoutReader(),
     ocrLanguages: ['english', 'urdu'],
     ...overrides,
   };

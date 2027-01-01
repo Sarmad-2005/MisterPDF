@@ -4,8 +4,8 @@
  * Refuses to start without a working sandbox and working engines: there is no unisolated
  * way to run a job, so a host whose container runtime is missing, stopped, or lacks the
  * image runs no jobs at all, and says so with a non-zero exit for the supervisor to report.
- * The engines are checked the same way, inside the image, so a worker that would fail
- * every conversion never claims one.
+ * The engines are checked the same way, inside their images, so a worker that would fail
+ * a conversion never claims one.
  */
 
 import { startWorker } from '../services/jobs/worker.js';
@@ -20,6 +20,8 @@ const checks = [
   ['the office conversion engine', await available.converter.availability(call)],
   ['the PDF structure engine', await available.structure.availability(call)],
   ['the OCR engine', await available.ocr.availability(call)],
+  ['the page rasteriser', await available.rasterizer.availability(call)],
+  ['the layout engine', await available.layout.availability(call)],
 ] as const;
 for (const [what, availability] of checks) {
   if (!availability.available) {

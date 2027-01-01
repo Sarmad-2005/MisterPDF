@@ -15,21 +15,26 @@
  * failed as `Timeout`. OCR is three or four engine calls under the same deadline: find the
  * scans, draw those whose pictures the structure engine does not decode, recognise them, lay
  * the text over them. A conversion from PDF is three as well: read the
- * document's properties, check it is not all scans, convert.
+ * document's properties, check it is not all scans, convert. PDF to Excel is the same three,
+ * with the layout engine recognising the tables in place of the converter, and the workbook
+ * written here rather than by an engine (FR-203).
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { createError, type ToolError } from '@misterpdf/core';
+import { createError, en, interpolate, type ToolError } from '@misterpdf/core';
 import {
   OFFICE_FORMATS,
   SCRATCH_INPUT,
   SCRATCH_OUTPUT,
+  sheetTables,
+  workbookOf,
   type DocumentConverter,
   type EngineCall,
   type OfficeFormat,
   type JobSandbox,
+  type LayoutReader,
   type OcrEngine,
   type PageRasterizer,
   type PdfStructureTool,
@@ -48,6 +53,8 @@ export interface Engines {
   readonly ocr: OcrEngine;
   /** Draws the scanned pages whose pictures the structure engine does not decode (FR-208). */
   readonly rasterizer: PageRasterizer;
+  /** Recognises a document's tables, for PDF to Excel (FR-203). */
+  readonly layout: LayoutReader;
   /** What every scanned page is recognised in (`ENGINE_OCR_LANGUAGES`, FR-208). */
   readonly ocrLanguages: readonly RecognitionLanguage[];
 }
@@ -176,19 +183,58 @@ async function ocrPdf(engines: Engines, job: ClaimedJob, call: EngineCall): Prom
  * No provenance step follows: the office package the converter returns already names no
  * software and carries exactly these properties (see `DocumentConverter.convert`).
  */
-async function pdfToOffice(engines: Engines, job: ClaimedJob, to: OfficeFormat, call: EngineCall): Promise<Ending> {
-  const document = new Uint8Array(await readFile(path.join(job.scratch, SCRATCH_INPUT)));
-  const properties = await engines.structure.information({ document }, call);
-  if (properties.status !== 'completed') return properties;
+/**
+ * Why a PDF cannot be converted to an office format because every page is a scan, or
+ * `undefined` if some page has text. A scan converted as it is gives pictures of the pages,
+ * which looks right and is useless (FR-205, OI-04).
+ */
+async function allScanned(engines: Engines, job: ClaimedJob, document: Uint8Array, call: EngineCall): Promise<Ending | undefined> {
   const scanned = await engines.structure.scannedPages({ document }, call);
   if (scanned.status !== 'completed') return scanned;
   const { pageCount, pages, undecoded, unreadable } = scanned.value;
   if (pageCount > 0 && pages.length + undecoded.length + unreadable === pageCount) {
     return { status: 'failed', error: createError('UnsupportedFormat', { detected: 'pdf', accepted: job.operation.accepts, feature: 'scanned-document' }) };
   }
+  return undefined;
+}
+
+async function pdfToOffice(engines: Engines, job: ClaimedJob, to: OfficeFormat, call: EngineCall): Promise<Ending> {
+  const document = new Uint8Array(await readFile(path.join(job.scratch, SCRATCH_INPUT)));
+  const properties = await engines.structure.information({ document }, call);
+  if (properties.status !== 'completed') return properties;
+  const refusal = await allScanned(engines, job, document, call);
+  if (refusal !== undefined) return refusal;
   const converted = await engines.converter.convert({ document, conversion: { from: 'pdf', to }, properties: properties.value }, call);
   if (converted.status !== 'completed') return converted;
   await writeFile(path.join(job.scratch, SCRATCH_OUTPUT), converted.value, { mode: 0o600 });
+  return COMPLETED;
+}
+
+/**
+ * PDF to Excel: the tables the layout engine recognises, one sheet each, named for the page
+ * each is on. A document in which it recognises none is refused, not answered with an empty
+ * workbook (FR-203).
+ */
+async function pdfToSpreadsheet(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
+  const document = new Uint8Array(await readFile(path.join(job.scratch, SCRATCH_INPUT)));
+  const properties = await engines.structure.information({ document }, call);
+  if (properties.status !== 'completed') return properties;
+  const refusal = await allScanned(engines, job, document, call);
+  if (refusal !== undefined) return refusal;
+  const recognised = await engines.layout.tables({ document }, call);
+  if (recognised.status !== 'completed') return recognised;
+  const tables = sheetTables(recognised.value);
+  if (tables.length === 0) {
+    return { status: 'failed', error: createError('UnsupportedFormat', { detected: 'pdf', accepted: job.operation.accepts, feature: 'no-tables' }) };
+  }
+  const onPage = new Map<number, number>();
+  const sheetNames = tables.map(({ pageNumber }) => {
+    const table = (onPage.get(pageNumber) ?? 0) + 1;
+    onPage.set(pageNumber, table);
+    return interpolate(en['tool.pdf-to-excel.output.sheet-name'], { page: pageNumber, table });
+  });
+  const workbook = workbookOf({ tables, sheetNames, properties: properties.value });
+  await writeFile(path.join(job.scratch, SCRATCH_OUTPUT), workbook, { mode: 0o600 });
   return COMPLETED;
 }
 
@@ -203,6 +249,8 @@ function execute(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<E
       return ocrPdf(engines, job, call);
     case 'pdf-to-office':
       return pdfToOffice(engines, job, execution.to, call);
+    case 'pdf-to-spreadsheet':
+      return pdfToSpreadsheet(engines, job, call);
     default: {
       // A kind added to `Execution` without a case here does not compile. At runtime,
       // `runJob` records the throw as `Internal`.

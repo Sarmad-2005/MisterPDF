@@ -748,7 +748,14 @@ export type ScanUiStringId =
   | 'tool.scan-to-pdf.ui.size.letter'
   | 'tool.scan-to-pdf.ui.size.fit';
 
+/**
+ * Text a server-tier tool writes into the document it produces, rather than onto the page.
+ * Still the catalogue's, because a sheet name is read by the user like any other word.
+ */
+export type OutputStringId = 'tool.pdf-to-excel.output.sheet-name';
+
 export type StringId =
+  | OutputStringId
   | ScanUiStringId
   | CompareUiStringId
   | ErrorStringId

@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Open issue | OI-04, validation of ASM-05 |
-| Status | **Closed for the current engine: ASM-05 does not hold for PDF to Word.** Holds for PDF to PowerPoint. PDF to Excel has no engine. Docling evaluated for both: see [Docling](#docling-fr-201-and-fr-203) |
+| Status | **Closed for the current engine: ASM-05 does not hold for PDF to Word.** Holds for PDF to PowerPoint. PDF to Excel is built on Docling (see [Docling](#docling-fr-201-and-fr-203) and [As built](#fr-203-as-built)). PDF to Word on Docling is next |
 | Date | 2027-01-01 |
 | Owner | Engineering |
 | Due | Before Phase 2 implementation |
@@ -230,7 +230,7 @@ bound by them.
 | FR-202, FR-204, FR-206 | Already shipped; not re-measured | Finding 3 (fonts) applies to them |
 | **FR-205** | **Passes** | Can be built on LibreOffice now, with the scrub (finding 2) and a scan refusal |
 | **FR-201** | **Fails** | Building the interface on this engine ships the outcome ASM-05 names. Needs a decision |
-| **FR-203** | **No engine** | Needs an engine: a new capability and an addition to the image. Needs a decision. Docling passed on H.4.1 |
+| **FR-203** | **No engine** | Docling passed on H.4.1, and FR-203 is built on it: see [As built](#fr-203-as-built) |
 
 The options for FR-201 are the project owner's to choose. They are not re-argued here:
 
@@ -394,6 +394,40 @@ of the document and silent omissions. Whether an editable document in plain styl
 what users mean by "PDF to Word" is the owner's call. A user who chose this tool to edit
 their CV would probably rather have it than a hundred text boxes, and would notice the
 missing skills only if they compared the two.
+
+### FR-203 as built
+
+Built on Docling as above, with these decisions:
+
+- **A second image**, `docker/layout`: Docling, CPU-only PyTorch and two models (Heron
+  layout and TableFormer), pinned package by package. It is 1.2 GB compressed, against the
+  evaluation image's 1.8 GB, because the unused code-and-formula, picture and OCR models
+  are left out. Its build refuses a Python package that declares a copyleft licence.
+- **Two cores** (`ENGINE_LAYOUT_CPU_MILLIS=2000`) and **a 15-page limit**
+  (`ENGINE_LAYOUT_MAX_PAGES`). H.4.1's 11 pages took 64 to 66 s under production
+  limits, about 6 s a page with the models' loading. A longer document is refused from its
+  page count before any model loads, as `too-many-pages`, with a message that points to
+  Split PDF.
+- **ACCURATE table mode, no OCR, one page in flight**, as measured.
+- **The workbook is ours.** Docling returns cells. `packages/engines/src/office` turns them
+  into numbers with the document's own formatting, folds a sign split from its value, keeps
+  spanning headers merged, drops empty tables, and writes the `.xlsx` with no part that
+  names a writer. openpyxl reads it back, figures typed as numbers, in the suite.
+- **Refusals instead of empty output:** every page a scan is `scanned-document`; no table
+  found is `no-tables`.
+
+Two more limitations were found while writing the suite, on ruled tables drawn by hand:
+
+- **A narrow table is not found at all.** Three short columns about 150 points wide were
+  missed with four rows and with eight, with or without a heading. The same table with its
+  columns widened to report width was found. Docling finds tables by how the page looks,
+  and a small one reads as text.
+- **The header row is not always marked.** On H.4.1, Docling marked one to three header
+  rows on every table. On the drawn tables, with a bold, shaded first row, it marked none.
+  So the header styling and the frozen header row the workbook gives are a best case, not
+  a promise.
+
+The route says that the result depends on the table, and to check it against the PDF.
 
 ---
 

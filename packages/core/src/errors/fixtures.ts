@@ -72,6 +72,9 @@ export const ERROR_BRANCH_FIXTURES: readonly ToolError[] = Object.freeze([
   createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'unreadable-scan' }),
   // FR-205: what a conversion from PDF to an office format refuses.
   createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'scanned-document' }),
+  // FR-203: what PDF to Excel refuses.
+  createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'too-many-pages' }),
+  createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'no-tables' }),
   // Single accepted format: exercises the list formatter's one-item path.
   createError('UnsupportedFormat', { detected: 'zip', accepted: ['pdf'] }),
   // Under two minutes: seconds rather than minutes.

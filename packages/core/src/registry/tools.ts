@@ -615,6 +615,21 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-203: a PDF in, a spreadsheet out, one sheet per table. Tables are recognised by a
+  // layout model rather than read from the file, because a PDF does not record them; the
+  // route says plainly that how well it works depends on the document. A PDF with no table,
+  // or every page a scan, is refused rather than answered with an empty workbook.
+  Object.freeze({
+    id: 'pdf-to-excel',
+    path: '/pdf-to-excel',
+    category: 'convert',
+    tier: 'server',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

@@ -54,6 +54,7 @@ import {
   type ScannedDocument,
   type StructureRequest,
 } from '../capabilities/pdf-structure-tool.js';
+import type { LayoutReader, LayoutRequest, RecognisedTable } from '../capabilities/layout-reader.js';
 import { rasterRefusal, type PageImage, type PageRasterizer, type RasterRequest } from '../capabilities/page-rasterizer.js';
 import { isEncryptedPdf } from '../inspection/encryption.js';
 import { pngOf } from '../images/png.js';
@@ -405,6 +406,64 @@ export class FakePageRasterizer implements PageRasterizer {
         status: 'completed',
         value: request.pages.map((page) => ({ ...page, image: ONE_PIXEL, format: 'png' as const, widthPx: 1, heightPx: 1 })),
       };
+    });
+  }
+}
+
+export interface FakeLayoutReaderOptions extends FakeBehaviour {
+  /** The tables it "recognises" in every document. One two-by-two table, by default. */
+  readonly tables?: readonly RecognisedTable[];
+  /** Refuse a document with more pages than this, as the real adapter does. Unbounded, by default. */
+  readonly maxPages?: number;
+}
+
+/**
+ * Pages in a test document, counted as page objects in its bytes. The suites' documents are
+ * written without object streams, so this is exact for them, and it is all a fake needs.
+ */
+function pageCountOf(document: Uint8Array): number {
+  return Buffer.from(document).toString('latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
+}
+
+/** A two-column table with a header row and one row of figures. */
+export const FAKE_TABLE: RecognisedTable = Object.freeze({
+  pageNumber: 1,
+  rows: 2,
+  columns: 2,
+  cells: [
+    { row: 0, column: 0, rowSpan: 1, columnSpan: 1, text: 'Item', header: true },
+    { row: 0, column: 1, rowSpan: 1, columnSpan: 1, text: 'Amount', header: true },
+    { row: 1, column: 0, rowSpan: 1, columnSpan: 1, text: 'Total', header: false },
+    { row: 1, column: 1, rowSpan: 1, columnSpan: 1, text: '1,234', header: false },
+  ],
+});
+
+/**
+ * A layout reader that finds the same tables in every PDF, and keeps every request. It reads
+ * the page count the way the structure fake does, so the page limit is refused as the real
+ * adapter refuses it.
+ */
+export class FakeLayoutReader implements LayoutReader {
+  readonly capability = 'layout-analysis' as const;
+  readonly requests: LayoutRequest[] = [];
+
+  constructor(private readonly options: FakeLayoutReaderOptions = {}) {}
+
+  availability(): Promise<EngineAvailability> {
+    return Promise.resolve(this.options.availability ?? FAKE_VERSION);
+  }
+
+  tables(request: LayoutRequest, call: EngineCall): Promise<EngineOutcome<readonly RecognisedTable[]>> {
+    const refusal = !startsWithPdfHeader(request.document)
+      ? corruptHeader()
+      : isEncryptedPdf(request.document)
+        ? createError('PasswordRequired', {})
+        : this.options.maxPages !== undefined && pageCountOf(request.document) > this.options.maxPages
+          ? createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'too-many-pages' })
+          : undefined;
+    return answer(call, this.options, refusal, () => {
+      this.requests.push(request);
+      return { status: 'completed', value: this.options.tables ?? [FAKE_TABLE] };
     });
   }
 }

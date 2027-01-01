@@ -220,7 +220,7 @@ A pnpm workspace. `apps/*` are deployables; `packages/*` are libraries.
 | `packages/core` | Tool contract, tool registry, error taxonomy, page ranges, output-name derivation, the analytics event, shared types. The registry is what routes and metadata are generated from (INV-5) |
 | `packages/tools-client` | Client tool modules that run in the browser, off the main thread. `src/pdf-lib/` is the shared engine module every pdf-lib tool uses; `src/engines/` is the browser tier's engine boundary, the only place the qpdf-wasm structure engine is loaded, reached by capability (`encryptDocument`, `decryptDocument`); `src/testing/` is the shared harness and the proofs generated for every tool: INV-1, INV-6, and that the tool writes no engine stamp into the user's document |
 | `packages/archive` | The one ZIP packer, reachable from both the tool tier and the interface tier (D-10) |
-| `packages/engines` | Server engine adapters; the only place an engine library is imported or a binary is spawned (INV-2). Includes the job sandbox (`sandbox/container.ts`): every server job, and every engine program an adapter starts, runs in its own container with no network, through the `Launcher` the adapter is given (FR-227). The image is `docker/engines/Dockerfile` |
+| `packages/engines` | Server engine adapters; the only place an engine library is imported or a binary is spawned (INV-2). Includes the job sandbox (`sandbox/container.ts`): every server job, and every engine program an adapter starts, runs in its own container with no network, through the `Launcher` the adapter is given (FR-227). The image is `docker/engines/Dockerfile`, and Docling's is `docker/layout/Dockerfile` |
 | `packages/ui` | The interface half of the kernel: intake, the run lifecycle (`runTool`, `useToolRun`), progress, result delivery, error presentation |
 | `packages/config` | The one typed, validated config object (INV-4) |
 | `scripts` | Build and check scripts: the licence gate and the INV-4 config gate |
@@ -435,6 +435,7 @@ preference: a session that has to re-derive it will re-derive it differently.
 | Encryption, AES-256, linearisation | **qpdf-wasm** (Apache-2.0) | Loaded lazily, on the routes that need it. pdf-lib cannot do AES-256, which FR-116 and FR-117 require |
 | Server job store | **SQLite**, Node's built-in binding | Job records, quota counters and operator settings for every process on a host, with no new dependency. Never file content (DC-08). Multi-host deployment needs a networked store behind the same `JobStore` shape |
 | Job isolation | **Docker** (Apache-2.0) | One container per job: `--network none`, non-root, read-only, cgroup limits. No unisolated fallback exists |
+| Table recognition | **Docling** (MIT), in its own image (`docker/layout`) | A PDF does not record its tables, so FR-203 needs a layout model; LibreOffice cannot export a PDF to a spreadsheet at all (OI-04). Two cores and a page limit, so a job fits 120 s |
 
 ### Why Astro does not compromise INV-1
 

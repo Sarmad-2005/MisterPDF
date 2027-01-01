@@ -27,17 +27,23 @@ import { TEST_SANDBOX_ENDPOINT } from './sandbox.js';
 
 /** The engines image as CI builds it. Built locally, never pulled. */
 export const TEST_ENGINES_IMAGE = 'misterpdf-engines:test'; // config-exempt: the suites' own image tag, built by CI
+/** The layout image (`docker/layout/Dockerfile`) as CI builds it. */
+export const TEST_LAYOUT_IMAGE = 'misterpdf-layout:test'; // config-exempt: the suites' own image tag, built by CI
 
 type ImageProgram = Exclude<EngineProgram, 'isolation'>;
 
-/** Where each program is inside the engines image. */
+/** Where each program is inside its image. */
 const IN_IMAGE: Readonly<Record<ImageProgram, string>> = {
   'pdf-structure': '/usr/bin/qpdf',
   'office-conversion': '/usr/bin/soffice',
   ocr: '/usr/bin/tesseract',
   'html-render': '/usr/bin/chromium',
   rasterize: '/usr/local/bin/misterpdf-pages',
+  'layout-analysis': '/usr/local/bin/misterpdf-layout',
 };
+
+/** The image each program is in: the engines image, but for Docling, which has its own. */
+const imageOf = (program: ImageProgram): string => (program === 'layout-analysis' ? TEST_LAYOUT_IMAGE : TEST_ENGINES_IMAGE);
 
 /** Room for a browser or an office suite, which start many processes and threads. */
 const SUITE_LIMITS = {
@@ -56,23 +62,28 @@ export interface EngineHost {
   launcher(workRoot: string): Launcher;
 }
 
-let runtime: Promise<string | undefined> | undefined;
+const runtimes = new Map<string, Promise<string | undefined>>();
 
-/** The Docker client, if its daemon answers and the engines image is present. */
-function containerRuntime(): Promise<string | undefined> {
-  runtime ??= (async () => {
-    const client = installedProgram('isolation');
-    if (client === undefined) return undefined;
-    const call = { cwd: '/', signal: new AbortController().signal, timeoutMs: PROBE_TIMEOUT_MS };
-    const image = await run({ executable: client, args: ['--host', TEST_SANDBOX_ENDPOINT, 'image', 'inspect', '--format', '{{.Id}}', TEST_ENGINES_IMAGE], ...call });
-    return image.exitCode === 0 ? client : undefined;
-  })();
+/** The Docker client, if its daemon answers and `image` is present. */
+function containerRuntime(image: string): Promise<string | undefined> {
+  let runtime = runtimes.get(image);
+  if (runtime === undefined) {
+    runtime = (async () => {
+      const client = installedProgram('isolation');
+      if (client === undefined) return undefined;
+      const call = { cwd: '/', signal: new AbortController().signal, timeoutMs: PROBE_TIMEOUT_MS };
+      const found = await run({ executable: client, args: ['--host', TEST_SANDBOX_ENDPOINT, 'image', 'inspect', '--format', '{{.Id}}', image], ...call });
+      return found.exitCode === 0 ? client : undefined;
+    })();
+    runtimes.set(image, runtime);
+  }
   return runtime;
 }
 
 /** Both hosts for one engine program, each with its executable if it is available there. */
 export async function engineHosts(program: ImageProgram): Promise<readonly EngineHost[]> {
-  const client = await containerRuntime();
+  const image = imageOf(program);
+  const client = await containerRuntime(image);
   const instance = `engine-suite-${randomBytes(6).toString('hex')}`;
   return [
     { name: 'host', executable: installedProgram(program), launcher: () => HOST_LAUNCHER },
@@ -83,7 +94,7 @@ export async function engineHosts(program: ImageProgram): Promise<readonly Engin
         new ContainerLauncher({
           runtime: client ?? '',
           endpoint: TEST_SANDBOX_ENDPOINT,
-          image: TEST_ENGINES_IMAGE,
+          image,
           clientRoot: workRoot,
           instance,
           ...SUITE_LIMITS,

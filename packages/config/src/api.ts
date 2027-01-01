@@ -84,6 +84,18 @@ export interface EnginesConfig {
   /** `ENGINE_RASTERIZE`: what draws a PDF's pages, for scans the structure engine does not decode. */
   readonly rasterize: 'pdfium';
   readonly rasterizeBinary: string;
+  /** `ENGINE_LAYOUT`: what reads a page's tables, for PDF to Excel (FR-203). */
+  readonly layout: 'docling';
+  readonly layoutBinary: string;
+  /**
+   * The image the layout engine runs in (`ENGINE_LAYOUT_IMAGE`): a second one, because it is
+   * four times the engines image and only these jobs need it. Pinned like `API_SANDBOX_IMAGE`.
+   */
+  readonly layoutImage: string;
+  /** Its CPU allowance, in thousandths of a core: table recognition is what a job's time goes on. */
+  readonly layoutCpuMillis: number;
+  /** The most pages one document may have, so a job fits its deadline (OI-04). */
+  readonly layoutMaxPages: number;
 }
 
 export interface ApiConfig {
@@ -132,6 +144,7 @@ const BOUNDS = {
   sandboxMemoryMb: { min: 64, max: 16_384 },
   sandboxCpuMillis: { min: 100, max: 16_000 },
   sandboxPids: { min: 8, max: 4_096 },
+  layoutPages: { min: 1, max: 500 },
   decompressedMb: { min: 1, max: 4_096 },
   archiveDepth: { min: 1, max: 8 },
   archiveEntries: { min: 1, max: 100_000 },
@@ -203,6 +216,11 @@ function readApiConfig(): ApiConfig {
       ),
       rasterize: requiredChoice('ENGINE_RASTERIZE', ['pdfium']),
       rasterizeBinary: requiredAbsolutePath('ENGINE_RASTERIZE_BINARY'),
+      layout: requiredChoice('ENGINE_LAYOUT', ['docling']),
+      layoutBinary: requiredAbsolutePath('ENGINE_LAYOUT_BINARY'),
+      layoutImage: requiredToken('ENGINE_LAYOUT_IMAGE'),
+      layoutCpuMillis: requiredPositiveInteger('ENGINE_LAYOUT_CPU_MILLIS', BOUNDS.sandboxCpuMillis),
+      layoutMaxPages: requiredPositiveInteger('ENGINE_LAYOUT_MAX_PAGES', BOUNDS.layoutPages),
     }),
     decompression: Object.freeze({
       maxBytes:

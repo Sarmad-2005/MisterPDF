@@ -12,7 +12,7 @@ import type { EngineCapability } from '@misterpdf/core';
 
 import { ENGINE_REGISTER } from './register.js';
 
-const CAPABILITIES: readonly EngineCapability[] = ['office-conversion', 'pdf-structure', 'ocr', 'html-render', 'isolation'];
+const CAPABILITIES: readonly EngineCapability[] = ['office-conversion', 'pdf-structure', 'ocr', 'html-render', 'rasterize', 'layout-analysis', 'isolation'];
 
 describe('the engine register', () => {
   const entries = CAPABILITIES.map((capability) => [capability, ENGINE_REGISTER[capability]] as const);
@@ -51,6 +51,7 @@ describe('every real adapter documents itself in code', () => {
     'chromium/chromium.ts',
     'libreoffice/libreoffice.ts',
     'pdfium/pdfium.ts',
+    'docling/docling.ts',
     'qpdf/qpdf.ts',
     'sandbox/container.ts',
     'tesseract/tesseract.ts',

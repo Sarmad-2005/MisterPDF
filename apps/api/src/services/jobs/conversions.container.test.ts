@@ -1,6 +1,6 @@
 /**
  * The conversions against the real engines, each engine program in a container of its
- * own (FR-202, FR-204, FR-205, FR-206, FR-208, FR-227) — through the same job pipeline a request takes.
+ * own (FR-202, FR-203, FR-204, FR-205, FR-206, FR-208, FR-227) — through the same job pipeline a request takes.
  *
  * The metadata evidence FR-800 to FR-802 ask for is read from each output's object graph,
  * by qpdf, never from its bytes. LibreOffice stamps every PDF it writes with its name, its
@@ -9,7 +9,8 @@
  * what reaches the user must carry the input's own title, author, subject and keywords and
  * none of that.
  *
- * Runs where Docker and the engines image are present, which CI guarantees and checks.
+ * Runs where Docker and the engines image are present, and PDF to Excel where the layout image
+ * is too, which CI guarantees and checks.
  */
 
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -19,7 +20,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createError } from '@misterpdf/core';
-import { ALL_PERMISSIONS, LibreOfficeConverter, PdfiumRasterizer, QpdfStructureTool, TesseractOcrEngine } from '@misterpdf/engines';
+import { ALL_PERMISSIONS, DoclingLayoutEngine, LibreOfficeConverter, PdfiumRasterizer, QpdfStructureTool, TesseractOcrEngine } from '@misterpdf/engines';
 import {
   decodePng,
   DESCRIBING_PARTS,
@@ -41,8 +42,10 @@ const office = (await engineHosts('office-conversion')).find((host) => host.name
 const structure = (await engineHosts('pdf-structure')).find((host) => host.name === 'container');
 const ocr = (await engineHosts('ocr')).find((host) => host.name === 'container');
 const raster = (await engineHosts('rasterize')).find((host) => host.name === 'container');
+const layout = (await engineHosts('layout-analysis')).find((host) => host.name === 'container');
 const available = office?.executable !== undefined && structure?.executable !== undefined;
 const recognisable = available && ocr?.executable !== undefined && raster?.executable !== undefined;
+const laidOut = available && layout?.executable !== undefined;
 
 const JOB_MS = 120_000;
 const CLIENT = 'ipv4 198.51.100.9'; // config-exempt: a documentation address (RFC 5737), the quota unit under test
@@ -407,5 +410,176 @@ describe.skipIf(!available)('PDF to PowerPoint through the job pipeline, each en
     const { error, parts } = await converted(atCap);
     expect(error).toBeUndefined();
     expect(slides(parts ?? fail())).toHaveLength(2);
+  }, JOB_MS);
+});
+
+describe.skipIf(!laidOut)('PDF to Excel through the job pipeline, each engine in a container', () => {
+  /** The product's default upload cap, `API_MAX_UPLOAD_MB=25` (FR-221). */
+  const CAP_BYTES = 25 * 1_000_000; // config-exempt: the default cap, restated for a test of it
+  /** And its default decompression allowance, `API_MAX_DECOMPRESSED_MB=250` (SEC-04). */
+  const DECOMPRESSED_BYTES = 250 * 1_000_000; // config-exempt: the default allowance, restated for a test at the cap
+  /** `ENGINE_LAYOUT_MAX_PAGES` and `ENGINE_LAYOUT_CPU_MILLIS` as `.env.example` sets them. */
+  const MAX_PAGES = 15; // config-exempt: the default page limit, restated for a test under it
+  const THREADS = 2; // config-exempt: the default allowance of two cores, restated
+  let workRoot = '';
+  let service: TestService;
+  let engines: Engines;
+  let structureTool: QpdfStructureTool;
+
+  beforeAll(() => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'api-pdf-to-xlsx-'));
+    service = testService({
+      now: Date.now,
+      jobTimeoutMs: JOB_MS,
+      maxUploadBytes: CAP_BYTES,
+      decompression: { maxBytes: DECOMPRESSED_BYTES, maxArchiveDepth: 3, maxArchiveEntries: 1_000, maxPdfNesting: 100 },
+    });
+    const common = { workRoot, timeoutMs: JOB_MS };
+    structureTool = new QpdfStructureTool({ ...common, launcher: structure?.launcher(workRoot) ?? fail(), executable: structure?.executable ?? '' });
+    engines = fakeEngines({
+      structure: structureTool,
+      layout: new DoclingLayoutEngine({
+        ...common,
+        launcher: layout?.launcher(workRoot) ?? fail(),
+        executable: layout?.executable ?? '',
+        maxPages: MAX_PAGES,
+        threads: THREADS,
+      }),
+    });
+  });
+  afterAll(() => {
+    service.dispose();
+    rmSync(workRoot, { recursive: true, force: true });
+  });
+
+  function fail(): never {
+    throw new Error('no container host');
+  }
+
+  /** Run one job; how it ended or why it was refused, and the output's parts if it completed. */
+  async function converted(bytes: Uint8Array) {
+    const submitted = await service.jobs.submit({ operation: 'pdf-to-excel', client: CLIENT, content: pieces(bytes) });
+    if (!submitted.ok) return { error: submitted.error, parts: undefined };
+    const job = service.jobs.claim('worker-a');
+    if (job === undefined) throw new Error('nothing to claim');
+    await runJob(service.jobs, engines, 'worker-a', job, JOB_MS);
+    const ended = service.jobs.status(job.id);
+    const download = await service.jobs.openDownload(submitted.value.downloadToken);
+    if (!download.ok || download.value.kind !== 'ready') {
+      return { error: ended.ok && ended.value.status === 'failed' ? ended.value.error : undefined, parts: undefined };
+    }
+    expect(download.value.format).toBe('xlsx');
+    const output = new Uint8Array(readFileSync(download.value.file));
+    await download.value.release();
+    return { error: undefined, parts: packageParts(output) };
+  }
+
+  const part = (parts: ReturnType<typeof packageParts> | undefined, name: string): string => parts?.get(name)?.content.toString() ?? '';
+  const sheetNames = (parts: ReturnType<typeof packageParts> | undefined): string[] =>
+    [...part(parts, 'xl/workbook.xml').matchAll(/<sheet name="([^"]+)"/g)].map((match) => match[1] ?? '');
+  /** Each cell of a sheet as its reference and what it holds: a number, or inline text. */
+  const cellsOf = (sheet: string): Record<string, number | string> =>
+    Object.fromEntries(
+      [...sheet.matchAll(/<c r="([A-Z]+\d+)"[^>]*>(?:<v>([^<]*)<\/v>|<is><t[^>]*>([^<]*)<\/t><\/is>)<\/c>/g)].map((match) => [
+        match[1] ?? '',
+        match[2] === undefined ? (match[3] ?? '') : Number(match[2]),
+      ]),
+    );
+
+  /** FR-801, FR-802: no part that names a writer, and no entry dated. */
+  function expectNoProvenance(parts: ReturnType<typeof packageParts>): void {
+    expect([...parts.keys()]).not.toContain('docProps/app.xml');
+    for (const [name, entry] of parts) {
+      expect(entry.content.toString(), name).not.toMatch(/docling|openpyxl|libreoffice|<Application>/i);
+      expect([name, entry.time, entry.date]).toEqual([name, 0, 33]);
+    }
+  }
+
+  const TABLE = [
+    ['Region', 'Units', 'Share'],
+    ['North', '1,204', '41.5%'],
+    ['South', '987', '34.0%'],
+    ['East', '(12)', '24.5%'],
+  ];
+
+  it('converts a clean PDF with a table, figures as numbers, carrying its title, author and dates (FR-800)', async () => {
+    const { error, parts } = await converted(
+      pdfDocument([{ text: ['Units by region'], table: TABLE }], {
+        info: { Title: 'Regional units', Author: 'Ayesha Khan', CreationDate: 'D:20261230163000Z', Producer: 'Some Other Program' },
+      }),
+    );
+    expect(error).toBeUndefined();
+    const found = parts ?? fail();
+    expect(sheetNames(found)).toEqual(['Page 1 table 1']);
+    expect(cellsOf(part(found, 'xl/worksheets/sheet1.xml'))).toEqual({
+      A1: 'Region', B1: 'Units', C1: 'Share',
+      A2: 'North', B2: 1204, C2: 0.415,
+      A3: 'South', B3: 987, C3: 0.34,
+      A4: 'East', B4: -12, C4: 0.245,
+    });
+    const core = part(found, 'docProps/core.xml');
+    expect(core).toContain('<dc:title>Regional units</dc:title>');
+    expect(core).toContain('<dc:creator>Ayesha Khan</dc:creator>');
+    expect(core).toContain('<dcterms:created xsi:type="dcterms:W3CDTF">2026-12-30T16:30:00Z</dcterms:created>');
+    expect(core).not.toContain('Some Other Program');
+    expectNoProvenance(found);
+  }, JOB_MS);
+
+  it('converts a PDF with tables on two pages into two sheets, each named for its page', async () => {
+    const { error, parts } = await converted(
+      pdfDocument([
+        { text: ['First quarter'], table: TABLE },
+        { text: ['Second quarter'], table: TABLE },
+      ]),
+    );
+    expect(error).toBeUndefined();
+    expect(sheetNames(parts)).toEqual(['Page 1 table 1', 'Page 2 table 1']);
+  }, JOB_MS);
+
+  it('converts a PDF with a picture beside its table, the table a sheet and the picture left out', async () => {
+    const pixels = new Uint8Array(Array.from({ length: 16 * 16 * 3 }, (_, index) => (index * 37) % 256));
+    const { error, parts } = await converted(pdfDocument([{ text: ['Units by region'], table: TABLE, picture: { pixels, columns: 16, rows: 16 } }]));
+    expect(error).toBeUndefined();
+    expect(sheetNames(parts)).toEqual(['Page 1 table 1']);
+    expect(cellsOf(part(parts, 'xl/worksheets/sheet1.xml'))['B2']).toBe(1204);
+  }, JOB_MS);
+
+  it('refuses a PDF with no table in it, rather than deliver an empty workbook', async () => {
+    const { error, parts } = await converted(pdfDocument([{ text: ['Dear customer', 'Thank you for your order'] }]));
+    expect(error).toEqual(createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'no-tables' }));
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('refuses a password-protected PDF as needing its password', async () => {
+    const locked = await structureTool.encrypt(
+      { document: pdfDocument([{ table: TABLE }]), openPassword: 'open sesame', permissionsPassword: 'owner', permissions: ALL_PERMISSIONS },
+      { signal: new AbortController().signal },
+    );
+    if (locked.status !== 'completed') throw new Error(JSON.stringify(locked));
+    const { error, parts } = await converted(locked.value);
+    expect(error).toEqual(createError('PasswordRequired', {}));
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('refuses a corrupt PDF as corrupt, at upload or at conversion', async () => {
+    const whole = pdfDocument([{ table: TABLE }]);
+    const { error, parts } = await converted(Buffer.concat([whole.subarray(0, 200), Buffer.from('\u0000garbage', 'latin1')]));
+    expect(error?.kind).toBe('CorruptDocument');
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('refuses a PDF whose every page is a scan, naming OCR as the way forward', async () => {
+    const picture = { width: 8, height: 8, channels: 1, bitsPerComponent: 8, data: new Uint8Array(64).fill(200) } as const;
+    const { error, parts } = await converted(scanPdf([{ picture }]));
+    expect(error).toEqual(createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'scanned-document' }));
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('converts a PDF exactly at the 25 MB upload cap (FR-221, PR-09)', async () => {
+    const atCap = pdfDocument([{ text: ['at the cap'], table: TABLE }], { exactBytes: CAP_BYTES });
+    expect(atCap.length).toBe(CAP_BYTES);
+    const { error, parts } = await converted(atCap);
+    expect(error).toBeUndefined();
+    expect(sheetNames(parts)).toEqual(['Page 1 table 1']);
   }, JOB_MS);
 });

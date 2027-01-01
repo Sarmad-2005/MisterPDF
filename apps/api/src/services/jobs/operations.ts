@@ -17,6 +17,9 @@
  * - `pdf-to-office`: the PDF structure engine reads the document's own title, author and
  *   dates and checks that it is not entirely scanned, then the office conversion engine
  *   converts it and writes those properties into the package it returns (FR-205, FR-800).
+ * - `pdf-to-spreadsheet`: the same reading and the same scan check, then the layout engine
+ *   recognises the document's tables, and `packages/engines` writes them as a workbook with
+ *   those properties and nothing about itself (FR-203, FR-800 to FR-802).
  */
 
 import type { FormatId } from '@misterpdf/core';
@@ -26,7 +29,8 @@ export type Execution =
   | { readonly kind: 'program'; readonly program: SandboxProgram }
   | { readonly kind: 'office-to-pdf' }
   | { readonly kind: 'ocr-pdf' }
-  | { readonly kind: 'pdf-to-office'; readonly to: OfficeFormat };
+  | { readonly kind: 'pdf-to-office'; readonly to: OfficeFormat }
+  | { readonly kind: 'pdf-to-spreadsheet' };
 
 export interface Operation {
   readonly id: string;
@@ -68,9 +72,11 @@ const ALL: readonly Operation[] = [
   { id: 'powerpoint-to-pdf', accepts: ['pptx', 'ppt', 'odp'], execution: OFFICE_TO_PDF, outputFormat: toPdf },
   // FR-208
   { id: 'ocr-pdf', accepts: ['pdf'], execution: { kind: 'ocr-pdf' }, outputFormat: toPdf },
-  // FR-205. FR-201 and FR-203 are not here: OI-04 found the engine's Word output unusable and
-  // that it has no spreadsheet output at all (docs/OI-04-findings.md).
+  // FR-205. FR-201 is not here: OI-04 found the office engine's Word output unusable
+  // (docs/OI-04-findings.md).
   { id: 'pdf-to-powerpoint', accepts: ['pdf'], execution: { kind: 'pdf-to-office', to: 'pptx' }, outputFormat: () => 'pptx' },
+  // FR-203. Not the office engine, which has no spreadsheet output from PDF at all (OI-04).
+  { id: 'pdf-to-excel', accepts: ['pdf'], execution: { kind: 'pdf-to-spreadsheet' }, outputFormat: () => 'xlsx' },
 ];
 
 export const OPERATIONS: ReadonlyMap<string, Operation> = new Map(ALL.map((operation) => [operation.id, operation]));

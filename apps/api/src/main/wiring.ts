@@ -10,6 +10,7 @@ import { apiConfig, type ApiConfig } from '@misterpdf/config/api';
 import {
   ContainerJobSandbox,
   ContainerLauncher,
+  DoclingLayoutEngine,
   LibreOfficeConverter,
   PdfiumRasterizer,
   QpdfStructureTool,
@@ -20,6 +21,8 @@ import { JobService } from '../services/jobs/service.js';
 import type { Engines } from '../services/jobs/worker.js';
 
 export const config: ApiConfig = apiConfig;
+
+const MILLIS_PER_CORE = 1_000; // config-exempt: unit conversion, not a tunable limit
 
 export function jobService(): JobService {
   mkdirSync(config.workDir, { recursive: true, mode: 0o700 });
@@ -76,6 +79,20 @@ export function engines(): Engines {
       ...common,
       executable: config.engines.rasterizeBinary,
       maxPageBytes: config.decompression.maxBytes,
+    }),
+    layout: new DoclingLayoutEngine({
+      ...common,
+      // Its own image and CPU allowance, under every other limit the sandbox sets.
+      launcher: new ContainerLauncher({
+        ...config.sandbox,
+        image: config.engines.layoutImage,
+        cpuMillis: config.engines.layoutCpuMillis,
+        clientRoot: engineRoot,
+        instance: instance(),
+      }),
+      executable: config.engines.layoutBinary,
+      maxPages: config.engines.layoutMaxPages,
+      threads: Math.ceil(config.engines.layoutCpuMillis / MILLIS_PER_CORE),
     }),
     ocrLanguages: config.engines.ocrLanguages,
   };

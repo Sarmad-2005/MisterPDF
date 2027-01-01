@@ -94,7 +94,7 @@ const XML_ESCAPES: Readonly<Record<string, string>> = { '&': '&amp;', '<': '&lt;
  * controls other than tab and line ends, are dropped. A PDF string can contain them, and
  * a part carrying one is a part Word refuses to open.
  */
-function xmlText(value: string): string {
+export function xmlText(value: string): string {
   // eslint-disable-next-line no-control-regex -- the control characters are what is being removed
   return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[&<>"']/g, (c) => XML_ESCAPES[c] ?? c);
 }
@@ -194,8 +194,8 @@ function contentOf(entry: Entry): string {
   throw new UnreadablePackage();
 }
 
-/** A new entry for `name`, deflated, with no data descriptor and the epoch for its time. */
-function replaced(entry: Entry, content: string): Entry {
+/** A new entry for `entry.name`, deflated, with no data descriptor and the epoch for its time. */
+function replaced(entry: Pick<Entry, 'name'>, content: string): Entry {
   const raw = Buffer.from(content, 'utf8');
   const data = deflateRawSync(raw);
   const name = Buffer.from(entry.name, 'utf8');
@@ -247,7 +247,20 @@ function rewritten(document: Uint8Array, rewrite: PackageRewrite): Uint8Array {
     if (THEME_PART.test(entry.name)) return replaced(entry, withoutEngineNames(contentOf(entry), rewrite.engineNames));
     return entry;
   });
+  return assembled(parts);
+}
 
+/**
+ * A new package holding exactly `parts`, in order, each deflated and dated at the ZIP epoch.
+ * For a package this system writes itself rather than one an engine wrote, so there is no
+ * stamp to take out: nothing goes in that the caller did not name.
+ */
+export function packageOf(parts: readonly { readonly name: string; readonly content: string }[]): Uint8Array {
+  return assembled(parts.map((part) => replaced(part, part.content)));
+}
+
+/** The entries as one archive, every timestamp the ZIP epoch. */
+function assembled(parts: readonly Entry[]): Uint8Array {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;

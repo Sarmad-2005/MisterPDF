@@ -63,11 +63,12 @@ const EXPECTATIONS = exact<InputExpectation>()([
 const FEATURES = exact<DocumentFeature>()([
   'xfa-form', 'no-form-fields', 'no-text-layer', 'expands-beyond-limit', 'nesting-too-deep',
   'document-type-declaration', 'no-scanned-pages', 'unreadable-scan', 'scanned-document',
+  'too-many-pages', 'no-tables',
 ]);
 const CORRUPTION_STAGES = exact<CorruptionStage>()(['header', 'cross-reference-table', 'page-tree', 'stream']);
 const MEMORY_STAGES = exact<MemoryStage>()(['load', 'process', 'assemble']);
 const CAPABILITIES = exact<EngineCapability>()([
-  'office-conversion', 'pdf-structure', 'ocr', 'html-render', 'rasterize', 'isolation',
+  'office-conversion', 'pdf-structure', 'ocr', 'html-render', 'rasterize', 'layout-analysis', 'isolation',
 ]);
 const REFUSALS = exact<EngineRefusal>()(['unsandboxed-outside-container']);
 const RATE_SCOPES = exact<RateLimitScope>()(['ip-address', 'api-key', 'account']);

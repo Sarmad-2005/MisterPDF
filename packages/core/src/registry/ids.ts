@@ -87,6 +87,9 @@ export const TOOL_IDS = [
   // FR-205. The first conversion from PDF to an office format; OI-04 settled that LibreOffice's
   // output is fit for slides, where it was not for Word (docs/OI-04-findings.md).
   'pdf-to-powerpoint',
+  // FR-203. Tables read by a layout model (Docling) in an image of its own, and written as a
+  // spreadsheet by `packages/engines`; OI-04 found every figure of its test report right.
+  'pdf-to-excel',
 ] as const;
 
 /** A tool the product ships. */

@@ -60,6 +60,12 @@ export { RECOGNITION_LANGUAGES } from './capabilities/ocr-engine.js';
 
 export type { PageDrawing, PageImage, PageRasterizer, RasterRequest } from './capabilities/page-rasterizer.js';
 
+export type { LayoutReader, LayoutRequest, RecognisedCell, RecognisedTable } from './capabilities/layout-reader.js';
+export type { CellValue, NumberStyle, SheetCell, SheetTable } from './office/tables.js';
+export { sheetTables } from './office/tables.js';
+export type { WorkbookRequest } from './office/workbook.js';
+export { workbookOf } from './office/workbook.js';
+
 export type { HtmlRenderer, RenderPageSize, RenderRequest, RenderSource } from './capabilities/html-renderer.js';
 
 export type { JobSandbox, SandboxJob, SandboxProgram } from './capabilities/job-sandbox.js';
@@ -67,6 +73,8 @@ export { ECHO_PROGRAM, SCRATCH_INPUT, SCRATCH_OUTPUT } from './capabilities/job-
 
 export type { ChromiumSettings } from './chromium/chromium.js';
 export { ChromiumHtmlRenderer } from './chromium/chromium.js';
+export type { DoclingSettings } from './docling/docling.js';
+export { DoclingLayoutEngine } from './docling/docling.js';
 export type { LibreOfficeSettings } from './libreoffice/libreoffice.js';
 export { LibreOfficeConverter } from './libreoffice/libreoffice.js';
 export type { PdfiumSettings } from './pdfium/pdfium.js';

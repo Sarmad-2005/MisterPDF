@@ -12,7 +12,7 @@ environment through `@misterpdf/config/api` (every variable is in `.env.example`
 | Process | Does |
 | --- | --- |
 | `node dist/server.js` | HTTP surface, and the retention sweep on its own timer (FR-226) |
-| `node dist/worker.js` | Claims jobs and runs each in its own container. Refuses to start unless the sandbox and every engine answer, inside the engines image |
+| `node dist/worker.js` | Claims jobs and runs each in its own container. Refuses to start unless the sandbox and every engine answer, inside the engines image and the layout image |
 | `node dist/settings.js` | Operator settings that change at runtime, without a restart (FR-228, DC-09) |
 
 Any number of servers and workers may run over one `QUEUE_URL`. That store is the only
@@ -45,6 +45,7 @@ deadline whatever state it is in, plus anything no record accounts for (FR-225, 
 | `powerpoint-to-pdf` | pptx, ppt, odp | FR-206 |
 | `ocr-pdf` | pdf | FR-208. Scans qpdf does not decode (fax, JBIG2, JPEG 2000) are drawn by PDFium and read like the rest |
 | `pdf-to-powerpoint` | pdf | FR-205. A PDF whose every page is a scan is refused as `scanned-document` |
+| `pdf-to-excel` | pdf | FR-203. Docling, in the layout image (`ENGINE_LAYOUT_IMAGE`), recognises the tables, and the workbook is written in `packages/engines`. Refused as `scanned-document`, as `too-many-pages` past `ENGINE_LAYOUT_MAX_PAGES`, and as `no-tables` when none is found |
 | `echo` | any document | Returns its input unchanged; proves the pipeline |
 
 A conversion is two engine calls, both within the job's 120 seconds (FR-223), each engine

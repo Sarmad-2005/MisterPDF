@@ -22,6 +22,7 @@ import {
   engineHosts,
   startProgram,
   TEST_ENGINES_IMAGE,
+  TEST_LAYOUT_IMAGE,
   TEST_SANDBOX_ENDPOINT,
   usableSandboxRuntime,
   writeStandInRuntime,
@@ -63,6 +64,9 @@ interface EngineBinaries {
   readonly structure: string;
   readonly ocr: string;
   readonly rasterize: string;
+  readonly layout: string;
+  /** The image the layout program is in, where it has one of its own; else the sandbox's. */
+  readonly layoutImage?: string;
 }
 
 /**
@@ -82,6 +86,7 @@ function standInEngines(directory: string): EngineBinaries {
     // Answers `--list-langs` too, with the same line: the probe reads every word of it.
     ocr: program('tesseract', 'tesseract 5.5.0 eng urd'),
     rasterize: program('misterpdf-pages', 'pypdfium2 5.16.1 (pdfium 8216)'),
+    layout: program('misterpdf-layout', 'docling 2.159.2 (docling-core 2.110.0)'),
   };
 }
 
@@ -121,6 +126,11 @@ function workerEnvironment(where: Deployment, runtime: string, image: string, bi
     ENGINE_OCR_LANGUAGES: 'eng,urd',
     ENGINE_RASTERIZE: 'pdfium',
     ENGINE_RASTERIZE_BINARY: binaries.rasterize,
+    ENGINE_LAYOUT: 'docling',
+    ENGINE_LAYOUT_BINARY: binaries.layout,
+    ENGINE_LAYOUT_IMAGE: binaries.layoutImage ?? image,
+    ENGINE_LAYOUT_CPU_MILLIS: '1000',
+    ENGINE_LAYOUT_MAX_PAGES: '15',
   };
 }
 
@@ -196,11 +206,12 @@ describe('two worker processes over one queue (DC-07)', () => {
 });
 
 // The engines image, because that is what a worker runs jobs in: it refuses to start unless
-// LibreOffice, qpdf, Tesseract and PDFium answer inside it.
+// LibreOffice, qpdf, Tesseract and PDFium answer inside it, and Docling in the layout image.
 const office = (await engineHosts('office-conversion')).find((host) => host.name === 'container');
 const structure = (await engineHosts('pdf-structure')).find((host) => host.name === 'container');
 const ocr = (await engineHosts('ocr')).find((host) => host.name === 'container');
 const rasterize = (await engineHosts('rasterize')).find((host) => host.name === 'container');
+const layout = (await engineHosts('layout-analysis')).find((host) => host.name === 'container');
 const runtimeDir = mkdtempSync(path.join(tmpdir(), 'api-workers-runtime-'));
 roots.push(runtimeDir);
 const runtime = await usableSandboxRuntime(runtimeDir);
@@ -209,6 +220,7 @@ const realEngines =
   structure?.executable === undefined ||
   ocr?.executable === undefined ||
   rasterize?.executable === undefined ||
+  layout?.executable === undefined ||
   runtime === undefined
     ? undefined
     : {
@@ -216,6 +228,8 @@ const realEngines =
         structure: structure.executable,
         ocr: ocr.executable,
         rasterize: rasterize.executable,
+        layout: layout.executable,
+        layoutImage: TEST_LAYOUT_IMAGE,
       };
 
 describe.skipIf(realEngines === undefined)('two worker processes, each job in a real container (FR-227)', () => {

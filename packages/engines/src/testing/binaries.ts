@@ -15,7 +15,7 @@ import { accessSync, constants } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-export type EngineProgram = 'pdf-structure' | 'office-conversion' | 'ocr' | 'html-render' | 'rasterize' | 'isolation';
+export type EngineProgram = 'pdf-structure' | 'office-conversion' | 'ocr' | 'html-render' | 'rasterize' | 'layout-analysis' | 'isolation';
 
 /** Where each program is installed by the package managers developers and CI use. */
 const CANDIDATES: Readonly<Record<EngineProgram, readonly string[]>> = {
@@ -39,6 +39,8 @@ const CANDIDATES: Readonly<Record<EngineProgram, readonly string[]>> = {
   // The engines image's own program over PDFium (`docker/engines/pages.py`). Nobody installs
   // it on a workstation, so its suite runs in the container only.
   rasterize: [],
+  // The layout image's program over Docling (`docker/layout/layout.py`): container only too.
+  'layout-analysis': [],
   // The Docker client. Installed is not usable — the daemon may not be running — so the
   // sandbox suites decide with `usableSandboxRuntime()` rather than with this alone.
   // Docker Desktop's per-user install, last, puts it in ~/.docker/bin when the CLI was not

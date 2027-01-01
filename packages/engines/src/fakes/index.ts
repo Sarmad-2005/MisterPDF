@@ -10,12 +10,15 @@ export type {
   FakeDocumentConverterOptions,
   FakeHtmlRendererOptions,
   FakeJobSandboxOptions,
+  FakeLayoutReaderOptions,
   FakeOcrEngineOptions,
 } from './fakes.js';
 export {
   FakeDocumentConverter,
   FakeHtmlRenderer,
   FakeJobSandbox,
+  FakeLayoutReader,
+  FAKE_TABLE,
   FakeOcrEngine,
   FakePageRasterizer,
   FakePdfStructureTool,

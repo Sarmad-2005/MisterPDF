@@ -45,6 +45,10 @@ export const en: StringCatalogue = Object.freeze({
     'The scanned pages in this PDF are damaged, so we could not read the pictures in them. Scanning the pages again usually works.',
   'error.unsupported-format.cause-feature.scanned-document':
     'Every page of this PDF is a scanned picture, so converting it would give you pictures of the pages with no text you could edit. Make it searchable with OCR PDF first, then convert the result.',
+  'error.unsupported-format.cause-feature.too-many-pages':
+    'This PDF has more pages than we can read for tables in one go. Split it into smaller parts with Split PDF, then convert each part.',
+  'error.unsupported-format.cause-feature.no-tables':
+    "We didn't find any tables in this PDF, so there is nothing to put in a spreadsheet. Tables that are pictures, as in a scan, can't be read.",
   'error.unsupported-format.action-feature': 'Choose a different document.',
 
   'error.file-too-large.cause':
@@ -1482,6 +1486,39 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-powerpoint.faq.3.answer':
     'Their text will be, as separate text boxes. A table does not come back as a PowerPoint table, and a chart does not come back as a chart you can edit the numbers of. Each arrives as the lines, shapes and text that drew it.',
 
+  // FR-203. The SRS marks this the weakest conversion of the set, and the copy says so: a PDF
+  // does not record its tables, so they are recognised, and recognition can miss. The route
+  // sets that expectation before the upload rather than after a disappointing download.
+  'tool.pdf-to-excel.title': 'Convert PDF to Excel online, free | MisterPDF',
+  'tool.pdf-to-excel.meta-description':
+    'Pull the tables out of a PDF into an Excel spreadsheet, one sheet per table, with figures as numbers. Free, no sign-up, and your file is deleted after download.',
+  'tool.pdf-to-excel.heading': 'PDF to Excel',
+  'tool.pdf-to-excel.summary':
+    'Find the tables in a PDF and put each one on its own sheet of an Excel spreadsheet. It works best on tables with clear rows and columns, so check the result against your PDF.',
+  'tool.pdf-to-excel.action': 'Convert to Excel',
+  'tool.pdf-to-excel.steps.heading': 'How to convert a PDF to Excel',
+  'tool.pdf-to-excel.steps.1': 'Choose your PDF, or drag it onto the page.',
+  'tool.pdf-to-excel.steps.2':
+    'Press Convert to Excel. Your file is uploaded, and our server finds the tables on each page.',
+  'tool.pdf-to-excel.steps.3':
+    'Download your spreadsheet and check it against the PDF. The copy on our server is deleted as you download.',
+  'tool.pdf-to-excel.about.heading': 'About converting PDF to Excel',
+  'tool.pdf-to-excel.about.body':
+    'A PDF records where each word is drawn on the page, not which words make up a table. So this tool looks at each page the way you would, works out where the tables are and which text sits in which row and column, and builds a spreadsheet from that. Each table gets its own sheet, named for the page it is on. Figures become numbers, so Excel can add them up, and keep the commas, decimals, percent signs and brackets the PDF showed. Headers that span several columns stay merged. Only the tables are kept: the text around them is not. Tables with ruled lines and one value per cell come out best. A table without lines, one that runs across a page break, or one with cells split over several lines can come out with rows merged or columns shifted, so compare the spreadsheet with the PDF before you rely on it.',
+  'tool.pdf-to-excel.privacy.heading': 'What happens to your file',
+  'tool.pdf-to-excel.privacy.body':
+    'Finding tables in a PDF takes more computing power than a browser has to spare, so this tool uploads your file. It is read in a sealed space with no internet access, and deleted as soon as you download the spreadsheet. If you never download it, an automatic sweep deletes it anyway. We never keep a copy.',
+  'tool.pdf-to-excel.faq.heading': 'Questions',
+  'tool.pdf-to-excel.faq.1.question': 'How large a PDF can I convert?',
+  'tool.pdf-to-excel.faq.1.answer':
+    'Up to {uploadLimit}. Finding tables takes a few seconds a page, so a long PDF can be too long to read in one go. If it is, split out the pages with the tables on them with Split PDF, and convert those.',
+  'tool.pdf-to-excel.faq.2.question': 'Will every table come out right?',
+  'tool.pdf-to-excel.faq.2.answer':
+    'Not always, which is why we suggest checking. The tables are recognised from how the page looks, and a recognition can be wrong: two rows read as one, or a column split in two. It is usually right on clearly ruled tables, such as financial statements, and least reliable on tables drawn without lines.',
+  'tool.pdf-to-excel.faq.3.question': 'Can it read a scanned PDF?',
+  'tool.pdf-to-excel.faq.3.answer':
+    'Not directly. A scan is a picture of the page, with no text in it to put in the cells. Make it searchable with OCR PDF first, then convert the result, and check the figures with particular care: a misread digit is hard to spot.',
+
   // --- The region drawer (FR-122) ---------------------------------------------------------
   //
   // Shared, because none of it names the operation. The whole-page button is the UI-07
@@ -1731,6 +1768,15 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-powerpoint.ui.result.heading': 'Your presentation is ready',
   'tool.pdf-to-powerpoint.ui.result.summary.one': 'Converted {count} PDF to PowerPoint.',
   'tool.pdf-to-powerpoint.ui.result.summary.other': 'Converted {count} PDFs to PowerPoint.',
+  'tool.pdf-to-excel.ui.selection.heading': 'PDF to convert',
+  'tool.pdf-to-excel.ui.progress.stage.process': 'Finding the tables on each page',
+  'tool.pdf-to-excel.ui.progress.stage.assemble': 'Building the spreadsheet',
+  'tool.pdf-to-excel.ui.result.heading': 'Your spreadsheet is ready. Check it against the PDF',
+  'tool.pdf-to-excel.ui.result.summary.one': 'Converted the tables in {count} PDF to Excel.',
+  'tool.pdf-to-excel.ui.result.summary.other': 'Converted the tables in {count} PDFs to Excel.',
+  // The name of each sheet in the workbook PDF to Excel writes: the page its table was found on,
+  // and which table on that page. Excel allows 31 characters and no : \ / ? * [ ].
+  'tool.pdf-to-excel.output.sheet-name': 'Page {page} table {table}',
   'tool.scan-to-pdf.ui.selection.heading': 'Pages to scan',
   'tool.scan-to-pdf.ui.progress.stage.process': 'Finding and straightening each page',
   'tool.scan-to-pdf.ui.progress.stage.assemble': 'Building the PDF',

@@ -153,7 +153,18 @@ export type DocumentFeature =
    * result looks exactly right and is useless, and the user finds that out only after the
    * download. The correction is OCR PDF (FR-208) first.
    */
-  | 'scanned-document';
+  | 'scanned-document'
+  /**
+   * FR-203: the document has more pages than one table extraction can read inside the job's
+   * time limit (OI-04: about 5.6 s a page on two cores). Refused before the engine starts,
+   * rather than after two minutes, so the user learns it at once and can split the document.
+   */
+  | 'too-many-pages'
+  /**
+   * FR-203: no table was found on any page, so a spreadsheet would be empty. Refused rather
+   * than delivered, because an empty workbook looks like a tool that lost the figures.
+   */
+  | 'no-tables';
 
 /**
  * Where a document failed to parse. Structural only: the stage is about the file's
@@ -171,6 +182,8 @@ export type EngineCapability =
   | 'ocr'
   | 'html-render'
   | 'rasterize'
+  /** FR-201, FR-203: reading a page's layout — its tables, headings and reading order. */
+  | 'layout-analysis'
   /** FR-227, SEC-02: the per-job sandbox every server job runs inside. */
   | 'isolation';
 

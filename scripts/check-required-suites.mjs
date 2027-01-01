@@ -30,6 +30,7 @@ const CONTAINER_HOSTED = [
   'packages/engines/src/qpdf/',
   'packages/engines/src/libreoffice/',
   'packages/engines/src/pdfium/',
+  'packages/engines/src/docling/',
   'packages/engines/src/tesseract/',
   'packages/engines/src/chromium/',
 ];

@@ -154,7 +154,7 @@ describe('the user-facing message (UI-10)', () => {
       (error) => error.kind === 'UnsupportedFormat' && error.detail.feature !== undefined,
     );
     // One fixture per feature, so a value added to the union without a fixture shows here.
-    expect(featured).toHaveLength(9);
+    expect(featured).toHaveLength(11);
     const messages = featured.map((error) => renderUserMessage(error, en));
     for (const message of messages) {
       // The contradiction the variant exists to avoid: "can't work with PDF files … PDF".
@@ -170,6 +170,9 @@ describe('the user-facing message (UI-10)', () => {
     expect(messages[5]).toContain('a kind of declaration');
     expect(messages[6]).toContain('None of the pages in this PDF is a scan');
     expect(messages[7]).toContain('pictures in them');
+    expect(messages[8]).toContain('OCR PDF first');
+    expect(messages[9]).toContain('Split PDF');
+    expect(messages[10]).toContain("didn't find any tables");
   });
 });
 
