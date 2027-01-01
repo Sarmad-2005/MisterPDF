@@ -51,13 +51,19 @@ import {
   type EncryptionRequest,
   PROVENANCE_ENTRIES,
   STANDARD_TRAILER_ENTRIES,
+  type PageRotation,
   type PdfStructureTool,
+  type ScannedDocument,
+  type ScannedPage,
   type StructureRequest,
+  type OverlayRequest,
 } from '../capabilities/pdf-structure-tool.js';
 import { completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
 import { launch, type Launcher } from '../process/launcher.js';
 import type { RunResult } from '../process/run.js';
 import { withWorkspace } from '../process/workspace.js';
+import { pngOf } from '../images/png.js';
+import { dotsPerInchOf, fillsBox, objectNumber, placementOf, planScan } from './scan.js';
 
 export const QPDF_ENGINE: EngineDescription = Object.freeze({
   capability: 'pdf-structure',
@@ -101,6 +107,11 @@ const INPUT = 'document.pdf'; // config-exempt: file name inside the private wor
 const OUTPUT = 'result.pdf'; // config-exempt: file name inside the private workspace
 const ARGUMENTS = 'arguments'; // config-exempt: file name inside the private workspace
 const PATCH = 'patch.json'; // config-exempt: file name inside the private workspace
+const LAYOUT = 'layout.json'; // config-exempt: file name inside the private workspace
+const STREAM_PREFIX = 'stream'; // config-exempt: prefix of extracted stream files inside the private workspace
+const LAYER = 'layer.pdf'; // config-exempt: file name inside the private workspace
+const UPRIGHT = 'upright.pdf'; // config-exempt: file name inside the private workspace
+const OVERLAID = 'overlaid.pdf'; // config-exempt: file name inside the private workspace
 
 /** qpdf's JSON view of a document, version 2: a header, then objects keyed `obj:N G R`. */
 const JSON_VERSION = '2'; // config-exempt: qpdf JSON format version the adapter reads and writes
@@ -287,12 +298,161 @@ export class QpdfStructureTool implements PdfStructureTool {
     );
   }
 
+
+  /**
+   * Three readings of the document, none of which writes one: its layout as qpdf's JSON, to a
+   * file rather than to standard output, which is only kept to its first 64KB; then the content
+   * streams and pictures of the pages that look like scans, each to a file of its own named by
+   * its object number; then, here, which of those pictures actually fills its page.
+   *
+   * Content streams are extracted decoded ("generalized": Flate and the like), pictures too —
+   * which leaves a JPEG as the JPEG it was, since DCT is not a generalized filter.
+   */
+  scannedPages(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<ScannedDocument>> {
+    return guarded('pdf-structure', call, () =>
+      withWorkspace(this.settings.workRoot, async (directory) => {
+        await writeFile(path.join(directory, INPUT), request.document);
+        const layout = await this.qpdf(directory, [INPUT, LAYOUT, `--json-output=${JSON_VERSION}`, '--json-stream-data=none'], call);
+        if (layout.ending !== undefined) return layout.ending;
+        if (layout.result.exitCode !== EXIT_SUCCESS && layout.result.exitCode !== EXIT_WARNINGS) return this.failure(layout.result);
+        let plan;
+        try {
+          plan = planScan(JSON.parse(await readFile(path.join(directory, LAYOUT), 'utf8')));
+        } catch {
+          plan = undefined;
+        }
+        if (plan === undefined) return failed(createError('CorruptDocument', { stage: 'page-tree' }));
+        if (plan.candidates.length === 0) return completed({ pageCount: plan.pageCount, pages: [], unreadable: plan.unreadable });
+
+        const wanted = [...new Set(plan.candidates.flatMap((page) => [...page.contents, page.image.ref]))];
+        const extracted = await this.qpdf(
+          directory,
+          [
+            `--json=${JSON_VERSION}`,
+            '--json-key=qpdf',
+            ...wanted.map((ref) => `--json-object=${ref}`),
+            '--json-stream-data=file',
+            `--json-stream-prefix=${STREAM_PREFIX}`,
+            '--decode-level=generalized',
+            INPUT,
+          ],
+          call,
+        );
+        if (extracted.ending !== undefined) return extracted.ending;
+        if (extracted.result.exitCode !== EXIT_SUCCESS && extracted.result.exitCode !== EXIT_WARNINGS) return this.failure(extracted.result);
+        const streamOf = async (ref: string): Promise<Uint8Array | undefined> => {
+          try {
+            return new Uint8Array(await readFile(path.join(directory, `${STREAM_PREFIX}-${objectNumber(ref)}`)));
+          } catch {
+            return undefined;
+          }
+        };
+
+        const pages: ScannedPage[] = [];
+        let unreadable = plan.unreadable;
+        for (const candidate of plan.candidates) {
+          const parts = await Promise.all(candidate.contents.map(streamOf));
+          if (parts.some((part) => part === undefined)) continue;
+          // Content streams are concatenated with a separator, as a reader does (ISO 32000-1 7.8.2).
+          const content = new Uint8Array(parts.reduce((total, part) => total + (part?.length ?? 0) + 1, 0));
+          let offset = 0;
+          for (const part of parts) {
+            content.set(part ?? new Uint8Array(), offset);
+            offset += (part?.length ?? 0) + 1;
+            content[offset - 1] = 0x0a;
+          }
+          const placement = placementOf(content, candidate.image.name);
+          if (placement === undefined || !fillsBox(placement, candidate.box)) continue;
+
+          const data = await streamOf(candidate.image.ref);
+          const dotsPerInch = dotsPerInchOf(candidate.image.width, candidate.box);
+          const { encoding, width, height } = candidate.image;
+          const image =
+            data === undefined
+              ? undefined
+              : encoding.kind === 'jpeg'
+                ? data[0] === 0xff && data[1] === 0xd8
+                  ? data
+                  : undefined
+                : pngOf(data, width, height, encoding, dotsPerInch);
+          if (image === undefined) {
+            unreadable += 1;
+            continue;
+          }
+          pages.push({
+            pageNumber: candidate.pageNumber,
+            rotate: candidate.rotate,
+            image,
+            format: encoding.kind === 'jpeg' ? 'jpg' : 'png',
+            dotsPerInch,
+          });
+        }
+        return completed({ pageCount: plan.pageCount, pages, unreadable });
+      }),
+    );
+  }
+
+  /**
+   * qpdf's `--overlay`, with rotation set aside around it.
+   *
+   * qpdf fits an overlay to the page's box, and on a rotated page it also turns the overlay to
+   * match how the page is shown. A text layer belongs with the picture, which is drawn in the
+   * page's own unrotated space, so the pages being covered are set upright first, overlaid,
+   * and given their rotation back — the same value, now on the page itself rather than perhaps
+   * inherited, which a reader shows identically.
+   */
+  overlayTextLayer(request: OverlayRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    if (request.pages.length === 0) return Promise.resolve(failed(createError('InvalidInput', { expectation: 'page-selection' })));
+    return guarded('pdf-structure', call, () =>
+      withWorkspace(this.settings.workRoot, async (directory) => {
+        await writeFile(path.join(directory, INPUT), request.document);
+        await writeFile(path.join(directory, LAYER), request.layer);
+        const step = async (args: readonly string[]): Promise<EngineOutcome<never> | undefined> => {
+          const run = await this.qpdf(directory, args, call);
+          if (run.ending !== undefined) return run.ending;
+          if (run.result.exitCode !== EXIT_SUCCESS && run.result.exitCode !== EXIT_WARNINGS) return this.failure(run.result);
+          return undefined;
+        };
+
+        const rotated = request.pages.filter((page) => page.rotate !== 0);
+        let source = INPUT;
+        if (rotated.length > 0) {
+          const upright = await step([INPUT, `--rotate=0:${rotated.map((page) => page.pageNumber).join(',')}`, UPRIGHT]);
+          if (upright !== undefined) return upright;
+          source = UPRIGHT;
+        }
+        const targets = request.pages.map((page) => page.pageNumber).join(',');
+        const overlaid = await step([
+          source,
+          '--overlay',
+          LAYER,
+          `--to=${targets}`,
+          `--from=1-${request.pages.length}`,
+          '--',
+          rotated.length > 0 ? OVERLAID : OUTPUT,
+        ]);
+        if (overlaid !== undefined) return overlaid;
+        if (rotated.length > 0) {
+          const byAngle = new Map<PageRotation, number[]>();
+          for (const page of rotated) byAngle.set(page.rotate, [...(byAngle.get(page.rotate) ?? []), page.pageNumber]);
+          const restored = await step([OVERLAID, ...[...byAngle].map(([angle, numbers]) => `--rotate=${angle}:${numbers.join(',')}`), OUTPUT]);
+          if (restored !== undefined) return restored;
+        }
+        try {
+          return completed(new Uint8Array(await readFile(path.join(directory, OUTPUT))));
+        } catch {
+          return engineFailure('pdf-structure', null);
+        }
+      }),
+    );
+  }
+
   /** One run of qpdf in a workspace, its arguments read from a file there. */
   private async qpdf(
     directory: string,
     args: readonly string[],
     call: EngineCall,
-  ): Promise<{ readonly result: RunResult; readonly ending: EngineOutcome<Uint8Array> | undefined }> {
+  ): Promise<{ readonly result: RunResult; readonly ending: EngineOutcome<never> | undefined }> {
     await writeFile(path.join(directory, ARGUMENTS), `${args.join('\n')}\n`, { mode: 0o600 });
     const result = await launch(this.settings.launcher, {
       executable: this.settings.executable,
@@ -305,7 +465,7 @@ export class QpdfStructureTool implements PdfStructureTool {
   }
 
   /** A run that did not succeed, as the taxonomy names it. */
-  private failure(result: RunResult): EngineOutcome<Uint8Array> {
+  private failure(result: RunResult): EngineOutcome<never> {
     const known = classifyQpdfFailure(result.stderr, false);
     return known === undefined ? engineFailure('pdf-structure', result.exitCode) : failed(known);
   }

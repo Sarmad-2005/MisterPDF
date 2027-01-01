@@ -32,7 +32,11 @@ export type {
   DecryptionRequest,
   DocumentPermissions,
   EncryptionRequest,
+  PageRotation,
   PdfStructureTool,
+  ScannedDocument,
+  ScannedPage,
+  OverlayRequest,
   StructureRequest,
 } from './capabilities/pdf-structure-tool.js';
 export { ALL_PERMISSIONS } from './capabilities/pdf-structure-tool.js';
@@ -46,7 +50,10 @@ export type {
   RecognizedLine,
   RecognizedParagraph,
   RecognizedWord,
+  TextLayerPage,
+  TextLayerRequest,
 } from './capabilities/ocr-engine.js';
+export { RECOGNITION_LANGUAGES } from './capabilities/ocr-engine.js';
 
 export type { HtmlRenderer, RenderPageSize, RenderRequest, RenderSource } from './capabilities/html-renderer.js';
 

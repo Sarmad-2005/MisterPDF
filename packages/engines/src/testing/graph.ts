@@ -8,7 +8,7 @@
  * reports is what a reader of the document would find.
  */
 
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { launch, type Launcher } from '../process/launcher.js';
@@ -40,15 +40,16 @@ export function metadataGraph(
 ): Promise<MetadataGraph> {
   return withWorkspace(workRoot, async (directory) => {
     await writeFile(path.join(directory, 'document.pdf'), document);
+    // To a file: standard output is kept only to its first 64KB, and a scanned page is more.
     const result = await launch(launcher, {
       executable: qpdf,
-      args: ['--json=2', '--json-key=qpdf', 'document.pdf'],
+      args: ['document.pdf', 'dump.json', '--json-output=2', '--json-stream-data=none'],
       cwd: directory,
       timeoutMs: 60_000,
       signal: new AbortController().signal,
     });
-    if (result.exitCode !== 0) throw new Error(`qpdf --json exited ${String(result.exitCode)}`);
-    const parsed: unknown = JSON.parse(result.stdout);
+    if (result.exitCode !== 0 && result.exitCode !== 3) throw new Error(`qpdf --json-output exited ${String(result.exitCode)}`);
+    const parsed: unknown = JSON.parse(await readFile(path.join(directory, 'dump.json'), 'utf8'));
     const section = isDictionary(parsed) ? parsed['qpdf'] : undefined;
     const objects = Array.isArray(section) ? (section as readonly unknown[])[1] : undefined;
     if (!isDictionary(objects)) throw new Error('not a qpdf JSON dump');

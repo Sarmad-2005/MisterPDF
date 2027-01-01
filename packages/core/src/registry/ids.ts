@@ -81,6 +81,9 @@ export const TOOL_IDS = [
   'word-to-pdf',
   'excel-to-pdf',
   'powerpoint-to-pdf',
+  // FR-208. Recognition runs Tesseract, which has no browser build at a weight the user profile
+  // survives, so the scan is uploaded like an Office document is.
+  'ocr-pdf',
 ] as const;
 
 /** A tool the product ships. */

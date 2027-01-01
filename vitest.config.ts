@@ -37,6 +37,7 @@ import { defineConfig } from 'vitest/config';
 const CONTAINER_SUITES = [
   'packages/engines/src/sandbox/container.test.ts',
   'packages/engines/src/qpdf/qpdf.test.ts',
+  'packages/engines/src/qpdf/scan.container.test.ts',
   'packages/engines/src/libreoffice/libreoffice.test.ts',
   'packages/engines/src/tesseract/tesseract.test.ts',
   'packages/engines/src/chromium/chromium.test.ts',

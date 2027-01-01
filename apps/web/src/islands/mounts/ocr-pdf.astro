@@ -1,0 +1,31 @@
+---
+/**
+ * OCR PDF's island, mounted — FR-208, FR-200, INV-5, D-15.
+ *
+ * A server-tier tool: the shared upload island, told which operation this is by the registry
+ * entry, how large an upload may be and where the API is by configuration, and that what
+ * comes back is a PDF: the upload, searchable. No worker, no engine and no output bound — the server produces one
+ * document per job.
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { UploadTool } from '../UploadTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<UploadTool
+  client:load
+  toolId={tool.id}
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  outputFormat="pdf"
+  maxUploadBytes={web.server.maxUploadBytes}
+  server={{ apiOrigin: web.server.apiOrigin, pollIntervalMs: web.server.pollIntervalMs, waitMs: web.server.waitMs }}
+/>

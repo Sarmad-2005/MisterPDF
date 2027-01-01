@@ -89,6 +89,50 @@ export interface PdfStructureTool extends Engine {
    * from its input — is kept as it is.
    */
   removeProvenance(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>>;
+  /**
+   * The document's scanned pages, each as the picture it is (FR-208).
+   *
+   * A scanned page is one with no fonts, drawing a single picture that fills it upright. The
+   * picture comes back in a form a recogniser reads: JPEG as it was stored, and raw pixels as
+   * PNG. Pages that are scans in an encoding nothing here decodes are counted, not returned.
+   * Everything else — pages with text, drawings, several pictures — is not a scan and is left
+   * out, so a document that is already searchable has no scanned pages.
+   */
+  scannedPages(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<ScannedDocument>>;
+  /**
+   * The document with a text layer laid over the given pages, and nothing else changed.
+   *
+   * `layer` has one page per entry of `pages`, in order, each the size and shape of the
+   * picture on the page it covers; it is fitted to that page's box. A rotated page gets its
+   * layer in the page's own orientation — where the picture is — rather than the orientation
+   * it is shown in.
+   */
+  overlayTextLayer(request: OverlayRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>>;
+}
+
+export type PageRotation = 0 | 90 | 180 | 270;
+
+export interface ScannedPage {
+  /** One-based. */
+  readonly pageNumber: number;
+  readonly rotate: PageRotation;
+  readonly image: Uint8Array;
+  readonly format: 'jpg' | 'png';
+  /** The picture's resolution on its page. */
+  readonly dotsPerInch: number;
+}
+
+export interface ScannedDocument {
+  readonly pageCount: number;
+  readonly pages: readonly ScannedPage[];
+  /** Scanned pages in an encoding that could not be read: fax, JBIG2, JPEG 2000. */
+  readonly unreadable: number;
+}
+
+export interface OverlayRequest {
+  readonly document: Uint8Array;
+  readonly layer: Uint8Array;
+  readonly pages: readonly { readonly pageNumber: number; readonly rotate: PageRotation }[];
 }
 
 /** Information dictionary entries that record the producing software or its clock. */

@@ -21,6 +21,9 @@ import type { Engine, EngineCall, EngineOutcome } from './engine.js';
 /** Languages the engine is asked to read. FR-208 requires English and Urdu at minimum. */
 export type RecognitionLanguage = 'english' | 'urdu';
 
+/** Every language an OCR engine may be configured with (FR-208: English and Urdu at minimum). */
+export const RECOGNITION_LANGUAGES: readonly RecognitionLanguage[] = Object.freeze(['english', 'urdu']);
+
 /** The picture formats a page image may arrive in. */
 export type PageImageFormat = ImageSignature;
 
@@ -75,6 +78,39 @@ export interface OcrEngine extends Engine {
   /** Languages this engine can read on this host. */
   readonly languages: readonly RecognitionLanguage[];
   recognize(request: RecognitionRequest, call: EngineCall): Promise<EngineOutcome<Recognition>>;
+  /**
+   * A PDF holding only the recognised text of each picture, invisibly — FR-208.
+   *
+   * One page per picture, in order, each the size of its picture at its resolution, with the
+   * words where the picture shows them and drawn in invisible text (rendering mode 3). Laid
+   * over the page the picture came from, it makes the page searchable and selectable without
+   * changing how it looks.
+   */
+  textLayer(request: TextLayerRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>>;
+}
+
+export interface TextLayerPage {
+  readonly image: Uint8Array;
+  readonly format: PageImageFormat;
+  readonly dotsPerInch: number;
+}
+
+export interface TextLayerRequest {
+  readonly pages: readonly TextLayerPage[];
+  readonly languages: readonly RecognitionLanguage[];
+}
+
+/** Why a text layer cannot be asked for, before any program runs. */
+export function textLayerRefusal(
+  request: TextLayerRequest,
+  offered: readonly RecognitionLanguage[],
+): ToolError | undefined {
+  if (request.pages.length === 0) return createError('InvalidInput', { expectation: 'page-selection' });
+  for (const page of request.pages) {
+    const refusal = recognitionRefusal({ ...page, languages: request.languages }, offered);
+    if (refusal !== undefined) return refusal;
+  }
+  return undefined;
 }
 
 /** Join recognised pieces into text the way `Recognition.text` promises. */

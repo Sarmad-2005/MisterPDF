@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { requiredOrigin, requiredPositiveInteger } from './read.js';
+import { requiredChoiceList, requiredOrigin, requiredPositiveInteger } from './read.js';
 
 const BOUNDS = { min: 1_000, max: 60_000 };
 const NAME = 'MISTERPDF_TEST_VARIABLE';
@@ -145,4 +145,38 @@ describe('requiredOrigin', () => {
       expect(() => requiredOrigin(NAME)).toThrow(/origin only/);
     },
   );
+});
+
+// FR-208: the OCR languages. A deployment that drops Urdu must stop at boot, not serve a route
+// that promises Urdu and reads it as noise.
+describe('requiredChoiceList', () => {
+  const LANGUAGES = { eng: 'english', urd: 'urdu' } as const;
+  const read = (): readonly string[] => requiredChoiceList(NAME, LANGUAGES, ['eng', 'urd']);
+
+  it.each([
+    ['eng,urd', ['english', 'urdu']],
+    [' urd , eng ', ['urdu', 'english']],
+  ])('reads %j as %j, in the order given', (value, expected) => {
+    set(value);
+    expect(read()).toEqual(expected);
+  });
+
+  it('throws when the variable is not set', () => {
+    expect(read).toThrow(/is not set/);
+  });
+
+  it.each([['eng,fra'], ['eng,,urd']])('rejects %j, which names something unknown', (value) => {
+    set(value);
+    expect(read).toThrow(/must be a list of: eng, urd/);
+  });
+
+  it('rejects a language named twice', () => {
+    set('eng,urd,eng');
+    expect(read).toThrow(/names eng twice/);
+  });
+
+  it('rejects a list missing a language the requirement fixes', () => {
+    set('eng');
+    expect(read).toThrow(/must include urd/);
+  });
 });

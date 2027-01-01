@@ -24,6 +24,7 @@
 import {
   requiredAbsolutePath,
   requiredChoice,
+  requiredChoiceList,
   requiredSocketAddress,
   requiredCount,
   requiredOrigin,
@@ -75,6 +76,11 @@ export interface EnginesConfig {
   /** `ENGINE_PDF_STRUCTURE`. */
   readonly pdfStructure: 'qpdf';
   readonly pdfStructureBinary: string;
+  /** `ENGINE_OCR`. */
+  readonly ocr: 'tesseract';
+  readonly ocrBinary: string;
+  /** `ENGINE_OCR_LANGUAGES`: what every page is recognised in, English and Urdu at least (FR-208). */
+  readonly ocrLanguages: readonly ('english' | 'urdu')[];
 }
 
 export interface ApiConfig {
@@ -185,6 +191,13 @@ function readApiConfig(): ApiConfig {
       officeBinary: requiredAbsolutePath('ENGINE_OFFICE_BINARY'),
       pdfStructure: requiredChoice('ENGINE_PDF_STRUCTURE', ['qpdf']),
       pdfStructureBinary: requiredAbsolutePath('ENGINE_PDF_STRUCTURE_BINARY'),
+      ocr: requiredChoice('ENGINE_OCR', ['tesseract']),
+      ocrBinary: requiredAbsolutePath('ENGINE_OCR_BINARY'),
+      ocrLanguages: requiredChoiceList(
+        'ENGINE_OCR_LANGUAGES',
+        { eng: 'english', urd: 'urdu' },
+        ['eng', 'urd'],
+      ),
     }),
     decompression: Object.freeze({
       maxBytes:

@@ -39,6 +39,10 @@ export const en: StringCatalogue = Object.freeze({
     'This document has too many layers nested inside one another to open safely.',
   'error.unsupported-format.cause-feature.document-type-declaration':
     'This document contains a kind of declaration that documents of its type never need.',
+  'error.unsupported-format.cause-feature.no-scanned-pages':
+    'None of the pages in this PDF is a scan, so there is no text to recognise. Its words can already be selected.',
+  'error.unsupported-format.cause-feature.unreadable-scan':
+    'The scanned pages in this PDF are stored in a picture format we cannot read. Scanning again as colour or greyscale usually works.',
   'error.unsupported-format.action-feature': 'Choose a different document.',
 
   'error.file-too-large.cause':
@@ -1407,6 +1411,35 @@ export const en: StringCatalogue = Object.freeze({
   'tool.powerpoint-to-pdf.faq.3.answer':
     'No. The PDF shows the slides only, so your notes stay private.',
 
+  'tool.ocr-pdf.title': 'OCR PDF: make a scanned PDF searchable, free | MisterPDF',
+  'tool.ocr-pdf.meta-description':
+    'Make a scanned PDF searchable: recognise its text so you can search, select and copy it. Reads English and Urdu. Free, no sign-up, and your file is deleted after.',
+  'tool.ocr-pdf.heading': 'OCR PDF',
+  'tool.ocr-pdf.summary':
+    'Turn a scanned PDF into one whose words you can search, select and copy.',
+  'tool.ocr-pdf.action': 'Recognise text',
+  'tool.ocr-pdf.steps.heading': 'How to make a scanned PDF searchable',
+  'tool.ocr-pdf.steps.1': 'Choose your scanned PDF, or drag it onto the page.',
+  'tool.ocr-pdf.steps.2':
+    'Press Recognise text. Your file is uploaded and read on our server.',
+  'tool.ocr-pdf.steps.3': 'Download your PDF. The copy on our server is deleted as you do.',
+  'tool.ocr-pdf.about.heading': 'About recognising text in a scan',
+  'tool.ocr-pdf.about.body':
+    'A scanned page is a picture of words, so it cannot be searched or copied from. This tool reads the words in each scanned page and lays them, invisibly, exactly over the picture. The pages look the same as before, and pages that already had text are left alone. English and Urdu are both read, even on the same page.',
+  'tool.ocr-pdf.privacy.heading': 'What happens to your file',
+  'tool.ocr-pdf.privacy.body':
+    'Text recognition cannot run inside a browser at a size most phones can load, so this tool uploads your file. It is read in a sealed space with no internet access, and deleted as soon as you download the result. If you never download it, an automatic sweep deletes it anyway. We never keep a copy.',
+  'tool.ocr-pdf.faq.heading': 'Questions',
+  'tool.ocr-pdf.faq.1.question': 'How large a scan can I upload?',
+  'tool.ocr-pdf.faq.1.answer':
+    'Up to {uploadLimit}. For a larger scan, split it into parts first and recognise each one.',
+  'tool.ocr-pdf.faq.2.question': 'Why are some words recognised wrongly?',
+  'tool.ocr-pdf.faq.2.answer':
+    'Recognition depends on the scan. A page scanned straight, at 300 dots per inch or more, with even lighting, reads best. Handwriting is not recognised.',
+  'tool.ocr-pdf.faq.3.question': 'Which languages are recognised?',
+  'tool.ocr-pdf.faq.3.answer':
+    'English and Urdu. Both are read on every page, so a document that mixes them needs no setting.',
+
   // --- The region drawer (FR-122) ---------------------------------------------------------
   //
   // Shared, because none of it names the operation. The whole-page button is the UI-07
@@ -1644,6 +1677,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.powerpoint-to-pdf.ui.result.heading': 'Your PDF is ready',
   'tool.powerpoint-to-pdf.ui.result.summary.one': 'Converted {count} presentation to PDF.',
   'tool.powerpoint-to-pdf.ui.result.summary.other': 'Converted {count} presentations to PDF.',
+  'tool.ocr-pdf.ui.selection.heading': 'Scan to read',
+  'tool.ocr-pdf.ui.progress.stage.process': 'Reading the text on each page',
+  'tool.ocr-pdf.ui.progress.stage.assemble': 'Laying the text over your pages',
+  'tool.ocr-pdf.ui.result.heading': 'Your searchable PDF is ready',
+  'tool.ocr-pdf.ui.result.summary.one': 'Recognised the text in {count} document.',
+  'tool.ocr-pdf.ui.result.summary.other': 'Recognised the text in {count} documents.',
   'tool.scan-to-pdf.ui.selection.heading': 'Pages to scan',
   'tool.scan-to-pdf.ui.progress.stage.process': 'Finding and straightening each page',
   'tool.scan-to-pdf.ui.progress.stage.assemble': 'Building the PDF',

@@ -12,7 +12,8 @@
  * the removal of what the conversion engine wrote about itself — and the deadline covers
  * both: each engine program is killed at the job's limit, and whatever is still running
  * when the job's own clock runs out is cancelled, its container removed, and the job
- * failed as `Timeout`.
+ * failed as `Timeout`. OCR is three engine calls under the same deadline: find the scans,
+ * recognise them, lay the text over them.
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -26,7 +27,9 @@ import {
   type DocumentConverter,
   type EngineCall,
   type JobSandbox,
+  type OcrEngine,
   type PdfStructureTool,
+  type RecognitionLanguage,
 } from '@misterpdf/engines';
 
 import type { ClaimedJob, JobService } from './service.js';
@@ -36,6 +39,9 @@ export interface Engines {
   readonly sandbox: JobSandbox;
   readonly converter: DocumentConverter;
   readonly structure: PdfStructureTool;
+  readonly ocr: OcrEngine;
+  /** What every scanned page is recognised in (`ENGINE_OCR_LANGUAGES`, FR-208). */
+  readonly ocrLanguages: readonly RecognitionLanguage[];
 }
 
 /** How a job ended, as the worker records it. */
@@ -83,6 +89,40 @@ async function officeToPdf(engines: Engines, job: ClaimedJob, call: EngineCall):
   return COMPLETED;
 }
 
+/**
+ * Make a scanned PDF searchable: recognise each scanned page's picture and lay the text over
+ * that page, invisibly (FR-208).
+ *
+ * No provenance removal follows, unlike a conversion: nothing here starts a new document, so
+ * the input's own metadata is what the output carries, and removing it would take the user's
+ * title away. The text layer is drawn into the pages rather than described in the metadata.
+ */
+async function ocrPdf(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
+  const document = new Uint8Array(await readFile(path.join(job.scratch, SCRATCH_INPUT)));
+  const scanned = await engines.structure.scannedPages({ document }, call);
+  if (scanned.status !== 'completed') return scanned;
+  const { pages, unreadable } = scanned.value;
+  if (pages.length === 0) {
+    const feature = unreadable > 0 ? 'unreadable-scan' : 'no-scanned-pages';
+    return { status: 'failed', error: createError('UnsupportedFormat', { detected: 'pdf', accepted: job.operation.accepts, feature }) };
+  }
+  const layer = await engines.ocr.textLayer(
+    {
+      pages: pages.map(({ image, format, dotsPerInch }) => ({ image, format, dotsPerInch })),
+      languages: engines.ocrLanguages,
+    },
+    call,
+  );
+  if (layer.status !== 'completed') return layer;
+  const searchable = await engines.structure.overlayTextLayer(
+    { document, layer: layer.value, pages: pages.map(({ pageNumber, rotate }) => ({ pageNumber, rotate })) },
+    call,
+  );
+  if (searchable.status !== 'completed') return searchable;
+  await writeFile(path.join(job.scratch, SCRATCH_OUTPUT), searchable.value, { mode: 0o600 });
+  return COMPLETED;
+}
+
 function execute(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
   const { execution } = job.operation;
   switch (execution.kind) {
@@ -90,6 +130,8 @@ function execute(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<E
       return engines.sandbox.run({ scratch: job.scratch, program: execution.program }, call);
     case 'office-to-pdf':
       return officeToPdf(engines, job, call);
+    case 'ocr-pdf':
+      return ocrPdf(engines, job, call);
     default: {
       // A kind added to `Execution` without a case here does not compile. At runtime,
       // `runJob` records the throw as `Internal`.

@@ -11,6 +11,9 @@
  * - `office-to-pdf`: the office conversion engine, then the PDF structure engine to remove
  *   what the first wrote about itself (FR-800 to FR-802). Each engine program runs in a
  *   container of its own, through the adapters in `packages/engines` (FR-227, INV-2).
+ * - `ocr-pdf`: the PDF structure engine finds the scanned pages and hands back their
+ *   pictures, the OCR engine recognises them into an invisible text layer, and the structure
+ *   engine lays that layer over the pages it came from (FR-208).
  */
 
 import type { FormatId } from '@misterpdf/core';
@@ -18,7 +21,8 @@ import { ECHO_PROGRAM, type SandboxProgram } from '@misterpdf/engines';
 
 export type Execution =
   | { readonly kind: 'program'; readonly program: SandboxProgram }
-  | { readonly kind: 'office-to-pdf' };
+  | { readonly kind: 'office-to-pdf' }
+  | { readonly kind: 'ocr-pdf' };
 
 export interface Operation {
   readonly id: string;
@@ -58,6 +62,8 @@ const ALL: readonly Operation[] = [
   },
   // FR-206
   { id: 'powerpoint-to-pdf', accepts: ['pptx', 'ppt', 'odp'], execution: OFFICE_TO_PDF, outputFormat: toPdf },
+  // FR-208
+  { id: 'ocr-pdf', accepts: ['pdf'], execution: { kind: 'ocr-pdf' }, outputFormat: toPdf },
 ];
 
 export const OPERATIONS: ReadonlyMap<string, Operation> = new Map(ALL.map((operation) => [operation.id, operation]));

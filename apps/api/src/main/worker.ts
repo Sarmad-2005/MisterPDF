@@ -19,6 +19,7 @@ const checks = [
   ['the job sandbox', await available.sandbox.availability(call)],
   ['the office conversion engine', await available.converter.availability(call)],
   ['the PDF structure engine', await available.structure.availability(call)],
+  ['the OCR engine', await available.ocr.availability(call)],
 ] as const;
 for (const [what, availability] of checks) {
   if (!availability.available) {

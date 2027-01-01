@@ -133,7 +133,19 @@ export type DocumentFeature =
    * formats never need one, and a declaration is how external entities are smuggled in, so
    * the document is refused before any parser downstream can be asked to resolve one.
    */
-  | 'document-type-declaration';
+  | 'document-type-declaration'
+  /**
+   * FR-208: no page is a scan — each already has text, or draws more than one picture — so
+   * there is nothing to recognise. Reported rather than answered with an unchanged copy,
+   * because a copy that looks exactly like the upload reads as a tool that did nothing.
+   */
+  | 'no-scanned-pages'
+  /**
+   * FR-208: the scanned pages are stored in a picture format the recogniser cannot read, such
+   * as the fax compression some office scanners use. Distinct from `no-scanned-pages`, because
+   * the correction differs: the user can rescan, not choose another document.
+   */
+  | 'unreadable-scan';
 
 /**
  * Where a document failed to parse. Structural only: the stage is about the file's

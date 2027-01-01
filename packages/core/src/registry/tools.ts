@@ -587,6 +587,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-208: a scanned PDF in, the same PDF out with an invisible text layer over each scanned
+  // page. English and Urdu are recognised together, so there is no language option to get
+  // wrong: the operator's configured languages are the ones used.
+  Object.freeze({
+    id: 'ocr-pdf',
+    path: '/ocr-pdf',
+    category: 'convert',
+    tier: 'server',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

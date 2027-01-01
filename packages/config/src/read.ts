@@ -237,6 +237,34 @@ export function requiredChoice<const T extends string>(name: string, choices: re
 }
 
 /**
+ * A required list of choices, separated by commas, each named by its key in `choices` and
+ * answered with its value — such as `eng,urd` for the languages an OCR engine loads. At least
+ * one, none repeated; `mandatory` are keys the list must contain, where a requirement fixes a
+ * floor (FR-208's English and Urdu), so a deployment that dropped one fails at boot rather
+ * than on the first document in that language.
+ */
+export function requiredChoiceList<const K extends string, const V extends string>(
+  name: string,
+  choices: Readonly<Record<K, V>>,
+  mandatory: readonly K[],
+): readonly V[] {
+  const value = raw(name);
+  if (value === undefined) invalid(name, 'is not set');
+  const keys = Object.keys(choices) as K[];
+  const entries = value.split(',').map((entry) => entry.trim());
+  const chosen: K[] = [];
+  for (const entry of entries) {
+    const key = keys.find((candidate) => candidate === entry);
+    if (key === undefined) invalid(name, `must be a list of: ${keys.join(', ')}`);
+    if (chosen.includes(key)) invalid(name, `names ${key} twice`);
+    chosen.push(key);
+  }
+  const missing = mandatory.filter((key) => !chosen.includes(key));
+  if (missing.length > 0) invalid(name, `must include ${missing.join(', ')}`);
+  return Object.freeze(chosen.map((key) => choices[key]));
+}
+
+/**
  * A required single token: a name with no whitespace, such as a container image reference.
  *
  * Whitespace is refused because these values end up as one argument to a program, and a

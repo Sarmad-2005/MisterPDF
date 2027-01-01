@@ -34,22 +34,27 @@ import { SCRATCH_INPUT, SCRATCH_OUTPUT, type JobSandbox, type SandboxJob } from 
 import {
   recognitionRefusal,
   recognitionText,
+  textLayerRefusal,
   type OcrEngine,
   type Recognition,
   type RecognitionLanguage,
   type RecognitionRequest,
   type RecognizedLine,
   type RecognizedParagraph,
+  type TextLayerRequest,
 } from '../capabilities/ocr-engine.js';
 import {
   decryptionRefusal,
   encryptionRefusal,
   type DecryptionRequest,
   type EncryptionRequest,
+  type OverlayRequest,
   type PdfStructureTool,
+  type ScannedDocument,
   type StructureRequest,
 } from '../capabilities/pdf-structure-tool.js';
 import { isEncryptedPdf } from '../inspection/encryption.js';
+import { pngOf } from '../images/png.js';
 import { onePagePdf } from './documents.js';
 
 /** What every fake can be told. */
@@ -157,10 +162,21 @@ function unsealed(document: Uint8Array): { readonly body: Uint8Array; readonly d
   return { body: encoder.encode(text.slice(0, at)), digests };
 }
 
+export interface FakePdfStructureToolOptions extends FakeBehaviour {
+  /**
+   * What `scannedPages` finds. By default, one scanned page: the whole document is a picture,
+   * which is what a suite exercising OCR usually wants to begin with.
+   */
+  readonly scanned?: ScannedDocument;
+}
+
+/** The smallest picture a recogniser could be handed: one white pixel, as PNG. */
+const ONE_PIXEL = pngOf(new Uint8Array([0xff]), 1, 1, { kind: 'pixels', channels: 1, bitsPerComponent: 8 }, 300) ?? new Uint8Array();
+
 export class FakePdfStructureTool implements PdfStructureTool {
   readonly capability = 'pdf-structure' as const;
 
-  constructor(private readonly options: FakeBehaviour = {}) {}
+  constructor(private readonly options: FakePdfStructureToolOptions = {}) {}
 
   availability(): Promise<EngineAvailability> {
     return Promise.resolve(this.options.availability ?? FAKE_VERSION);
@@ -208,6 +224,31 @@ export class FakePdfStructureTool implements PdfStructureTool {
     return answer(call, this.options, this.unlockedPdf(request.document), () => {
       this.provenanceRemovedFrom.push(request.document);
       return { status: 'completed', value: request.document };
+    });
+  }
+
+  scannedPages(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<ScannedDocument>> {
+    return answer(call, this.options, this.unlockedPdf(request.document), () => ({
+      status: 'completed',
+      value: this.options.scanned ?? {
+        pageCount: 1,
+        pages: [{ pageNumber: 1, rotate: 0, image: ONE_PIXEL, format: 'png', dotsPerInch: 300 }],
+        unreadable: 0,
+      },
+    }));
+  }
+
+  /** Every overlay asked for, so a suite can see which pages were covered and with what. */
+  readonly overlays: OverlayRequest[] = [];
+
+  /** Returns the document with the layer's bytes appended: enough for a suite to see it happened. */
+  overlayTextLayer(request: OverlayRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    const refusal =
+      this.unlockedPdf(request.document) ??
+      (request.pages.length === 0 ? createError('InvalidInput', { expectation: 'page-selection' }) : undefined);
+    return answer(call, this.options, refusal, () => {
+      this.overlays.push(request);
+      return { status: 'completed', value: new Uint8Array([...request.document, ...request.layer]) };
     });
   }
 
@@ -266,6 +307,17 @@ export class FakeOcrEngine implements OcrEngine {
       status: 'completed',
       value: laidOut(this.options.text ?? 'recognised text', dimensions?.width ?? 1, dimensions?.height ?? 1),
     }));
+  }
+
+  /** Every text layer asked for, in order. */
+  readonly layersRequested: TextLayerRequest[] = [];
+
+  /** A one-page PDF per picture would be the real shape; one page saying what it is will do here. */
+  textLayer(request: TextLayerRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    return answer(call, this.options, textLayerRefusal(request, this.languages), () => {
+      this.layersRequested.push(request);
+      return { status: 'completed', value: onePagePdf(`text layer for ${request.pages.length} pages`) };
+    });
   }
 }
 

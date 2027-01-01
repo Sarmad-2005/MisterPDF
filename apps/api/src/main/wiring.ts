@@ -7,7 +7,13 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 import { apiConfig, type ApiConfig } from '@misterpdf/config/api';
-import { ContainerJobSandbox, ContainerLauncher, LibreOfficeConverter, QpdfStructureTool } from '@misterpdf/engines';
+import {
+  ContainerJobSandbox,
+  ContainerLauncher,
+  LibreOfficeConverter,
+  QpdfStructureTool,
+  TesseractOcrEngine,
+} from '@misterpdf/engines';
 
 import { JobService } from '../services/jobs/service.js';
 import type { Engines } from '../services/jobs/worker.js';
@@ -60,6 +66,12 @@ export function engines(): Engines {
     sandbox: sandbox(),
     converter: new LibreOfficeConverter({ ...common, executable: config.engines.officeBinary }),
     structure: new QpdfStructureTool({ ...common, executable: config.engines.pdfStructureBinary }),
+    ocr: new TesseractOcrEngine({
+      ...common,
+      executable: config.engines.ocrBinary,
+      languages: config.engines.ocrLanguages,
+    }),
+    ocrLanguages: config.engines.ocrLanguages,
   };
 }
 

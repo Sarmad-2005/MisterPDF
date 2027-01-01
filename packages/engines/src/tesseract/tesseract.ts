@@ -44,10 +44,12 @@ import { createError } from '@misterpdf/core';
 import type { EngineAvailability, EngineCall, EngineDescription, EngineOutcome } from '../capabilities/engine.js';
 import {
   recognitionRefusal,
+  textLayerRefusal,
   type OcrEngine,
   type Recognition,
   type RecognitionLanguage,
   type RecognitionRequest,
+  type TextLayerRequest,
 } from '../capabilities/ocr-engine.js';
 import { completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
 import { launch, type Launcher } from '../process/launcher.js';
@@ -98,6 +100,14 @@ export interface TesseractSettings {
 }
 
 const REPORT_STEM = 'report'; // config-exempt: file name inside the private workspace
+const LAYER_STEM = 'layer'; // config-exempt: file name inside the private workspace
+const PAGE_LIST = 'pages.txt'; // config-exempt: file name inside the private workspace
+
+/** The middle of the pages' resolutions: one figure is all a single run takes. */
+function typicalResolution(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 300;
+}
 
 export class TesseractOcrEngine implements OcrEngine {
   readonly capability = 'ocr' as const;
@@ -199,6 +209,67 @@ export class TesseractOcrEngine implements OcrEngine {
         }
         const recognition = recognitionFromTsv(report);
         return recognition === undefined ? engineFailure('ocr', result.exitCode) : completed(recognition);
+      }),
+    );
+  }
+
+  /**
+   * One run for every page: Tesseract reads a list of pictures and writes one PDF, a page per
+   * picture, holding only the recognised words (`textonly_pdf`), in invisible text.
+   *
+   * The resolution is the pages' median. Tesseract takes one figure per run, and a PNG
+   * carries its own resolution anyway; a JPEG whose stored resolution disagrees with the
+   * median is recognised at a slightly wrong size estimate, which costs little, where a run
+   * per page would cost a container start per page.
+   */
+  textLayer(request: TextLayerRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    const refusal = textLayerRefusal(request, this.languages);
+    if (refusal !== undefined) return Promise.resolve(failed(refusal));
+
+    return guarded('ocr', call, () =>
+      withWorkspace(this.settings.workRoot, async (directory) => {
+        const names: string[] = [];
+        for (const [index, page] of request.pages.entries()) {
+          const name = `page-${String(index + 1).padStart(5, '0')}.${page.format}`;
+          await writeFile(path.join(directory, name), page.image);
+          names.push(name);
+        }
+        await writeFile(path.join(directory, PAGE_LIST), `${names.join('\n')}\n`);
+
+        const result = await launch(this.settings.launcher, {
+          executable: this.settings.executable,
+          args: [
+            PAGE_LIST,
+            LAYER_STEM,
+            '-l',
+            request.languages.map((language) => LANGUAGE_CODE[language]).join('+'),
+            '--psm',
+            '3',
+            '--dpi',
+            String(typicalResolution(request.pages.map((page) => page.dotsPerInch))),
+            '-c',
+            'textonly_pdf=1',
+            'pdf',
+          ],
+          cwd: directory,
+          timeoutMs: this.settings.timeoutMs,
+          signal: call.signal,
+          env: this.environment,
+        });
+
+        const ending = processEnding(result, 'ocr', this.settings.timeoutMs);
+        if (ending !== undefined) return ending;
+        if (result.exitCode !== 0) {
+          if (/pixread|cannot be read|unsupported image|image file/.test(result.stderr.toLowerCase())) {
+            return failed(createError('CorruptDocument', { stage: 'stream' }));
+          }
+          return engineFailure('ocr', result.exitCode);
+        }
+        try {
+          return completed(new Uint8Array(await readFile(path.join(directory, `${LAYER_STEM}.pdf`))));
+        } catch {
+          return engineFailure('ocr', result.exitCode);
+        }
       }),
     );
   }

@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createError } from '@misterpdf/core';
 import type { DocumentConverter, EngineOutcome } from '@misterpdf/engines';
-import { FakeDocumentConverter, FakePdfStructureTool } from '@misterpdf/engines/fakes';
+import { FakeDocumentConverter, FakeOcrEngine, FakePdfStructureTool } from '@misterpdf/engines/fakes';
 
 import { docx, pdf, presentation } from '../../testing/documents.js';
 import { fakeEngines, pieces, testService, type TestService } from '../../testing/service.js';
@@ -123,6 +123,123 @@ describe('office to PDF conversions (FR-202, FR-204, FR-206)', () => {
         }),
     });
     const { status } = await convert('word-to-pdf', docx(), fakeEngines({ converter: hanging }), 200);
+    expect(status).toEqual({
+      ok: true,
+      value: expect.objectContaining({ status: 'failed', error: createError('Timeout', { limitMs: 200 }) }),
+    });
+    expect(cancelled).toBe(true);
+  });
+});
+
+describe('OCR PDF (FR-208)', () => {
+  const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const scan = (pageNumber: number, rotate: 0 | 90 | 180 | 270 = 0) =>
+    ({ pageNumber, rotate, image: PICTURE, format: 'jpg', dotsPerInch: 200 }) as const;
+
+  it('recognises the scanned pages in the configured languages, lays the text over those pages, and delivers that', async () => {
+    const structure = new FakePdfStructureTool({ scanned: { pageCount: 3, pages: [scan(1), scan(3, 90)], unreadable: 0 } });
+    const ocr = new FakeOcrEngine();
+    const { status, output } = await convert('ocr-pdf', pdf(), fakeEngines({ structure, ocr, ocrLanguages: ['english', 'urdu'] }));
+    expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    expect(ocr.layersRequested).toEqual([
+      {
+        pages: [
+          { image: PICTURE, format: 'jpg', dotsPerInch: 200 },
+          { image: PICTURE, format: 'jpg', dotsPerInch: 200 },
+        ],
+        languages: ['english', 'urdu'],
+      },
+    ]);
+    // The layer covers exactly the scanned pages, each told its rotation so the text lands
+    // where the picture is; page 2 had text already and is left alone.
+    expect(structure.overlays.map((overlay) => overlay.pages)).toEqual([
+      [{ pageNumber: 1, rotate: 0 }, { pageNumber: 3, rotate: 90 }],
+    ]);
+    // The overlay was handed the upload and the recogniser's layer, and what it returned is
+    // what is delivered.
+    const overlay = structure.overlays[0];
+    expect(Buffer.from(overlay?.document ?? [])).toEqual(pdf());
+    expect(output).toEqual(Buffer.concat([pdf(), Buffer.from(overlay?.layer ?? [])]));
+  });
+
+  it('keeps the document’s own metadata: nothing new was made, so there is no provenance to remove', async () => {
+    const structure = new FakePdfStructureTool();
+    const { status } = await convert('ocr-pdf', pdf(), fakeEngines({ structure }));
+    expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    expect(structure.provenanceRemovedFrom).toEqual([]);
+  });
+
+  it('refuses a document with no scanned pages rather than return an unchanged copy', async () => {
+    const ocr = new FakeOcrEngine();
+    const { status, output } = await convert(
+      'ocr-pdf',
+      pdf(),
+      fakeEngines({ structure: new FakePdfStructureTool({ scanned: { pageCount: 2, pages: [], unreadable: 0 } }), ocr }),
+    );
+    expect(status).toEqual({
+      ok: true,
+      value: expect.objectContaining({
+        status: 'failed',
+        error: createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'no-scanned-pages' }),
+      }),
+    });
+    expect(ocr.layersRequested).toEqual([]);
+    expect(output).toBeUndefined();
+  });
+
+  it('says the scans could not be read when every scanned page is in an encoding nothing here decodes', async () => {
+    const { status } = await convert(
+      'ocr-pdf',
+      pdf(),
+      fakeEngines({ structure: new FakePdfStructureTool({ scanned: { pageCount: 2, pages: [], unreadable: 2 } }) }),
+    );
+    expect(status).toMatchObject({
+      ok: true,
+      value: { status: 'failed', error: { kind: 'UnsupportedFormat', detail: { feature: 'unreadable-scan' } } },
+    });
+  });
+
+  it('records the recogniser’s failure as the job’s, and overlays nothing', async () => {
+    const failure = createError('EngineFailure', { capability: 'ocr', exitCode: 1 });
+    const structure = new FakePdfStructureTool();
+    const { status, output } = await convert(
+      'ocr-pdf',
+      pdf(),
+      fakeEngines({ structure, ocr: new FakeOcrEngine({ failWith: failure }) }),
+    );
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: failure }) });
+    expect(structure.overlays).toEqual([]);
+    expect(output).toBeUndefined();
+  });
+
+  it('records a failure to read the document’s structure as the job’s', async () => {
+    const failure = createError('CorruptDocument', { stage: 'cross-reference-table' });
+    const ocr = new FakeOcrEngine();
+    const { status } = await convert('ocr-pdf', pdf(), fakeEngines({ structure: new FakePdfStructureTool({ failWith: failure }), ocr }));
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: failure }) });
+    expect(ocr.layersRequested).toEqual([]);
+  });
+
+  it('refuses anything but a PDF at upload', async () => {
+    service = testService({ now: Date.now });
+    expect(await submit(service.jobs, 'ocr-pdf', docx())).toEqual({
+      ok: false,
+      error: createError('UnsupportedFormat', { detected: 'docx', accepted: ['pdf'] }),
+    });
+  });
+
+  it('fails recognition still running at the job’s deadline as a timeout, and cancels the engine (FR-223)', async () => {
+    let cancelled = false;
+    const hanging = Object.assign(new FakeOcrEngine(), {
+      textLayer: (_request: unknown, call: { readonly signal: AbortSignal }) =>
+        new Promise<EngineOutcome<Uint8Array>>((resolve) => {
+          call.signal.addEventListener('abort', () => {
+            cancelled = true;
+            resolve({ status: 'aborted' });
+          });
+        }),
+    });
+    const { status } = await convert('ocr-pdf', pdf(), fakeEngines({ ocr: hanging }), 200);
     expect(status).toEqual({
       ok: true,
       value: expect.objectContaining({ status: 'failed', error: createError('Timeout', { limitMs: 200 }) }),

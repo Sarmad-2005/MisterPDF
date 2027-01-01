@@ -62,7 +62,7 @@ const EXPECTATIONS = exact<InputExpectation>()([
 ]);
 const FEATURES = exact<DocumentFeature>()([
   'xfa-form', 'no-form-fields', 'no-text-layer', 'expands-beyond-limit', 'nesting-too-deep',
-  'document-type-declaration',
+  'document-type-declaration', 'no-scanned-pages', 'unreadable-scan',
 ]);
 const CORRUPTION_STAGES = exact<CorruptionStage>()(['header', 'cross-reference-table', 'page-tree', 'stream']);
 const MEMORY_STAGES = exact<MemoryStage>()(['load', 'process', 'assemble']);
