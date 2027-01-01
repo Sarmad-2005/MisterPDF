@@ -5,7 +5,7 @@
 | Field | Value |
 | --- | --- |
 | Open issue | OI-04, validation of ASM-05 |
-| Status | **Closed for the current engine: ASM-05 does not hold for PDF to Word.** Holds for PDF to PowerPoint. PDF to Excel has no engine |
+| Status | **Closed for the current engine: ASM-05 does not hold for PDF to Word.** Holds for PDF to PowerPoint. PDF to Excel has no engine. Docling evaluated for both: see [Docling](#docling-fr-201-and-fr-203) |
 | Date | 2027-01-01 |
 | Owner | Engineering |
 | Due | Before Phase 2 implementation |
@@ -23,6 +23,13 @@ output has no flowing paragraphs, no tables, no form fields, and a scan produces
 at all. Someone who converts a CV to edit it gets about a hundred floating boxes. PDF to
 PowerPoint is good, because a slide is already a page of positioned boxes. PDF to Excel
 cannot be done with LibreOffice at all.
+
+**Docling, evaluated afterwards, changes both answers.** For PDF to Excel it extracted
+every figure of the H.4.1 report correctly: all 142 data rows, in the right rows and the
+right order. For PDF to Word it produces a genuinely editable document: real paragraphs,
+headings, lists and tables, with no text boxes. But it does not keep the page's look, and
+on the CV it silently dropped the last two lines. It fits the 2 GB job only with tuned
+settings, and table-heavy pages need two cores to fit the 120 s limit.
 
 ---
 
@@ -201,7 +208,15 @@ bound by them.
 5. **Speed is not the constraint.** The slowest conversion was 2.7 s for 36 scanned
    pages, far inside FR-223's 120 s and PR-09. These times were measured on Apple Silicon
    under Docker Desktop. They are not a production figure, but the gap is large enough
-   that a production server is not going to close it.
+   that a production server is not going to close it. This is LibreOffice only. Docling is
+   much slower (see [Docling](#time-and-memory)).
+6. **OCR PDF (FR-208) refuses the JFK scan.** Its 36 pages are 1-bit images compressed as
+   CCITT Group 4, which is what most black-and-white office and archive scanners write,
+   along with JBIG2. The scan finder reads only JPEG and Flate images, so it counts every
+   page as unreadable and the job fails with `unreadable-scan`. FR-208 has already
+   shipped, and this is a gap in it, not in any of the conversions here. Reading CCITT and
+   JBIG2 needs a decoder that qpdf does not have. PDFium, already inside the Docling image,
+   rendered all 36 pages without trouble.
 
 ---
 
@@ -212,7 +227,7 @@ bound by them.
 | FR-202, FR-204, FR-206 | Already shipped; not re-measured | Finding 3 (fonts) applies to them |
 | **FR-205** | **Passes** | Can be built on LibreOffice now, with the scrub (finding 2) and a scan refusal |
 | **FR-201** | **Fails** | Building the interface on this engine ships the outcome ASM-05 names. Needs a decision |
-| **FR-203** | **No engine** | Needs an engine: a new capability and an addition to the image. Needs a decision |
+| **FR-203** | **No engine** | Needs an engine: a new capability and an addition to the image. Needs a decision. Docling passed on H.4.1 |
 
 The options for FR-201 are the project owner's to choose. They are not re-argued here:
 
@@ -236,6 +251,149 @@ hosted conversion API is not, because INV-6 forbids file content reaching a thir
 
 ---
 
+## Docling (FR-201 and FR-203)
+
+[Docling](https://github.com/docling-project/docling) 2.159.2 (MIT) rebuilds a PDF's
+structure with machine-learning models: page layout, reading order and table cells. It was
+run on the same corpus under production limits: `--network none`, read-only, non-root, one
+core (`API_SANDBOX_CPU_MILLIS=1000`) and 2 GB with no swap (`API_SANDBOX_MEMORY_MB=2048`).
+Models came from the image and nothing was fetched at run time. Table structure used
+TableFormer in ACCURATE mode. For Word, Docling's HTML was turned into `.docx` by the
+LibreOffice in the engines image. That step took about a second and is the same HTML
+import FR-206 already uses.
+
+### PDF to Word through Docling
+
+| Document | Docling time | Text in boxes | Paragraphs | Tables | Images | Form fields | Word recall |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| CV (Northwestern) | 4.4 s | 0% | 34 | 0 | 0 | — | **94.6%** |
+| CV (ULM) | 6.2 s | 0% | 37 | 0 | 0 | — | 99.1% |
+| H.4.1 report | 116.3 s | 0% | 1,227 | **11** | 1 | — | 97.0% |
+| W-9 form | 20.0 s | 0% | 285 | 4 | 0 | **0 of 23** | 97.6% |
+| JFK scan, OCR'd first | 80.1 s¹ | 0% | 442 | 1 | 71 | — | 90.9%² |
+| Deck, as Word | 92.4 s | 0% | 133 | 0 | 60 | — | 95.2% |
+
+¹ At 8 GB; see memory, below. ² Against Tesseract's own text. What is missing is the
+repeated page furniture ("Page", the archive's DocId stamp on every page) and OCR noise.
+
+Headings arrive as Heading 2, list items as real Word numbering, and table cells as
+real Word tables. Anyone who converts a CV to edit it gets a document they can edit,
+which is what the LibreOffice output was not.
+
+What it gets wrong:
+
+- **It does not keep the page's look.** Fonts, sizes, alignment, columns, rules and
+  spacing are dropped. The output is a plain document in default styles, and the CV's
+  right-aligned dates become lines of their own, as the output re-rendered beside
+  the source shows. Keeping the look would mean writing the styles from the PDF
+  ourselves. Docling reports what each block is, not how it was drawn.
+- **It silently dropped content.** The Northwestern CV's last two lines (the Technical
+  and Language skills) were classed as a *page footer* and left out, under a SKILLS
+  heading that is now empty. Docling keeps running headers and footers in a separate
+  layer and leaves them out by default. That is right for page numbers and wrong for
+  anything it misclassifies. Including that layer stops the loss but brings back
+  every repeated header and footer.
+- **Reading order slips in two-column layouts.** A sidebar tip on the CV was merged into
+  the degree line, and one date landed under the next section's heading.
+- **Forms are not rebuilt.** The W-9's 23 fields are gone. Its 8 checkboxes were
+  recognised as checkboxes but arrive as text, and the 6 pages flow to 13.
+- **Scans need OCR first.** Docling's own OCR (RapidOCR) has no Urdu, and in this
+  image it failed to load its model under current PyTorch. The design would be this
+  product's OCR PDF job first, then Docling on the text layer. Finding 6 is why that
+  could not be run as-is.
+
+### PDF to Excel through Docling
+
+Every figure on the 11 pages of H.4.1 was compared with the source text, row by row and in
+order. **All 142 data rows Docling extracted carry the source's figures, in order.** The
+script matched 141 of them identically, and its two apparent misses are not errors:
+
+- The source's own text layer runs "0+ 22,434" together, which tripped the parser. The
+  figures are right.
+- The "1" on "Credit Facilities LLC:" is a footnote marker.
+
+No data row was left out. Multi-line labels were joined correctly where the source wraps
+them.
+
+What the spreadsheet still needs is ours to write, not Docling's:
+
+- **Figures arrive as text.** "6,708,958" has to become a number, or Excel cannot add
+  it up.
+- **A sign can be split from its value.** The same change column carries "+" in one
+  cell and "396" in the next in one table, and "+ 165,978" in a single cell in another.
+- **Multi-row headers are flattened** with a separator ("Averages of daily
+  figures.Week ended.Dec 30, 2026").
+- **Two empty tables** (0 × 0) came from the slide deck and would become empty sheets.
+
+**FAST table mode is not an option.** It took 62 s instead of 108 s, but it merged
+adjacent rows into one on 4 of its 140 rows. One cell read "0 -173,926": figures from two
+different rows. A spreadsheet with a wrong number in it is worse than no spreadsheet.
+
+This is one report with ruled tables and a text layer. Borderless tables and scanned
+tables were not measured. The SRS's caution about FR-203 still applies, and the interface
+should still say that accuracy depends on the source.
+
+### Time and memory
+
+| Run | Time | Peak RSS | Within 2 GB? |
+| --- | --- | --- | --- |
+| H.4.1, 11 pages, ACCURATE, 1 core | 116.3 s | 1,799 MB | yes, **4 s under the 120 s limit** |
+| H.4.1, same, 2 cores | 61.4 s | 1,563 MB | yes; tables identical to 1 core |
+| Deck, 58 pages, 1 core | 92.4 s | 2,335 MB³ | yes |
+| JFK scan OCR'd at 8-bit, 36 pages | 80.1 s at 8 GB | 7,281 MB | **no**: killed at 2 GB (default and tuned⁴) and at 4 GB |
+| JFK scan as published (1-bit), tuned⁴ | 59.4 s | 1,953 MB | yes, 95 MB to spare |
+
+³ RSS counts memory-mapped model weights the kernel can drop. The container was not
+killed. ⁴ Page queue 2 and batch size 1. Docling's default queues up to 100 pages ahead
+of the models, and with the default settings the same document was killed at 2 GB.
+
+- Table-heavy pages cost about 10 s each on one core and 5.6 s on two. A 120 s job on
+  two cores therefore holds about 20 such pages, and FR-203 needs a page cap or a longer
+  limit for this operation.
+- Text-only pages are cheap: the CVs took 4 to 6 s.
+- Memory grows with the size of the page images. The tuned settings are required, and
+  this scan stored as 8-bit greyscale did not fit at all.
+
+### Licences
+
+The image's 108 Python packages contain no GPL, AGPL, SSPL or unknown licence. Docling,
+docling-parse and docling-ibm-models are MIT, PyTorch's licence is a conjunction of
+permissive ones (Apache-2.0, BSD, MIT, BSL-1.0, ISC, Zlib), RapidOCR is
+Apache-2.0, and pypdfium2 is Apache-2.0 / BSD-3-Clause. The GPL text `pip-licenses`
+prints is the GCC runtime library exception, bundled in a wheel. The model weights are:
+
+- layout (Heron): Apache-2.0
+- TableFormer (`docling-models`): CDLA-Permissive-2.0
+- figure classifier: MIT
+- form-field classifier: Apache-2.0
+- code and formula model: CDLA-Permissive-2.0; not needed and could be left out
+- OCR (PP-OCR via RapidOCR): Apache-2.0
+
+No licence is a barrier.
+
+The image is 5.1 GB. The models are 1.4 GB, and Python, PyTorch and their libraries make
+up most of the remaining 3.7 GB. The 611 MB formula model is unused and could be dropped.
+
+Docling would be a second engine image with a new adapter, behind the existing
+`DocumentConverter` capability or a new extraction capability for FR-203. INV-2 holds
+either way.
+
+### Verdict
+
+| | LibreOffice | Docling |
+| --- | --- | --- |
+| **FR-201** | Looks like the page; not editable | Editable; does not look like the page; can drop content unannounced |
+| **FR-203** | Cannot | Every figure correct on the one report measured; needs our number clean-up and two cores |
+
+Docling is a good engine for FR-203 and a partial one for FR-201. For PDF to Excel, it
+passes. For PDF to Word, it solves the problem OI-04 found and adds two others: the look
+of the document and silent omissions. Whether an editable document in plain styles is
+what users mean by "PDF to Word" is the owner's call. A user who chose this tool to edit
+their CV would probably rather have it than a hundred text boxes, and would notice the
+missing skills only if they compared the two.
+
+---
+
 ## Reproducing this
 
 Fetch the corpus from the URLs above and check the hashes. For each PDF, call
@@ -249,3 +407,11 @@ adapter. The font control is the same run on an image that adds `fonts-liberatio
 engines image. Those packages pull in no Ghostscript, and the engines Dockerfile's AGPL
 check passed at the time. The URW fonts were only for this measurement: the production
 image leaves them out (finding 3).
+
+The Docling image is `python:3.12-slim` with CPU PyTorch, `docling` and `openpyxl`, and
+models fetched at build time by `docling-tools models download`. Each document ran in its
+own container with the limits above, exported to HTML (pictures embedded), Markdown and,
+one sheet per table, `.xlsx`. The HTML went to `.docx` with
+`soffice --infilter="HTML (StarWriter)" --convert-to docx`. The cell check reads each
+source page's text with pdfplumber, takes every line that ends in figures as a data row,
+and looks for a table row whose figures are identical and in the same order.
