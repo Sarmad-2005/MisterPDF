@@ -90,6 +90,9 @@ export const TOOL_IDS = [
   // FR-203. Tables read by a layout model (Docling) in an image of its own, and written as a
   // spreadsheet by `packages/engines`; OI-04 found every figure of its test report right.
   'pdf-to-excel',
+  // FR-201. The same layout model reflows the PDF, and LibreOffice imports the result as a Word
+  // document; OI-04 found LibreOffice's own PDF import gives text boxes, not an editable document.
+  'pdf-to-word',
 ] as const;
 
 /** A tool the product ships. */

@@ -35,17 +35,24 @@ export const OFFICE_FORMATS = [
   'odp',
 ] as const satisfies readonly OfficeFormat[];
 
-/** One direction a converter can take a document in. Always to or from PDF. */
+/**
+ * One direction a converter can take a document in. To or from PDF, and one more: HTML to a
+ * Word document, which is the second half of PDF to Word (FR-201). The layout engine reflows
+ * the PDF into HTML, because it reads structure and writes no office format, and the
+ * converter imports that as a word-processing document, because it writes office formats and
+ * reads no structure out of a PDF (OI-04).
+ */
 export type Conversion =
   | { readonly from: OfficeFormat; readonly to: 'pdf' }
-  | { readonly from: 'pdf'; readonly to: OfficeFormat };
+  | { readonly from: 'pdf'; readonly to: OfficeFormat }
+  | { readonly from: 'html'; readonly to: 'docx' };
 
 export interface ConversionRequest {
   /** The document, already checked by content inspection to be `conversion.from` (SEC-03). */
   readonly document: Uint8Array;
   readonly conversion: Conversion;
   /**
-   * For a conversion from PDF: the input's own title, author, subject, keywords and dates,
+   * For a conversion to an office format: the original PDF's own title, author, subject, keywords and dates,
    * which the office package's core properties are written from (FR-800). Read from the
    * input by the structure engine, because no conversion engine carries them over. Ignored
    * for a conversion to PDF, whose engine carries the office document's own properties

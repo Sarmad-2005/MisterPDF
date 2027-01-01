@@ -14,7 +14,7 @@ import type { W3cDate } from '../capabilities/document-properties.js';
 import { HOST_LAUNCHER } from '../process/host.js';
 import { engineHosts } from '../testing/hosts.js';
 import { describeDocumentConverterContract, valueOf } from '../testing/contracts.js';
-import { isPdf, onePagePdf } from '../testing/fixtures.js';
+import { isPdf, onePagePdf, textPng } from '../testing/fixtures.js';
 import { DESCRIBING_PARTS, packageParts } from '../testing/packages.js';
 import { metadataGraph } from '../testing/graph.js';
 import { LIBREOFFICE_CONVERSIONS, LibreOfficeConverter } from './libreoffice.js';
@@ -28,6 +28,10 @@ describe('what LibreOffice is offered for', () => {
     expect(LIBREOFFICE_CONVERSIONS).toContainEqual({ from: 'pdf', to: 'docx' });
     expect(LIBREOFFICE_CONVERSIONS).toContainEqual({ from: 'pdf', to: 'pptx' });
     expect(LIBREOFFICE_CONVERSIONS).not.toContainEqual({ from: 'pdf', to: 'xlsx' });
+  });
+
+  it('imports HTML as Word, the second half of PDF to Word (FR-201), and HTML to nothing else', () => {
+    expect(LIBREOFFICE_CONVERSIONS.filter((conversion) => conversion.from === 'html')).toEqual([{ from: 'html', to: 'docx' }]);
   });
 
   it('refuses PDF to spreadsheet without starting anything', async () => {
@@ -107,6 +111,43 @@ for (const host of await engineHosts('office-conversion')) {
       expect(core).toContain('<dc:title>Quarterly Review</dc:title>');
       expect(core).toContain('<dc:creator>Ayesha Khan</dc:creator>');
       expect(core).toContain('<dcterms:created xsi:type="dcterms:W3CDTF">2024-03-05T09:00:00Z</dcterms:created>');
+      expect(core).not.toContain('dcterms:modified');
+      for (const [name, part] of parts) {
+        if (DESCRIBING_PARTS.test(name)) expect(part.content.toString(), name).not.toMatch(/libreoffice|soffice|<Application>|<AppVersion>/i);
+        expect([name, part.time, part.date]).toEqual([name, 0, 33]);
+      }
+    }, TIMEOUT_MS);
+
+    it('imports reflowed HTML as an ordinary Word document: headings, a table, an embedded picture, and the properties it was given (FR-201, FR-800 to FR-802)', async () => {
+      const picture = Buffer.from(textPng('chart')).toString('base64');
+      const html = [
+        '<!DOCTYPE html><html><head><meta charset="UTF-8"/><title></title>',
+        '<style>body { font-family: Calibri; font-size: 11pt; } th, td { border: 1px solid #000000; }</style></head><body>',
+        '<h2>Balances</h2><p>Figures are in millions.</p>',
+        '<table><tbody><tr><th>Item</th><th>Units</th></tr><tr><td>North</td><td>1,204</td></tr></tbody></table>',
+        `<figure><img src="data:image/png;base64,${picture}"></figure>`,
+        '<ul><li>First point</li><li>Second point</li></ul>',
+        '<p>\u0644\u0627\u06c1\u0648\u0631</p></body></html>',
+      ].join('');
+      const outcome = await converter().convert(
+        {
+          document: new TextEncoder().encode(html),
+          conversion: { from: 'html', to: 'docx' },
+          properties: { title: 'Quarterly Review', author: 'Ayesha Khan', created: '2024-03-05T09:00:00Z' as W3cDate },
+        },
+        { signal: new AbortController().signal },
+      );
+      const parts = packageParts(valueOf(outcome));
+      const body = parts.get('word/document.xml')?.content.toString() ?? '';
+      for (const words of ['Balances', 'Figures are in millions.', 'North', '1,204', 'First point', '\u0644\u0627\u06c1\u0648\u0631']) expect(body, words).toContain(words);
+      expect(body).toContain('<w:tbl>');
+      expect(body).toMatch(/<w:pStyle w:val="Heading2"\/>/);
+      // A web-layout document would open in Word's web view; an ordinary one has no such setting.
+      expect(parts.get('word/settings.xml')?.content.toString() ?? '').not.toContain('w:view w:val="web"');
+      expect([...parts.keys()].filter((name) => name.startsWith('word/media/'))).toHaveLength(1);
+      const core = parts.get('docProps/core.xml')?.content.toString() ?? '';
+      expect(core).toContain('<dc:title>Quarterly Review</dc:title>');
+      expect(core).toContain('<dc:creator>Ayesha Khan</dc:creator>');
       expect(core).not.toContain('dcterms:modified');
       for (const [name, part] of parts) {
         if (DESCRIBING_PARTS.test(name)) expect(part.content.toString(), name).not.toMatch(/libreoffice|soffice|<Application>|<AppVersion>/i);

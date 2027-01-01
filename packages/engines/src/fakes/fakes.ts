@@ -96,10 +96,13 @@ const corruptHeader = (): ToolError => createError('CorruptDocument', { stage: '
 // ---------------------------------------------------------------------------------------
 
 /** Every direction there is: each office format to PDF and back. */
-const EVERY_CONVERSION: readonly Conversion[] = OFFICE_FORMATS.flatMap((format): Conversion[] => [
-  { from: format, to: 'pdf' },
-  { from: 'pdf', to: format },
-]);
+const EVERY_CONVERSION: readonly Conversion[] = [
+  ...OFFICE_FORMATS.flatMap((format): Conversion[] => [
+    { from: format, to: 'pdf' },
+    { from: 'pdf', to: format },
+  ]),
+  { from: 'html', to: 'docx' },
+];
 
 /** Office Open XML and OpenDocument files are ZIPs; this is enough of one to be recognised. */
 const ZIP_LOCAL_HEADER = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
@@ -116,6 +119,8 @@ export class FakeDocumentConverter implements DocumentConverter {
   readonly requested: Conversion[] = [];
   /** The properties each conversion was handed to write, in the same order (FR-800). */
   readonly propertiesGiven: (DocumentProperties | undefined)[] = [];
+  /** The document each conversion was handed, in the same order. */
+  readonly documentsGiven: Uint8Array[] = [];
 
   constructor(private readonly options: FakeDocumentConverterOptions = {}) {
     this.conversions = options.conversions ?? EVERY_CONVERSION;
@@ -128,6 +133,7 @@ export class FakeDocumentConverter implements DocumentConverter {
   convert(request: ConversionRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
     this.requested.push(request.conversion);
     this.propertiesGiven.push(request.properties);
+    this.documentsGiven.push(request.document);
     return answer(call, this.options, conversionRefusal(this, request), () => {
       if (request.conversion.from === 'pdf' && !startsWithPdfHeader(request.document)) {
         return { status: 'failed', error: corruptHeader() };
@@ -415,7 +421,12 @@ export interface FakeLayoutReaderOptions extends FakeBehaviour {
   readonly tables?: readonly RecognisedTable[];
   /** Refuse a document with more pages than this, as the real adapter does. Unbounded, by default. */
   readonly maxPages?: number;
+  /** The HTML it "reflows" every document into. A heading and a paragraph, by default. */
+  readonly html?: string;
 }
+
+/** What the fake reflows every document into. */
+export const FAKE_REFLOW = '<!DOCTYPE html><html><head><meta charset="UTF-8"/><title></title></head><body><h2>Heading</h2><p>Paragraph</p></body></html>';
 
 /**
  * Pages in a test document, counted as page objects in its bytes. The suites' documents are
@@ -454,17 +465,28 @@ export class FakeLayoutReader implements LayoutReader {
   }
 
   tables(request: LayoutRequest, call: EngineCall): Promise<EngineOutcome<readonly RecognisedTable[]>> {
-    const refusal = !startsWithPdfHeader(request.document)
+    return answer(call, this.options, this.refusal(request), () => {
+      this.requests.push(request);
+      return { status: 'completed', value: this.options.tables ?? [FAKE_TABLE] };
+    });
+  }
+
+  reflow(request: LayoutRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    return answer(call, this.options, this.refusal(request), () => {
+      this.requests.push(request);
+      return { status: 'completed', value: encoder.encode(this.options.html ?? FAKE_REFLOW) };
+    });
+  }
+
+  /** What the real adapter refuses: not a PDF, encrypted, or past the page limit. */
+  private refusal(request: LayoutRequest): ToolError | undefined {
+    return !startsWithPdfHeader(request.document)
       ? corruptHeader()
       : isEncryptedPdf(request.document)
         ? createError('PasswordRequired', {})
         : this.options.maxPages !== undefined && pageCountOf(request.document) > this.options.maxPages
           ? createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'too-many-pages' })
           : undefined;
-    return answer(call, this.options, refusal, () => {
-      this.requests.push(request);
-      return { status: 'completed', value: this.options.tables ?? [FAKE_TABLE] };
-    });
   }
 }
 

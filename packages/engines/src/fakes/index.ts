@@ -18,6 +18,7 @@ export {
   FakeHtmlRenderer,
   FakeJobSandbox,
   FakeLayoutReader,
+  FAKE_REFLOW,
   FAKE_TABLE,
   FakeOcrEngine,
   FakePageRasterizer,

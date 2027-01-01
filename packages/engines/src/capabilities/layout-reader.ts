@@ -1,6 +1,6 @@
 /**
  * Reading a page's layout — what is a table, a heading, a paragraph, and in what order they
- * are read. FR-203, and FR-201 next.
+ * are read. FR-203's tables, and FR-201's reflowed document.
  *
  * A PDF records where each glyph is drawn and nothing about what the glyphs make up. A
  * table in a PDF is text placed in a grid, and often lines drawn between it; which text is
@@ -49,4 +49,14 @@ export interface LayoutReader extends Engine {
    * page, and the job's deadline is two minutes.
    */
   tables(request: LayoutRequest, call: EngineCall): Promise<EngineOutcome<readonly RecognisedTable[]>>;
+
+  /**
+   * The document reflowed as HTML (UTF-8): headings, paragraphs, lists and tables in reading
+   * order, and pictures embedded as data, so that nothing in it refers outside itself. The
+   * page's look is not kept: fonts, positions, columns and spacing are the engine's reading of
+   * structure, not a copy of the drawing (OI-04). A running header or footer — text repeated
+   * on every page, or a page number — is left out; anything else the engine read as one is
+   * kept, because it is sometimes wrong about that and the loss is silent. Same page limit.
+   */
+  reflow(request: LayoutRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>>;
 }

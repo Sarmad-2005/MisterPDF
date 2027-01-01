@@ -1,6 +1,6 @@
 /**
  * The conversions against the real engines, each engine program in a container of its
- * own (FR-202, FR-203, FR-204, FR-205, FR-206, FR-208, FR-227) — through the same job pipeline a request takes.
+ * own (FR-201 to FR-206, FR-208, FR-227) — through the same job pipeline a request takes.
  *
  * The metadata evidence FR-800 to FR-802 ask for is read from each output's object graph,
  * by qpdf, never from its bytes. LibreOffice stamps every PDF it writes with its name, its
@@ -9,7 +9,7 @@
  * what reaches the user must carry the input's own title, author, subject and keywords and
  * none of that.
  *
- * Runs where Docker and the engines image are present, and PDF to Excel where the layout image
+ * Runs where Docker and the engines image are present, and PDF to Word and PDF to Excel where the layout image
  * is too, which CI guarantees and checks.
  */
 
@@ -581,5 +581,165 @@ describe.skipIf(!laidOut)('PDF to Excel through the job pipeline, each engine in
     const { error, parts } = await converted(atCap);
     expect(error).toBeUndefined();
     expect(sheetNames(parts)).toEqual(['Page 1 table 1']);
+  }, JOB_MS);
+});
+
+describe.skipIf(!laidOut)('PDF to Word through the job pipeline, each engine in a container', () => {
+  /** The product's default upload cap, `API_MAX_UPLOAD_MB=25` (FR-221). */
+  const CAP_BYTES = 25 * 1_000_000; // config-exempt: the default cap, restated for a test of it
+  /** And its default decompression allowance, `API_MAX_DECOMPRESSED_MB=250` (SEC-04). */
+  const DECOMPRESSED_BYTES = 250 * 1_000_000; // config-exempt: the default allowance, restated for a test at the cap
+  /** `ENGINE_LAYOUT_MAX_PAGES` and `ENGINE_LAYOUT_CPU_MILLIS` as `.env.example` sets them. */
+  const MAX_PAGES = 15; // config-exempt: the default page limit, restated for a test of it
+  const THREADS = 2; // config-exempt: the default allowance of two cores, restated
+  let workRoot = '';
+  let service: TestService;
+  let engines: Engines;
+  let structureTool: QpdfStructureTool;
+
+  beforeAll(() => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'api-pdf-to-docx-'));
+    service = testService({
+      now: Date.now,
+      jobTimeoutMs: JOB_MS,
+      maxUploadBytes: CAP_BYTES,
+      decompression: { maxBytes: DECOMPRESSED_BYTES, maxArchiveDepth: 3, maxArchiveEntries: 1_000, maxPdfNesting: 100 },
+    });
+    const common = { workRoot, timeoutMs: JOB_MS };
+    structureTool = new QpdfStructureTool({ ...common, launcher: structure?.launcher(workRoot) ?? fail(), executable: structure?.executable ?? '' });
+    engines = fakeEngines({
+      structure: structureTool,
+      converter: new LibreOfficeConverter({ ...common, launcher: office?.launcher(workRoot) ?? fail(), executable: office?.executable ?? '' }),
+      layout: new DoclingLayoutEngine({
+        ...common,
+        launcher: layout?.launcher(workRoot) ?? fail(),
+        executable: layout?.executable ?? '',
+        maxPages: MAX_PAGES,
+        threads: THREADS,
+      }),
+    });
+  });
+  afterAll(() => {
+    service.dispose();
+    rmSync(workRoot, { recursive: true, force: true });
+  });
+
+  function fail(): never {
+    throw new Error('no container host');
+  }
+
+  /** Run one job; how it ended or why it was refused, and the output's parts if it completed. */
+  async function converted(bytes: Uint8Array) {
+    const submitted = await service.jobs.submit({ operation: 'pdf-to-word', client: CLIENT, content: pieces(bytes) });
+    if (!submitted.ok) return { error: submitted.error, parts: undefined };
+    const job = service.jobs.claim('worker-a');
+    if (job === undefined) throw new Error('nothing to claim');
+    await runJob(service.jobs, engines, 'worker-a', job, JOB_MS);
+    const ended = service.jobs.status(job.id);
+    const download = await service.jobs.openDownload(submitted.value.downloadToken);
+    if (!download.ok || download.value.kind !== 'ready') {
+      return { error: ended.ok && ended.value.status === 'failed' ? ended.value.error : undefined, parts: undefined };
+    }
+    expect(download.value.format).toBe('docx');
+    const output = new Uint8Array(readFileSync(download.value.file));
+    await download.value.release();
+    return { error: undefined, parts: packageParts(output) };
+  }
+
+  const part = (parts: ReturnType<typeof packageParts> | undefined, name: string): string => parts?.get(name)?.content.toString() ?? '';
+  /** The body's text, run by run, as a reader of the document sees it. */
+  const bodyText = (parts: ReturnType<typeof packageParts> | undefined): string =>
+    [...part(parts, 'word/document.xml').matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((match) => match[1] ?? '').join(' ');
+
+  /** FR-801, FR-802: nothing that describes the package names software, and no entry is dated. */
+  function expectNoProvenance(parts: ReturnType<typeof packageParts>): void {
+    for (const [name, entry] of parts) {
+      if (DESCRIBING_PARTS.test(name)) expect(entry.content.toString(), name).not.toMatch(/docling|libreoffice|soffice|<Application>|<AppVersion>|<TotalTime>/i);
+      expect([name, entry.time, entry.date]).toEqual([name, 0, 33]);
+    }
+  }
+
+  const TABLE = [
+    ['Region', 'Units', 'Share'],
+    ['North', '1,204', '41.5%'],
+    ['South', '987', '34.0%'],
+  ];
+
+  it('converts a clean PDF into editable text, carrying its title, author and dates (FR-800)', async () => {
+    const { error, parts } = await converted(
+      pdfDocument([{ text: ['Dear customer', 'Thank you for your order, which will arrive on Tuesday.'] }, { text: ['Terms of delivery', 'Returns are accepted within thirty days.'] }], {
+        info: { Title: 'Order letter', Author: 'Ayesha Khan', CreationDate: 'D:20261230163000Z', Producer: 'Some Other Program' },
+      }),
+    );
+    expect(error).toBeUndefined();
+    const found = parts ?? fail();
+    const text = bodyText(found);
+    for (const words of ['Dear customer', 'Thank you for your order', 'Terms of delivery', 'Returns are accepted within thirty days.']) expect(text, words).toContain(words);
+    expect(text.indexOf('Dear customer')).toBeLessThan(text.indexOf('Terms of delivery'));
+    // Flowing paragraphs, not the positioned text boxes a PDF import draws (OI-04).
+    expect(part(found, 'word/document.xml')).not.toMatch(/<wps:txbx|<w:framePr|<v:textbox/);
+    const core = part(found, 'docProps/core.xml');
+    expect(core).toContain('<dc:title>Order letter</dc:title>');
+    expect(core).toContain('<dc:creator>Ayesha Khan</dc:creator>');
+    expect(core).toContain('<dcterms:created xsi:type="dcterms:W3CDTF">2026-12-30T16:30:00Z</dcterms:created>');
+    expect(core).not.toContain('Some Other Program');
+    expectNoProvenance(found);
+  }, JOB_MS);
+
+  it('converts a PDF with a table into a Word table, every cell\u2019s text in it', async () => {
+    const { error, parts } = await converted(pdfDocument([{ text: ['Units by region'], table: TABLE }]));
+    expect(error).toBeUndefined();
+    const document = part(parts, 'word/document.xml');
+    expect(document).toContain('<w:tbl>');
+    const table = /<w:tbl>.*<\/w:tbl>/s.exec(document)?.[0] ?? '';
+    for (const cell of TABLE.flat()) expect(table, cell).toContain(`>${cell}<`);
+  }, JOB_MS);
+
+  it('converts a PDF with a picture, which arrives as a picture in the document', async () => {
+    const pixels = new Uint8Array(Array.from({ length: 64 * 64 * 3 }, (_, index) => (index * 37) % 256));
+    const { error, parts } = await converted(pdfDocument([{ text: ['The chart below'], picture: { pixels, columns: 64, rows: 64 } }]));
+    expect(error).toBeUndefined();
+    expect([...(parts ?? fail()).keys()].filter((name) => name.startsWith('word/media/')).length).toBeGreaterThan(0);
+    expect(part(parts, 'word/document.xml')).toContain('<w:drawing>');
+    expect(bodyText(parts)).toContain('The chart below');
+  }, JOB_MS);
+
+  it('refuses a document past the page limit, before the layout engine reads it', async () => {
+    const { error, parts } = await converted(pdfDocument(Array.from({ length: MAX_PAGES + 1 }, (_, index) => ({ text: [`Page ${String(index + 1)}`] }))));
+    expect(error).toEqual(createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'too-many-pages' }));
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('refuses a password-protected PDF as needing its password', async () => {
+    const locked = await structureTool.encrypt(
+      { document: pdfDocument([{ text: ['private'] }]), openPassword: 'open sesame', permissionsPassword: 'owner', permissions: ALL_PERMISSIONS },
+      { signal: new AbortController().signal },
+    );
+    if (locked.status !== 'completed') throw new Error(JSON.stringify(locked));
+    const { error, parts } = await converted(locked.value);
+    expect(error).toEqual(createError('PasswordRequired', {}));
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('refuses a corrupt PDF as corrupt, at upload or at conversion', async () => {
+    const whole = pdfDocument([{ text: ['about to be cut short'] }]);
+    const { error, parts } = await converted(Buffer.concat([whole.subarray(0, 200), Buffer.from('\u0000garbage', 'latin1')]));
+    expect(error?.kind).toBe('CorruptDocument');
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('refuses a PDF whose every page is a scan, naming OCR as the way forward', async () => {
+    const picture = { width: 8, height: 8, channels: 1, bitsPerComponent: 8, data: new Uint8Array(64).fill(200) } as const;
+    const { error, parts } = await converted(scanPdf([{ picture }]));
+    expect(error).toEqual(createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'scanned-document' }));
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('converts a PDF exactly at the 25 MB upload cap (FR-221, PR-09)', async () => {
+    const atCap = pdfDocument([{ text: ['at the cap'] }, { text: ['second page'] }], { exactBytes: CAP_BYTES });
+    expect(atCap.length).toBe(CAP_BYTES);
+    const { error, parts } = await converted(atCap);
+    expect(error).toBeUndefined();
+    expect(bodyText(parts)).toContain('second page');
   }, JOB_MS);
 });

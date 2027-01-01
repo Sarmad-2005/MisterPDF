@@ -5,8 +5,8 @@
 | Field | Value |
 | --- | --- |
 | Open issue | OI-04, validation of ASM-05 |
-| Status | **Closed for the current engine: ASM-05 does not hold for PDF to Word.** Holds for PDF to PowerPoint. PDF to Excel is built on Docling (see [Docling](#docling-fr-201-and-fr-203) and [As built](#fr-203-as-built)). PDF to Word on Docling is next |
-| Date | 2027-01-01 |
+| Status | **Closed for the current engine: ASM-05 does not hold for PDF to Word.** Holds for PDF to PowerPoint. PDF to Excel and PDF to Word are built on Docling (see [Docling](#docling-fr-201-and-fr-203), [FR-203 as built](#fr-203-as-built) and [FR-201 as built](#fr-201-as-built)) |
+| Date | 2027-01-02 |
 | Owner | Engineering |
 | Due | Before Phase 2 implementation |
 | Decides | FR-201, FR-203, FR-205. FR-202, FR-204 and FR-206 are the other direction and are not in question here |
@@ -229,7 +229,7 @@ bound by them.
 | --- | --- | --- |
 | FR-202, FR-204, FR-206 | Already shipped; not re-measured | Finding 3 (fonts) applies to them |
 | **FR-205** | **Passes** | Can be built on LibreOffice now, with the scrub (finding 2) and a scan refusal |
-| **FR-201** | **Fails** | Building the interface on this engine ships the outcome ASM-05 names. Needs a decision |
+| **FR-201** | **Fails** | Not built on LibreOffice's PDF import. Built on Docling's reflow instead: see [As built](#fr-201-as-built) |
 | **FR-203** | **No engine** | Docling passed on H.4.1, and FR-203 is built on it: see [As built](#fr-203-as-built) |
 
 The options for FR-201 are the project owner's to choose. They are not re-argued here:
@@ -428,6 +428,58 @@ Two more limitations were found while writing the suite, on ruled tables drawn b
   a promise.
 
 The route says that the result depends on the table, and to check it against the PDF.
+
+### FR-201 as built
+
+Docling reads the PDF in the layout image and writes HTML. The engines image's LibreOffice
+then imports that HTML as a Word document, through Writer's own HTML filter, not the web
+editor's. LibreOffice never opens the PDF, so none of its text boxes reach the output. The
+same two cores and 15-page limit as FR-203 apply. The decisions:
+
+- **Running headers and footers are left out by rule, not by the model's judgement.**
+  Docling's page-furniture layer is what dropped the CV's skills lines, so the adapter
+  keeps everything in it except text that repeats on two or more pages, or is a page
+  number. A repeated line is matched with its page number stripped, so "Acme report 3"
+  and "Acme report 4" count as the same footer.
+- **Text inside a picture is kept.** Docling sometimes reads a heading, or a whole table,
+  as a picture. Where a picture covers text in the PDF's text layer, that text is written
+  as a paragraph under the picture, so the words are not lost. The suite's drawn table
+  was read as a picture once a footer was added to its page; its words arrived in order,
+  as one paragraph.
+- **Pictures are embedded in the HTML**, at 1.5 times the page's resolution, and any
+  reference that is not embedded data is removed. LibreOffice runs with no network, so
+  nothing in the document can point outside it.
+- **Plain styles.** Body and headings are set in Calibri 11 pt. One font family only:
+  LibreOffice's importer reads a CSS font list as a single font's name. Table cells get
+  ruled borders. The document's own title, author and dates are written; nothing names
+  Docling or LibreOffice (FR-800 to FR-802).
+- **Refusals:** every page a scan is `scanned-document`, with the route pointing to OCR
+  PDF first. More than 15 pages is `too-many-pages`.
+
+The corpus again, through the real job under production limits (2 cores, 2 GB, 120 s):
+
+| Document | Job time | Paragraphs | Tables | Images | Text boxes | Word recall |
+| --- | --- | --- | --- | --- | --- | --- |
+| CV (Northwestern) | 6.1 s | 35 | 0 | 0 | 0 | **97.9%** (evaluation: 94.6%) |
+| CV (ULM) | 7.2 s | 37 | 0 | 0 | 0 | 99.1% |
+| H.4.1 report | 65.8 s | 1,227 | 11 | 1 | 0 | 97.0% |
+| W-9 form | 16.1 s | 286 | 4 | 0 | 0 | 97.6% |
+| Deck (58 pages) | refused in under 1 s | | | | | `too-many-pages` |
+| JFK scan (36 pages) | refused in under 1 s | | | | | `too-many-pages` |
+
+With the page limit lifted to 60 and the deadline to 400 s, the deck took 65.0 s (recall
+98.6%) and the OCR'd JFK scan 47.2 s (95.4%). So the limit, not the engine, is what
+refuses them. The skills lines the evaluation lost are back, and the CV's footer and page
+numbers are gone.
+
+What users will still meet, and what the route says:
+
+- **The look is not kept.** Fonts, positions, columns and spacing are not copied.
+- **Reading order slips in two-column layouts.** On the Northwestern CV, "June 2012" is
+  still under the wrong heading, and the sidebar tip is still merged into a degree line.
+- **Short lines can merge.** The CV's two skills lines arrive as one paragraph.
+- **Form fields become text** (W-9: 0 of 23 fields kept).
+- **Scans need OCR PDF first.**
 
 ---
 

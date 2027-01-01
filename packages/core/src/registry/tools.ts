@@ -630,6 +630,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-201: a PDF in, an editable Word document out. Its text arrives as paragraphs, headings,
+  // lists and tables rather than as a page of positioned boxes, and the route says plainly that
+  // the page's look is not kept. A PDF whose every page is a scan is refused.
+  Object.freeze({
+    id: 'pdf-to-word',
+    path: '/pdf-to-word',
+    category: 'convert',
+    tier: 'server',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

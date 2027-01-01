@@ -1486,6 +1486,39 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-powerpoint.faq.3.answer':
     'Their text will be, as separate text boxes. A table does not come back as a PowerPoint table, and a chart does not come back as a chart you can edit the numbers of. Each arrives as the lines, shapes and text that drew it.',
 
+  // FR-201. OI-04 found the trade-off this copy states: the document is editable — paragraphs,
+  // headings, lists and tables, not a page of text boxes — and it does not look like the PDF.
+  // Said before the upload, with what can go missing, so nobody learns it from the download.
+  'tool.pdf-to-word.title': 'Convert PDF to Word online, free | MisterPDF',
+  'tool.pdf-to-word.meta-description':
+    'Turn a PDF into a Word document you can edit, with real paragraphs, headings, lists and tables. Free, no sign-up, and your file is deleted after download.',
+  'tool.pdf-to-word.heading': 'PDF to Word',
+  'tool.pdf-to-word.summary':
+    'Turn a PDF into a Word document you can edit, with its text as paragraphs, headings, lists and tables. The PDF\'s layout and fonts are not kept, so expect a plainer document.',
+  'tool.pdf-to-word.action': 'Convert to Word',
+  'tool.pdf-to-word.steps.heading': 'How to convert a PDF to Word',
+  'tool.pdf-to-word.steps.1': 'Choose your PDF, or drag it onto the page.',
+  'tool.pdf-to-word.steps.2':
+    'Press Convert to Word. Your file is uploaded, and our server works out the headings, paragraphs and tables on each page.',
+  'tool.pdf-to-word.steps.3':
+    'Download your document and read it through. The copy on our server is deleted as you download.',
+  'tool.pdf-to-word.about.heading': 'About converting PDF to Word',
+  'tool.pdf-to-word.about.body':
+    'A PDF records where each word is drawn, not which words make a paragraph or a heading. So this tool reads each page the way you would, works out its headings, paragraphs, lists and tables and the order they are read in, and writes a Word document built from those. The text flows: you can rewrite a paragraph and the rest moves to make room, and tables are real Word tables. What is not kept is the look of the page. Fonts, columns, colours and exact spacing give way to plain styles, so a designed document such as a CV or a brochure will need restyling. Headers and footers repeated on every page, and page numbers, are left out. Form fields become ordinary text. In a layout with columns or side panels, a line can land out of place, so read the document through. A scanned PDF has no text to convert: make it searchable with OCR PDF first.',
+  'tool.pdf-to-word.privacy.heading': 'What happens to your file',
+  'tool.pdf-to-word.privacy.body':
+    'Working out the structure of a PDF takes more computing power than a browser has to spare, so this tool uploads your file. It is read in a sealed space with no internet access, and deleted as soon as you download the Word document. If you never download it, an automatic sweep deletes it anyway. We never keep a copy.',
+  'tool.pdf-to-word.faq.heading': 'Questions',
+  'tool.pdf-to-word.faq.1.question': 'How large a PDF can I convert?',
+  'tool.pdf-to-word.faq.1.answer':
+    'Up to {uploadLimit}. Reading a page takes a few seconds, so a long PDF can be too long to convert in one go. If it is, split it into parts with Split PDF and convert each one.',
+  'tool.pdf-to-word.faq.2.question': 'Why doesn\'t the Word document look like my PDF?',
+  'tool.pdf-to-word.faq.2.answer':
+    'Because it is rebuilt from the PDF\'s structure rather than copied from its drawing. That is what makes the text editable: a copy of the drawing would put every line in a box of its own. The price is the look. The words, their order, the headings and the tables come across, and the fonts, columns and spacing do not.',
+  'tool.pdf-to-word.faq.3.question': 'Could anything be missing?',
+  'tool.pdf-to-word.faq.3.answer':
+    'Headers and footers that repeat on every page, and page numbers, are left out on purpose. Everything else on the page should be there, but the structure is recognised rather than read from the file, and a recognition can be wrong, most often in layouts with columns or side panels. Compare the two before you send the document on.',
+
   // FR-203. The SRS marks this the weakest conversion of the set, and the copy says so: a PDF
   // does not record its tables, so they are recognised, and recognition can miss. The route
   // sets that expectation before the upload rather than after a disappointing download.
@@ -1768,6 +1801,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-powerpoint.ui.result.heading': 'Your presentation is ready',
   'tool.pdf-to-powerpoint.ui.result.summary.one': 'Converted {count} PDF to PowerPoint.',
   'tool.pdf-to-powerpoint.ui.result.summary.other': 'Converted {count} PDFs to PowerPoint.',
+  'tool.pdf-to-word.ui.selection.heading': 'PDF to convert',
+  'tool.pdf-to-word.ui.progress.stage.process': 'Reading the headings, paragraphs and tables',
+  'tool.pdf-to-word.ui.progress.stage.assemble': 'Building the Word document',
+  'tool.pdf-to-word.ui.result.heading': 'Your Word document is ready. Read it through',
+  'tool.pdf-to-word.ui.result.summary.one': 'Converted {count} PDF to Word.',
+  'tool.pdf-to-word.ui.result.summary.other': 'Converted {count} PDFs to Word.',
   'tool.pdf-to-excel.ui.selection.heading': 'PDF to convert',
   'tool.pdf-to-excel.ui.progress.stage.process': 'Finding the tables on each page',
   'tool.pdf-to-excel.ui.progress.stage.assemble': 'Building the spreadsheet',

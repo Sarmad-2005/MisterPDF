@@ -20,6 +20,9 @@
  * - `pdf-to-spreadsheet`: the same reading and the same scan check, then the layout engine
  *   recognises the document's tables, and `packages/engines` writes them as a workbook with
  *   those properties and nothing about itself (FR-203, FR-800 to FR-802).
+ * - `pdf-to-word`: the same reading and scan check, then the layout engine reflows the
+ *   document into HTML and the office conversion engine imports that as a Word document,
+ *   with those properties (FR-201, FR-800).
  */
 
 import type { FormatId } from '@misterpdf/core';
@@ -30,7 +33,8 @@ export type Execution =
   | { readonly kind: 'office-to-pdf' }
   | { readonly kind: 'ocr-pdf' }
   | { readonly kind: 'pdf-to-office'; readonly to: OfficeFormat }
-  | { readonly kind: 'pdf-to-spreadsheet' };
+  | { readonly kind: 'pdf-to-spreadsheet' }
+  | { readonly kind: 'pdf-to-word' };
 
 export interface Operation {
   readonly id: string;
@@ -72,11 +76,13 @@ const ALL: readonly Operation[] = [
   { id: 'powerpoint-to-pdf', accepts: ['pptx', 'ppt', 'odp'], execution: OFFICE_TO_PDF, outputFormat: toPdf },
   // FR-208
   { id: 'ocr-pdf', accepts: ['pdf'], execution: { kind: 'ocr-pdf' }, outputFormat: toPdf },
-  // FR-205. FR-201 is not here: OI-04 found the office engine's Word output unusable
-  // (docs/OI-04-findings.md).
+  // FR-205.
   { id: 'pdf-to-powerpoint', accepts: ['pdf'], execution: { kind: 'pdf-to-office', to: 'pptx' }, outputFormat: () => 'pptx' },
   // FR-203. Not the office engine, which has no spreadsheet output from PDF at all (OI-04).
   { id: 'pdf-to-excel', accepts: ['pdf'], execution: { kind: 'pdf-to-spreadsheet' }, outputFormat: () => 'xlsx' },
+  // FR-201. Not `pdf-to-office`: OI-04 found the office engine's own Word output is a page of
+  // positioned text boxes, so the layout engine reflows the document first.
+  { id: 'pdf-to-word', accepts: ['pdf'], execution: { kind: 'pdf-to-word' }, outputFormat: () => 'docx' },
 ];
 
 export const OPERATIONS: ReadonlyMap<string, Operation> = new Map(ALL.map((operation) => [operation.id, operation]));

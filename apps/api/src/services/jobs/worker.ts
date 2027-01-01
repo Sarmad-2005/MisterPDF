@@ -17,7 +17,8 @@
  * the text over them. A conversion from PDF is three as well: read the
  * document's properties, check it is not all scans, convert. PDF to Excel is the same three,
  * with the layout engine recognising the tables in place of the converter, and the workbook
- * written here rather than by an engine (FR-203).
+ * written here rather than by an engine (FR-203). PDF to Word is four: properties, the scan
+ * check, the layout engine's reflow, and the converter's import of it (FR-201).
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -53,7 +54,7 @@ export interface Engines {
   readonly ocr: OcrEngine;
   /** Draws the scanned pages whose pictures the structure engine does not decode (FR-208). */
   readonly rasterizer: PageRasterizer;
-  /** Recognises a document's tables, for PDF to Excel (FR-203). */
+  /** Recognises a document's tables and reflows it, for PDF to Excel and PDF to Word (FR-203, FR-201). */
   readonly layout: LayoutReader;
   /** What every scanned page is recognised in (`ENGINE_OCR_LANGUAGES`, FR-208). */
   readonly ocrLanguages: readonly RecognitionLanguage[];
@@ -211,6 +212,30 @@ async function pdfToOffice(engines: Engines, job: ClaimedJob, to: OfficeFormat, 
 }
 
 /**
+ * PDF to Word: the layout engine reflows the document into HTML, and the office conversion
+ * engine imports that as a Word document, whose core properties it writes from the PDF's own
+ * (FR-201, FR-800). Two engines because neither does both: the one that reads structure
+ * writes no office format, and the one that writes office formats reads no structure out of a
+ * PDF — its own PDF import gives a page of positioned text boxes (OI-04).
+ */
+async function pdfToWord(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
+  const document = new Uint8Array(await readFile(path.join(job.scratch, SCRATCH_INPUT)));
+  const properties = await engines.structure.information({ document }, call);
+  if (properties.status !== 'completed') return properties;
+  const refusal = await allScanned(engines, job, document, call);
+  if (refusal !== undefined) return refusal;
+  const reflowed = await engines.layout.reflow({ document }, call);
+  if (reflowed.status !== 'completed') return reflowed;
+  const converted = await engines.converter.convert(
+    { document: reflowed.value, conversion: { from: 'html', to: 'docx' }, properties: properties.value },
+    call,
+  );
+  if (converted.status !== 'completed') return converted;
+  await writeFile(path.join(job.scratch, SCRATCH_OUTPUT), converted.value, { mode: 0o600 });
+  return COMPLETED;
+}
+
+/**
  * PDF to Excel: the tables the layout engine recognises, one sheet each, named for the page
  * each is on. A document in which it recognises none is refused, not answered with an empty
  * workbook (FR-203).
@@ -251,6 +276,8 @@ function execute(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<E
       return pdfToOffice(engines, job, execution.to, call);
     case 'pdf-to-spreadsheet':
       return pdfToSpreadsheet(engines, job, call);
+    case 'pdf-to-word':
+      return pdfToWord(engines, job, call);
     default: {
       // A kind added to `Execution` without a case here does not compile. At runtime,
       // `runJob` records the throw as `Internal`.

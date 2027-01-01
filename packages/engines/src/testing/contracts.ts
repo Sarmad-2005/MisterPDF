@@ -164,10 +164,14 @@ export function describeDocumentConverterContract(
 ): void {
   const timeout = options.slow === true ? CALL_TIMEOUT_MS : undefined;
   describe.skipIf(options.skipped)('the DocumentConverter contract', () => {
-    it('offers only directions to or from PDF, and at least one', () => {
+    it('offers only directions to or from PDF, or HTML to Word, and at least one', () => {
       const { conversions } = make();
       expect(conversions.length).toBeGreaterThan(0);
-      for (const conversion of conversions) expect([conversion.from, conversion.to]).toContain('pdf');
+      // HTML to Word is PDF to Word's second half (FR-201): the layout reader reflows the PDF.
+      for (const conversion of conversions) {
+        if (conversion.from !== 'html') expect([conversion.from, conversion.to]).toContain('pdf');
+        else expect(conversion.to).toBe('docx');
+      }
     });
 
     it('converts plain text to a PDF', async () => {

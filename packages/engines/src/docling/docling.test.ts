@@ -1,5 +1,5 @@
 /**
- * The Docling layout reader, in the layout image — FR-203, FR-227.
+ * The Docling layout reader, in the layout image — FR-201, FR-203, FR-227.
  *
  * Each case FR-203 owes is a document drawn here with a ruled table in it: a clean one, one
  * with tables on two pages, one with a picture beside its table, one with no table at all, a
@@ -7,6 +7,9 @@
  * then made into a workbook by `office/tables.ts` and `office/workbook.ts`, and that workbook
  * is opened by openpyxl, a spreadsheet reader that is not this code, inside the same image:
  * the proof that a reader accepts the file, and that the figures arrive as numbers.
+ *
+ * PDF to Word (FR-201) reads the same documents reflowed: every heading, paragraph and table
+ * kept in order, the running footer and page numbers left out, pictures embedded as data.
  *
  * Container-only: the program is the layout image's own. CI fails this suite if it skips
  * (`scripts/check-required-suites.mjs`).
@@ -199,6 +202,55 @@ describe.skipIf(layoutHost?.executable === undefined || structureHost?.executabl
       error: { kind: 'PasswordRequired', detail: {} },
     });
   }, TIMEOUT_MS);
+
+  describe('reflowing a document as HTML, for PDF to Word (FR-201)', () => {
+    const decoder = new TextDecoder();
+    const reflowed = async (document: Uint8Array): Promise<string> => decoder.decode(valueOf(await reader().reflow({ document }, call())));
+    const FOOTER = 'Acme quarterly report';
+    const pages = [
+      { heading: 'Section 1 Balances', rows: REPORT_ROWS, paragraph: 'Figures are in millions of dollars.', footer: FOOTER, pageNumber: true },
+      { heading: 'Section 2 Regions', picture: true, rows: OTHER_ROWS, paragraph: 'The chart above shows the same units.', footer: FOOTER, pageNumber: true },
+      { heading: 'Section 3 Outlook', rows: [], paragraph: 'Thank you for reading, and see you next quarter.', footer: FOOTER, pageNumber: true },
+    ] as const;
+
+    it('keeps every heading, paragraph and table\u2019s words, in reading order, and leaves out the running footer and page numbers', async () => {
+      const html = await reflowed(tablePdf(pages));
+      const text = html.replace(/<style>.*?<\/style>/s, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+      const order = ['Section 1 Balances', 'Reserve Bank credit', 'Figures are in millions', 'Section 2 Regions', 'North', 'The chart above', 'Section 3 Outlook', 'Thank you for reading'];
+      for (const words of order) expect(text, words).toContain(words);
+      const positions = order.map((words) => text.indexOf(words));
+      expect(positions).toEqual([...positions].sort((a, b) => a - b));
+      // The first page's table arrives as a table. The second's is read as a picture when the
+      // page has a footer (it is found without one, above): its words are kept, in order, as
+      // a paragraph under the picture, which is the loss OI-04 records rather than a silent one.
+      expect(html).toMatch(/<table>.*Reserve Bank credit.*<\/table>/s);
+      for (const words of ['Region', '1,204', '41.5%', 'East', '24.5%']) expect(text, words).toContain(words);
+      expect(html).not.toContain(FOOTER);
+      expect(html).not.toMatch(/<(p|li|h\d)>\s*\d+\s*<\//);
+      expect(text.trim().endsWith('see you next quarter.')).toBe(true);
+    }, TIMEOUT_MS);
+
+    it('embeds its pictures as data, refers to nothing outside itself, and names no software', async () => {
+      const html = await reflowed(tablePdf(pages));
+      const sources = [...html.matchAll(/<img[^>]*\ssrc="([^"]*)"/g)].map((match) => match[1] ?? '');
+      expect(sources.length).toBeGreaterThan(0);
+      for (const source of sources) expect(source.slice(0, 22)).toBe('data:image/png;base64,');
+      expect(html).not.toMatch(/<(link|script|iframe)\b|\ssrc="(?!data:)|url\(/i);
+      expect(html).not.toMatch(/docling|<meta name="generator"/i);
+      expect(html).toContain('<title></title>');
+    }, TIMEOUT_MS);
+
+    it('refuses past its page limit, and calls a damaged document corrupt, as tables does', async () => {
+      expect(await reader().reflow({ document: tablePdf(Array.from({ length: MAX_PAGES + 1 }, () => ({ rows: OTHER_ROWS }))) }, call())).toEqual({
+        status: 'failed',
+        error: { kind: 'UnsupportedFormat', detail: { detected: 'pdf', accepted: ['pdf'], feature: 'too-many-pages' } },
+      });
+      expect(await reader().reflow({ document: new TextEncoder().encode('%PDF-1.7\nnot really a document\n') }, call())).toEqual({
+        status: 'failed',
+        error: { kind: 'CorruptDocument', detail: { stage: 'header' } },
+      });
+    }, TIMEOUT_MS);
+  });
 
   it('answers a cancelled request as aborted', async () => {
     const controller = new AbortController();

@@ -115,6 +115,8 @@ export const LIBREOFFICE_CONVERSIONS: readonly Conversion[] = Object.freeze([
   ...OFFICE_FORMATS.map((from): Conversion => ({ from, to: 'pdf' })),
   { from: 'pdf', to: 'docx' },
   { from: 'pdf', to: 'pptx' },
+  // FR-201's second half: the layout engine's reflowed HTML, imported as a Word document.
+  { from: 'html', to: 'docx' },
 ]);
 
 /**
@@ -143,6 +145,9 @@ function importFilter(conversion: Conversion): string | undefined {
   if (conversion.from === 'txt') return ['Text (encoded)', 'UTF8,LF,,,'].join(':');
   // Comma-separated, double-quoted, UTF-8 (character set 76), starting at line 1.
   if (conversion.from === 'csv') return 'CSV:44,34,76,1';
+  // HTML opens in the web-page editor unless told otherwise, whose Word export keeps web
+  // layout; Writer's own HTML import makes an ordinary document of it.
+  if (conversion.from === 'html') return 'HTML (StarWriter)';
   return undefined;
 }
 

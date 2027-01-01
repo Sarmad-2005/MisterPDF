@@ -435,7 +435,7 @@ preference: a session that has to re-derive it will re-derive it differently.
 | Encryption, AES-256, linearisation | **qpdf-wasm** (Apache-2.0) | Loaded lazily, on the routes that need it. pdf-lib cannot do AES-256, which FR-116 and FR-117 require |
 | Server job store | **SQLite**, Node's built-in binding | Job records, quota counters and operator settings for every process on a host, with no new dependency. Never file content (DC-08). Multi-host deployment needs a networked store behind the same `JobStore` shape |
 | Job isolation | **Docker** (Apache-2.0) | One container per job: `--network none`, non-root, read-only, cgroup limits. No unisolated fallback exists |
-| Table recognition | **Docling** (MIT), in its own image (`docker/layout`) | A PDF does not record its tables, so FR-203 needs a layout model; LibreOffice cannot export a PDF to a spreadsheet at all (OI-04). Two cores and a page limit, so a job fits 120 s |
+| Layout and table recognition | **Docling** (MIT), in its own image (`docker/layout`) | A PDF does not record its tables or paragraphs, so FR-203 and FR-201 need a layout model. LibreOffice cannot export a PDF to a spreadsheet at all, and its PDF import makes Word documents of text boxes (OI-04). PDF to Word is Docling's HTML imported by LibreOffice. Two cores and a page limit, so a job fits 120 s |
 
 ### Why Astro does not compromise INV-1
 

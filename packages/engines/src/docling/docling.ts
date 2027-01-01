@@ -1,5 +1,5 @@
 /**
- * `LayoutReader` over Docling.
+ * `LayoutReader` over Docling: tables for PDF to Excel (FR-203), reflowed HTML for PDF to Word (FR-201).
  *
  * ## The binary
  *
@@ -72,7 +72,8 @@ export interface DoclingSettings {
 
 const INPUT = 'document.pdf'; // config-exempt: file name inside the private workspace
 const REQUEST = 'request.json'; // config-exempt: file name inside the private workspace
-const RESULT = 'result.json'; // config-exempt: file name inside the private workspace
+const TABLES_RESULT = 'result.json'; // config-exempt: file name inside the private workspace
+const REFLOW_RESULT = 'result.html'; // config-exempt: file name inside the private workspace
 
 /** What the program's exit statuses mean; see `docker/layout/layout.py`. */
 const EXIT = { read: 0, unopenable: 2, password: 3, tooManyPages: 6 } as const; // config-exempt: the program's own protocol
@@ -130,10 +131,41 @@ export class DoclingLayoutEngine implements LayoutReader {
   }
 
   tables(request: LayoutRequest, call: EngineCall): Promise<EngineOutcome<readonly RecognisedTable[]>> {
+    return this.read(request, 'tables', call, async (directory, exitCode) => {
+      let described: unknown;
+      try {
+        described = JSON.parse(await readFile(path.join(directory, TABLES_RESULT), 'utf8'));
+      } catch {
+        return engineFailure('layout-analysis', exitCode);
+      }
+      const tables = tablesIn(described);
+      return tables === undefined ? engineFailure('layout-analysis', exitCode) : completed(tables);
+    });
+  }
+
+  reflow(request: LayoutRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    return this.read(request, 'reflow', call, async (directory, exitCode) => {
+      let html: Buffer;
+      try {
+        html = await readFile(path.join(directory, REFLOW_RESULT));
+      } catch {
+        return engineFailure('layout-analysis', exitCode);
+      }
+      return html.length === 0 ? engineFailure('layout-analysis', exitCode) : completed(new Uint8Array(html));
+    });
+  }
+
+  /** Run one operation over the document, and hand its workspace to `collect` if it read it. */
+  private read<T>(
+    request: LayoutRequest,
+    operation: 'tables' | 'reflow',
+    call: EngineCall,
+    collect: (directory: string, exitCode: number) => Promise<EngineOutcome<T>>,
+  ): Promise<EngineOutcome<T>> {
     return guarded('layout-analysis', call, () =>
       withWorkspace(this.settings.workRoot, async (directory) => {
         await writeFile(path.join(directory, INPUT), request.document);
-        const order = { operation: 'tables', maxPages: this.settings.maxPages, threads: this.settings.threads };
+        const order = { operation, maxPages: this.settings.maxPages, threads: this.settings.threads };
         await writeFile(path.join(directory, REQUEST), JSON.stringify(order));
 
         const result = await launch(this.settings.launcher, {
@@ -157,15 +189,7 @@ export class DoclingLayoutEngine implements LayoutReader {
           default:
             return engineFailure('layout-analysis', result.exitCode);
         }
-
-        let described: unknown;
-        try {
-          described = JSON.parse(await readFile(path.join(directory, RESULT), 'utf8'));
-        } catch {
-          return engineFailure('layout-analysis', result.exitCode);
-        }
-        const tables = tablesIn(described);
-        return tables === undefined ? engineFailure('layout-analysis', result.exitCode) : completed(tables);
+        return collect(directory, EXIT.read);
       }),
     );
   }

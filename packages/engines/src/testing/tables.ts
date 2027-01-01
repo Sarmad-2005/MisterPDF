@@ -17,6 +17,10 @@ export interface TablePage {
   readonly paragraph?: string;
   /** Draw a picture (a grey gradient) between the heading and the table. */
   readonly picture?: boolean;
+  /** A line at the foot of the page, as a running footer is. */
+  readonly footer?: string;
+  /** Draw the page's number at the foot, centred. */
+  readonly pageNumber?: boolean;
 }
 
 const PAGE = { width: 612, height: 792, margin: 72 } as const; // config-exempt: US Letter in points, a fixture's page
@@ -37,8 +41,8 @@ const PICTURE = { width: 64, height: 48 } as const;
 
 const escaped = (text: string): string => text.replace(/[\\()]/g, (c) => `\\${c}`);
 
-/** A page's drawing: heading, picture, table and paragraph, top to bottom. */
-function drawing(page: TablePage): string {
+/** A page's drawing: heading, picture, table and paragraph, top to bottom, then its foot. */
+function drawing(page: TablePage, number: number): string {
   const ops: string[] = [];
   let y = PAGE.height - PAGE.margin;
   if (page.heading !== undefined) {
@@ -73,6 +77,9 @@ function drawing(page: TablePage): string {
   if (page.paragraph !== undefined) {
     ops.push(`BT /F1 ${FONT_SIZE} Tf ${PAGE.margin} ${y} Td (${escaped(page.paragraph)}) Tj ET`);
   }
+  const foot = PAGE.margin / 2;
+  if (page.footer !== undefined) ops.push(`BT /F1 8 Tf ${PAGE.margin} ${foot} Td (${escaped(page.footer)}) Tj ET`);
+  if (page.pageNumber === true) ops.push(`BT /F1 8 Tf ${PAGE.width / 2} ${foot} Td (${String(number)}) Tj ET`);
   return ops.join('\n');
 }
 
@@ -103,8 +110,8 @@ export function tablePdf(pages: readonly TablePage[], info: Readonly<Record<stri
   const picture = add(
     stream(`/Type /XObject /Subtype /Image /Width ${PICTURE.width} /Height ${PICTURE.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`, gradient()),
   );
-  const kids = pages.map((page) => {
-    const contents = add(stream('', enc.encode(drawing(page))));
+  const kids = pages.map((page, index) => {
+    const contents = add(stream('', enc.encode(drawing(page, index + 1))));
     return add(
       `<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 ${PAGE.width} ${PAGE.height}] /Resources << /Font << /F1 ${regular} 0 R /F2 ${bold} 0 R >> /XObject << /Im0 ${picture} 0 R >> >> /Contents ${contents} 0 R >>`,
     );
