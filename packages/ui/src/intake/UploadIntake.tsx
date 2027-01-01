@@ -16,7 +16,7 @@
  * saves the visitor the wait for an upload that would be refused at the end of it.
  */
 
-import { formatList, type FormatId, type MaximumDocuments } from '@misterpdf/core';
+import type { FormatId, MaximumDocuments } from '@misterpdf/core';
 import { useCallback } from 'preact/hooks';
 import type { JSX } from 'preact';
 
@@ -24,6 +24,7 @@ import { useCatalogue } from '../catalogue.js';
 import { acceptForUpload, type UploadOutcome } from './accept.js';
 import { IntakeZone, pickerFilter } from './IntakeZone.js';
 import type { IntakeLimits } from './validate.js';
+import { formatsLine } from './words.js';
 
 export interface UploadIntakeProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -59,10 +60,6 @@ export function UploadIntake({
     [acceptedFormats, limits, maximumDocuments, onIntake, selectedBytes, selectedCount],
   );
 
-  const formats = formatList(
-    catalogue,
-    acceptedFormats.map((format) => catalogue[`label.format.${format}`]),
-  );
 
   return (
     <IntakeZone
@@ -70,7 +67,7 @@ export function UploadIntake({
       heading="intake.upload.heading"
       dropPrompt="intake.upload.drop-prompt"
       browse="intake.upload.browse"
-      formats={{ id: 'intake.upload.accepted-formats', params: { formats } }}
+      formats={formatsLine(catalogue, acceptedFormats)}
       accept={pickerFilter(acceptedFormats)}
       multiple={maximumDocuments === 'unbounded' || maximumDocuments > 1}
       disabled={disabled}

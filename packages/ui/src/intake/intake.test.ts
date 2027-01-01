@@ -9,10 +9,11 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { FormatId } from '@misterpdf/core';
+import { en, findTool, renderString, TOOL_REGISTRY, type FormatId } from '@misterpdf/core';
 
 import { acceptFiles, acceptForUpload } from './accept.js';
 import { readDocuments } from './read.js';
+import { intakeWordsFor } from './words.js';
 import { SNIFF_BYTES, sniffFormat } from './sniff.js';
 import {
   checkFileSize,
@@ -434,4 +435,51 @@ describe('taking a file in to upload (FR-200, FR-220)', () => {
     const outcome = await acceptForUpload([letter.file], WORD);
     expect(outcome.accepted[0]?.file).toBe(letter.file);
   });
+});
+
+describe('what intake says, from what the route accepts (UI-02)', () => {
+  const rendered = (formats: readonly FormatId[]) => {
+    const words = intakeWordsFor(en, formats);
+    return {
+      heading: renderString(en, words.heading),
+      prompt: renderString(en, words.dropPrompt),
+      formats: renderString(en, words.formats.id, words.formats.params),
+    };
+  };
+  const formatsOf = (id: string): readonly FormatId[] => findTool(id)?.acceptedFormats ?? [];
+
+  it('keeps the PDF wording where PDFs are all a route takes', () => {
+    expect(rendered(formatsOf('merge-pdf'))).toEqual({
+      heading: 'Add your PDF files',
+      prompt: 'Drag your PDFs here',
+      formats: 'PDF files only.',
+    });
+  });
+
+  it.each(['jpg-to-pdf', 'scan-to-pdf'])('asks %s for pictures, and names the formats', (id) => {
+    expect(rendered(formatsOf(id))).toEqual({
+      heading: 'Add your pictures',
+      prompt: 'Drag your pictures here',
+      formats: 'Accepted: JPEG image or PNG image.',
+    });
+  });
+
+  it.each(['add-watermark', 'sign-pdf'])('asks %s for a PDF, and offers a picture', (id) => {
+    const words = rendered(formatsOf(id));
+    expect(words.heading).toBe('Add your PDF');
+    expect(words.prompt).toBe('Drag your PDF here, and a picture if you are using one');
+    expect(words.formats).toBe('Accepted: PDF, PNG image or JPEG image.');
+  });
+
+  it.each(TOOL_REGISTRY.filter((tool) => tool.tier === 'client'))(
+    '$id is told "PDF" only if PDF is all it takes',
+    ({ acceptedFormats }) => {
+      const words = rendered(acceptedFormats);
+      const pdfOnly = acceptedFormats.every((format) => format === 'pdf');
+      expect(words.formats === 'PDF files only.').toBe(pdfOnly);
+      for (const format of acceptedFormats) {
+        if (!pdfOnly) expect(words.formats).toContain(en[`label.format.${format}`]);
+      }
+    },
+  );
 });

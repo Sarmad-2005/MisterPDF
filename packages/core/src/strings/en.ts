@@ -170,6 +170,13 @@ export const en: StringCatalogue = Object.freeze({
   'intake.browse': 'Choose files',
   'intake.paste-hint': 'Or paste a file from your clipboard.',
   'intake.accepted-formats': 'PDF files only.',
+  'intake.heading.images': 'Add your pictures',
+  'intake.heading.mixed': 'Add your PDF',
+  'intake.drop-prompt.images': 'Drag your pictures here',
+  // The picture is optional on both routes that take one beside a PDF: a text watermark and a
+  // drawn signature need none (`minimumDocuments: 1`), so the words offer it rather than ask.
+  'intake.drop-prompt.mixed': 'Drag your PDF here, and a picture if you are using one',
+  'intake.accepted-formats.list': 'Accepted: {formats}.',
   // UI-09, and the product's whole differentiator. In the pre-rendered document, so it is
   // read before anything is chosen rather than appearing once work starts.
   'intake.no-upload-notice': 'Your files are not uploaded. Everything happens on your device.',
@@ -181,7 +188,6 @@ export const en: StringCatalogue = Object.freeze({
   'intake.upload.heading': 'Add your file',
   'intake.upload.drop-prompt': 'Drag your file here',
   'intake.upload.browse': 'Choose a file',
-  'intake.upload.accepted-formats': 'Accepted: {formats}.',
   'intake.no-script':
     'This tool needs JavaScript switched on, because your files are processed by your own device rather than on a server. Nothing about this page uploads your files.',
 

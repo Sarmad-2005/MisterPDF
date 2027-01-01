@@ -160,6 +160,15 @@ export type UiStringId =
   | 'intake.browse'
   | 'intake.paste-hint'
   | 'intake.accepted-formats'
+  // The same three lines for a route that does not take only PDFs. Pictures only is JPG to
+  // PDF and Scan to PDF; PDF plus a picture is Add Watermark and Sign PDF, where the picture is
+  // the watermark or the signature, and optional. The format line names the formats the registry entry lists,
+  // and is also what upload intake uses.
+  | 'intake.heading.images'
+  | 'intake.heading.mixed'
+  | 'intake.drop-prompt.images'
+  | 'intake.drop-prompt.mixed'
+  | 'intake.accepted-formats.list'
   // UI-09: a persistent indicator that the file is not uploaded. Persistent means it is
   // in the pre-rendered document, not drawn once processing starts.
   //
@@ -180,7 +189,6 @@ export type UiStringId =
   | 'intake.upload.heading'
   | 'intake.upload.drop-prompt'
   | 'intake.upload.browse'
-  | 'intake.upload.accepted-formats'
   // The selected files: how many, how they are reordered, how one is taken out. The heading
   // over them is per tool, because it is the one line that names the operation.
   | 'selection.count.one'

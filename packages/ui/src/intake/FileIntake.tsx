@@ -39,9 +39,11 @@ import type { FormatId, MaximumDocuments } from '@misterpdf/core';
 import { useCallback } from 'preact/hooks';
 import type { JSX } from 'preact';
 
+import { useCatalogue } from '../catalogue.js';
 import { acceptFiles, type IntakeOutcome } from './accept.js';
 import { IntakeZone, pickerFilter } from './IntakeZone.js';
 import type { IntakeLimits } from './validate.js';
+import { intakeWordsFor } from './words.js';
 
 export interface FileIntakeProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -66,6 +68,7 @@ export function FileIntake({
   onIntake,
   disabled = false,
 }: FileIntakeProps): JSX.Element {
+  const words = intakeWordsFor(useCatalogue(), acceptedFormats);
   const take = useCallback(
     (files: readonly File[]): void => {
       // Deliberately not awaited: reading files is asynchronous and the handler returns at
@@ -87,10 +90,10 @@ export function FileIntake({
     <IntakeZone
       // UI-09, in the pre-rendered document rather than drawn when work starts.
       notice="intake.no-upload-notice"
-      heading="intake.heading"
-      dropPrompt="intake.drop-prompt"
+      heading={words.heading}
+      dropPrompt={words.dropPrompt}
       browse="intake.browse"
-      formats={{ id: 'intake.accepted-formats' }}
+      formats={words.formats}
       accept={pickerFilter(acceptedFormats)}
       multiple={maximumDocuments === 'unbounded' || maximumDocuments > 1}
       disabled={disabled}
