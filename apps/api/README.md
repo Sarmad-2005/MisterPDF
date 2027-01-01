@@ -44,7 +44,7 @@ deadline whatever state it is in, plus anything no record accounts for (FR-225, 
 | `excel-to-pdf` | xlsx, xls, ods, csv | FR-204. Content cannot tell CSV from other text, so a text upload is read as CSV |
 | `powerpoint-to-pdf` | pptx, ppt, odp | FR-206 |
 | `ocr-pdf` | pdf | FR-208. Scans qpdf does not decode (fax, JBIG2, JPEG 2000) are drawn by PDFium and read like the rest |
-| `pdf-to-word` | pdf | FR-201. Docling, in the layout image, reflows the PDF as HTML, and LibreOffice imports that as `.docx`; LibreOffice never opens the PDF. Refused as `scanned-document` and as `too-many-pages` past `ENGINE_LAYOUT_MAX_PAGES` |
+| `pdf-to-word` | pdf | FR-201. Docling, in the layout image, reflows the PDF as HTML, and LibreOffice imports that as `.docx`; LibreOffice never opens the PDF. Refused as `scanned-document` and as `too-many-pages` past `ENGINE_LAYOUT_REFLOW_MAX_PAGES` |
 | `pdf-to-powerpoint` | pdf | FR-205. A PDF whose every page is a scan is refused as `scanned-document` |
 | `pdf-to-excel` | pdf | FR-203. Docling, in the layout image (`ENGINE_LAYOUT_IMAGE`), recognises the tables, and the workbook is written in `packages/engines`. Refused as `scanned-document`, as `too-many-pages` past `ENGINE_LAYOUT_MAX_PAGES`, and as `no-tables` when none is found |
 | `echo` | any document | Returns its input unchanged; proves the pipeline |

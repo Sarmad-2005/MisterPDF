@@ -91,7 +91,7 @@ export function engines(): Engines {
         instance: instance(),
       }),
       executable: config.engines.layoutBinary,
-      maxPages: config.engines.layoutMaxPages,
+      maxPages: { tables: config.engines.layoutMaxPages, reflow: config.engines.reflowMaxPages },
       threads: Math.ceil(config.engines.layoutCpuMillis / MILLIS_PER_CORE),
     }),
     ocrLanguages: config.engines.ocrLanguages,

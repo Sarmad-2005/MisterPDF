@@ -131,6 +131,7 @@ function workerEnvironment(where: Deployment, runtime: string, image: string, bi
     ENGINE_LAYOUT_IMAGE: binaries.layoutImage ?? image,
     ENGINE_LAYOUT_CPU_MILLIS: '1000',
     ENGINE_LAYOUT_MAX_PAGES: '15',
+    ENGINE_LAYOUT_REFLOW_MAX_PAGES: '60',
   };
 }
 

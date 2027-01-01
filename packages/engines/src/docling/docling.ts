@@ -64,8 +64,12 @@ export interface DoclingSettings {
   readonly workRoot: string;
   /** How long one request may run before it is killed (FR-223). */
   readonly timeoutMs: number;
-  /** The most pages one document may have (`ENGINE_LAYOUT_MAX_PAGES`). */
-  readonly maxPages: number;
+  /**
+   * The most pages one document may have, per operation: `ENGINE_LAYOUT_MAX_PAGES` for
+   * tables, `ENGINE_LAYOUT_REFLOW_MAX_PAGES` for a reflow. A page of tables costs several
+   * times a page of text, and both have the one job deadline.
+   */
+  readonly maxPages: { readonly tables: number; readonly reflow: number };
   /** How many cores the launcher's CPU allowance is (`ENGINE_LAYOUT_CPU_MILLIS`, rounded up). */
   readonly threads: number;
 }
@@ -165,7 +169,7 @@ export class DoclingLayoutEngine implements LayoutReader {
     return guarded('layout-analysis', call, () =>
       withWorkspace(this.settings.workRoot, async (directory) => {
         await writeFile(path.join(directory, INPUT), request.document);
-        const order = { operation, maxPages: this.settings.maxPages, threads: this.settings.threads };
+        const order = { operation, maxPages: this.settings.maxPages[operation], threads: this.settings.threads };
         await writeFile(path.join(directory, REQUEST), JSON.stringify(order));
 
         const result = await launch(this.settings.launcher, {

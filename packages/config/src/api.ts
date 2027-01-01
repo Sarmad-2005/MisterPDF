@@ -84,7 +84,7 @@ export interface EnginesConfig {
   /** `ENGINE_RASTERIZE`: what draws a PDF's pages, for scans the structure engine does not decode. */
   readonly rasterize: 'pdfium';
   readonly rasterizeBinary: string;
-  /** `ENGINE_LAYOUT`: what reads a page's tables, for PDF to Excel (FR-203). */
+  /** `ENGINE_LAYOUT`: what reads a page's layout, for PDF to Excel (FR-203) and PDF to Word (FR-201). */
   readonly layout: 'docling';
   readonly layoutBinary: string;
   /**
@@ -94,8 +94,13 @@ export interface EnginesConfig {
   readonly layoutImage: string;
   /** Its CPU allowance, in thousandths of a core: table recognition is what a job's time goes on. */
   readonly layoutCpuMillis: number;
-  /** The most pages one document may have, so a job fits its deadline (OI-04). */
+  /** The most pages a document given to PDF to Excel may have, so a job fits its deadline (OI-04). */
   readonly layoutMaxPages: number;
+  /**
+   * The same for PDF to Word (`ENGINE_LAYOUT_REFLOW_MAX_PAGES`). Its own, because a page of
+   * running text costs about a second where a page of tables costs six (OI-04).
+   */
+  readonly reflowMaxPages: number;
 }
 
 export interface ApiConfig {
@@ -221,6 +226,7 @@ function readApiConfig(): ApiConfig {
       layoutImage: requiredToken('ENGINE_LAYOUT_IMAGE'),
       layoutCpuMillis: requiredPositiveInteger('ENGINE_LAYOUT_CPU_MILLIS', BOUNDS.sandboxCpuMillis),
       layoutMaxPages: requiredPositiveInteger('ENGINE_LAYOUT_MAX_PAGES', BOUNDS.layoutPages),
+      reflowMaxPages: requiredPositiveInteger('ENGINE_LAYOUT_REFLOW_MAX_PAGES', BOUNDS.layoutPages),
     }),
     decompression: Object.freeze({
       maxBytes:

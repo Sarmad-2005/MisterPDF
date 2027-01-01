@@ -97,7 +97,7 @@ describe.skipIf(layoutHost?.executable === undefined || structureHost?.executabl
   const workRoot = mkdtempSync(path.join(tmpdir(), 'docling-suite-'));
   afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
   const launcher = layoutHost?.launcher(workRoot) ?? ({} as never);
-  const reader = (maxPages = MAX_PAGES) =>
+  const reader = (maxPages = { tables: MAX_PAGES, reflow: MAX_PAGES }) =>
     new DoclingLayoutEngine({ launcher, executable: layoutHost?.executable ?? '', workRoot, timeoutMs: TIMEOUT_MS, maxPages, threads: 2 });
 
   /** The workbook as openpyxl reads it: each sheet's name and its cells' values, typed. */
@@ -177,6 +177,13 @@ describe.skipIf(layoutHost?.executable === undefined || structureHost?.executabl
     });
     // The models take seconds to load; a refusal decided from the page count does not wait for them.
     expect(Date.now() - started).toBeLessThan(TIMEOUT_MS / 4);
+  }, TIMEOUT_MS);
+
+  it('holds each operation to its own page limit, as PDF to Word and PDF to Excel are configured apart', async () => {
+    const document = tablePdf([{ rows: OTHER_ROWS }, { rows: OTHER_ROWS }]);
+    const tooMany = { status: 'failed', error: { kind: 'UnsupportedFormat', detail: { detected: 'pdf', accepted: ['pdf'], feature: 'too-many-pages' } } };
+    expect(await reader({ tables: 1, reflow: MAX_PAGES }).tables({ document }, call())).toEqual(tooMany);
+    expect(await reader({ tables: MAX_PAGES, reflow: 1 }).reflow({ document }, call())).toEqual(tooMany);
   }, TIMEOUT_MS);
 
   it('calls a document it cannot open corrupt, and an encrypted one locked', async () => {

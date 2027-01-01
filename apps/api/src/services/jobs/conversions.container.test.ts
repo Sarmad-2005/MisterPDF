@@ -442,7 +442,7 @@ describe.skipIf(!laidOut)('PDF to Excel through the job pipeline, each engine in
         ...common,
         launcher: layout?.launcher(workRoot) ?? fail(),
         executable: layout?.executable ?? '',
-        maxPages: MAX_PAGES,
+        maxPages: { tables: MAX_PAGES, reflow: MAX_PAGES },
         threads: THREADS,
       }),
     });
@@ -589,8 +589,8 @@ describe.skipIf(!laidOut)('PDF to Word through the job pipeline, each engine in 
   const CAP_BYTES = 25 * 1_000_000; // config-exempt: the default cap, restated for a test of it
   /** And its default decompression allowance, `API_MAX_DECOMPRESSED_MB=250` (SEC-04). */
   const DECOMPRESSED_BYTES = 250 * 1_000_000; // config-exempt: the default allowance, restated for a test at the cap
-  /** `ENGINE_LAYOUT_MAX_PAGES` and `ENGINE_LAYOUT_CPU_MILLIS` as `.env.example` sets them. */
-  const MAX_PAGES = 15; // config-exempt: the default page limit, restated for a test of it
+  /** `ENGINE_LAYOUT_REFLOW_MAX_PAGES` and `ENGINE_LAYOUT_CPU_MILLIS` as `.env.example` sets them. */
+  const MAX_PAGES = 60; // config-exempt: the default page limit, restated for a test of it
   const THREADS = 2; // config-exempt: the default allowance of two cores, restated
   let workRoot = '';
   let service: TestService;
@@ -614,7 +614,8 @@ describe.skipIf(!laidOut)('PDF to Word through the job pipeline, each engine in 
         ...common,
         launcher: layout?.launcher(workRoot) ?? fail(),
         executable: layout?.executable ?? '',
-        maxPages: MAX_PAGES,
+        // PDF to Excel's limit is not under test here; it is held apart from this one.
+        maxPages: { tables: 1, reflow: MAX_PAGES },
         threads: THREADS,
       }),
     });
@@ -702,6 +703,19 @@ describe.skipIf(!laidOut)('PDF to Word through the job pipeline, each engine in 
     expect([...(parts ?? fail()).keys()].filter((name) => name.startsWith('word/media/')).length).toBeGreaterThan(0);
     expect(part(parts, 'word/document.xml')).toContain('<w:drawing>');
     expect(bodyText(parts)).toContain('The chart below');
+  }, JOB_MS);
+
+  it('converts a document of running text at the page limit inside the job deadline (FR-223)', async () => {
+    const pages = Array.from({ length: MAX_PAGES }, (_, index) => ({
+      text: [`Chapter ${String(index + 1)}`, 'The committee met twice this quarter and agreed the budget for the coming year.'],
+    }));
+    const started = Date.now();
+    const { error, parts } = await converted(pdfDocument(pages));
+    expect(error).toBeUndefined();
+    const text = bodyText(parts);
+    expect(text).toContain('Chapter 1');
+    expect(text).toContain(`Chapter ${String(MAX_PAGES)}`);
+    expect(Date.now() - started).toBeLessThan(JOB_MS);
   }, JOB_MS);
 
   it('refuses a document past the page limit, before the layout engine reads it', async () => {

@@ -434,7 +434,15 @@ The route says that the result depends on the table, and to check it against the
 Docling reads the PDF in the layout image and writes HTML. The engines image's LibreOffice
 then imports that HTML as a Word document, through Writer's own HTML filter, not the web
 editor's. LibreOffice never opens the PDF, so none of its text boxes reach the output. The
-same two cores and 15-page limit as FR-203 apply. The decisions:
+same two cores as FR-203 apply, with a page limit of its own. The decisions:
+
+- **A 60-page limit** (`ENGINE_LAYOUT_REFLOW_MAX_PAGES`), not PDF to Excel's 15. Running
+  text costs about a second a page on two cores, where a page of tables costs about six.
+  The 58-page deck took 62.8 s through the whole job at the real 120 s deadline, and the
+  suite converts 60 drawn pages of text inside it. The cost is that a document that is
+  mostly tables is now accepted at up to 60 pages: past about 18 such pages, it runs to
+  the deadline and fails as a timeout after two minutes, instead of being refused at
+  once. FR-223 fixes the deadline, so only the limit could move.
 
 - **Running headers and footers are left out by rule, not by the model's judgement.**
   Docling's page-furniture layer is what dropped the CV's skills lines, so the adapter
@@ -454,7 +462,7 @@ same two cores and 15-page limit as FR-203 apply. The decisions:
   ruled borders. The document's own title, author and dates are written; nothing names
   Docling or LibreOffice (FR-800 to FR-802).
 - **Refusals:** every page a scan is `scanned-document`, with the route pointing to OCR
-  PDF first. More than 15 pages is `too-many-pages`.
+  PDF first. More than 60 pages is `too-many-pages`.
 
 The corpus again, through the real job under production limits (2 cores, 2 GB, 120 s):
 
@@ -464,13 +472,15 @@ The corpus again, through the real job under production limits (2 cores, 2 GB, 1
 | CV (ULM) | 7.2 s | 37 | 0 | 0 | 0 | 99.1% |
 | H.4.1 report | 65.8 s | 1,227 | 11 | 1 | 0 | 97.0% |
 | W-9 form | 16.1 s | 286 | 4 | 0 | 0 | 97.6% |
-| Deck (58 pages) | refused in under 1 s | | | | | `too-many-pages` |
-| JFK scan (36 pages) | refused in under 1 s | | | | | `too-many-pages` |
+| Deck (58 pages) | 62.8 s | 139 | 0 | 60 | 0 | 98.6% |
+| JFK scan, OCR'd first (36 pages) | 47.2 s | 507 | 1 | 69 | 0 | 95.4% |
 
-With the page limit lifted to 60 and the deadline to 400 s, the deck took 65.0 s (recall
-98.6%) and the OCR'd JFK scan 47.2 s (95.4%). So the limit, not the engine, is what
-refuses them. The skills lines the evaluation lost are back, and the CV's footer and page
-numbers are gone.
+Under a 15-page limit, the deck and the JFK scan were refused in under a second. Both
+convert under the 60-page limit. The skills lines the evaluation lost are back, and the
+CV's footer and page numbers are gone. Every time here was taken on an Apple Silicon
+laptop. CI's runner ran the same container suites about 1.5 times slower, which would put
+the deck near 94 s: inside the deadline, with about 25 s to spare. A server core slower
+than that leaves less, and the limit is the setting to lower if deadlines start to bite.
 
 What users will still meet, and what the route says:
 
