@@ -22,7 +22,7 @@ import type { EngineCall } from '../capabilities/engine.js';
 import { ECHO_PROGRAM, SCRATCH_INPUT, SCRATCH_OUTPUT, type SandboxProgram } from '../capabilities/job-sandbox.js';
 import { run } from '../process/run.js';
 import { describeJobSandboxContract, valueOf } from '../testing/contracts.js';
-import { TEST_SANDBOX_IMAGE, usableSandboxRuntime, writeStandInRuntime } from '../testing/sandbox.js';
+import { TEST_SANDBOX_ENDPOINT, TEST_SANDBOX_IMAGE, usableSandboxRuntime, writeStandInRuntime } from '../testing/sandbox.js';
 import { ContainerJobSandbox, type ContainerSettings } from './container.js';
 
 
@@ -67,6 +67,7 @@ async function gone(pid: number): Promise<boolean> {
 describe('ContainerJobSandbox, what it asks the runtime for', () => {
   const settings = (runtime: string, timeoutMs = 10_000): ContainerSettings => ({
     runtime,
+    endpoint: 'unix:///nonexistent/stand-in.sock', // config-exempt: the stand-in ignores the daemon address
     image: 'standin-image',
     memoryBytes: MEMORY_BYTES,
     cpuMillis: 500,
@@ -103,7 +104,8 @@ describe('ContainerJobSandbox, what it asks the runtime for', () => {
     expect(after('--mount')).toBe(`type=bind,source=${scratch},target=${scratch}`);
     expect(after('--workdir')).toBe(scratch);
     expect(args).toContain(`HOME=${scratch}`);
-    expect(args).toContain(`TMPDIR=${scratch}`);
+    // The private tmpfs, not the workspace: a long workspace path overruns the socket limit.
+    expect(args).toContain('TMPDIR=/tmp');
     expect(args.slice(args.indexOf('standin-image') + 1).filter((arg) => arg !== '')).toEqual([...ECHO_PROGRAM.command]);
     expect(read(scratch, SCRATCH_OUTPUT)).toBe('sandbox input');
   });
@@ -159,6 +161,7 @@ const INSTANCE = `test-${process.pid}-${Date.now()}`;
 
 const realSettings = (overrides: Partial<ContainerSettings> = {}): ContainerSettings => ({
   runtime: runtime ?? '/nonexistent',
+  endpoint: TEST_SANDBOX_ENDPOINT,
   image: TEST_SANDBOX_IMAGE,
   memoryBytes: MEMORY_BYTES,
   cpuMillis: 500,
@@ -203,12 +206,14 @@ describe.skipIf(runtime === undefined)('ContainerJobSandbox against a real runti
     expect(await sandbox.availability(live())).toMatchObject({ available: true });
   }, 120_000);
 
-  it('gives the job no network: no interface but loopback, and no socket reaches anything', async () => {
+  it('gives the job no network: no interface up but loopback, and no socket reaches anything', async () => {
     const PUBLIC_RESOLVER = '1.1.1.1'; // config-exempt: FR-227 test case, a public address the job must not reach
     const control = await hostReaches(PUBLIC_RESOLVER, 53);
     const scratch = await inJob(
       [
-        'ls /sys/class/net > interfaces',
+        // Some kernels (Docker Desktop's among them) create dormant tunnel devices in every
+        // network namespace; they are never up. What matters is that nothing but loopback is.
+        'for i in /sys/class/net/*; do [ -d "$i" ] && [ $(( $(cat "$i/flags") & 1 )) -eq 1 ] && echo "${i##*/}"; done > interfaces',
         `if nc -w 3 ${PUBLIC_RESOLVER} 53 </dev/null; then echo reached; else echo blocked; fi > tcp`,
         `if wget -q -T 3 -O /dev/null http://${PUBLIC_RESOLVER}/; then echo reached; else echo blocked; fi > http`,
         'if nslookup example.com >/dev/null 2>&1; then echo reached; else echo blocked; fi > dns',
@@ -282,7 +287,7 @@ describe.skipIf(runtime === undefined)('ContainerJobSandbox against a real runti
 
     const containers = await run({
       executable: runtime ?? '',
-      args: ['ps', '--all', '--quiet', '--filter', `label=misterpdf.sandbox=${INSTANCE}`],
+      args: ['--host', TEST_SANDBOX_ENDPOINT, 'ps', '--all', '--quiet', '--filter', `label=misterpdf.sandbox=${INSTANCE}`],
       cwd: workRoot,
       timeoutMs: 30_000,
       signal: new AbortController().signal,

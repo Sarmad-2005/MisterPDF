@@ -23,6 +23,7 @@
 
 import {
   requiredAbsolutePath,
+  requiredSocketAddress,
   requiredCount,
   requiredOrigin,
   requiredPositiveInteger,
@@ -39,6 +40,8 @@ const QUEUE_SCHEME = 'sqlite:'; // config-exempt: the name of a storage backend,
 export interface SandboxConfig {
   /** The container runtime's command-line program: Docker, or a compatible one. */
   readonly runtime: string;
+  /** The daemon the program talks to, as a `unix://` socket address. Never read from the client's own settings. */
+  readonly endpoint: string;
   /** The image every job runs in. Pinned by the operator, never pulled at job time. */
   readonly image: string;
   readonly memoryBytes: number;
@@ -147,6 +150,7 @@ function readApiConfig(): ApiConfig {
     trustedProxyHops: requiredCount('API_TRUSTED_PROXY_HOPS', BOUNDS.proxyHops),
     sandbox: Object.freeze({
       runtime: requiredAbsolutePath('API_SANDBOX_RUNTIME'),
+      endpoint: requiredSocketAddress('API_SANDBOX_ENDPOINT'),
       image: requiredToken('API_SANDBOX_IMAGE'),
       memoryBytes:
         requiredPositiveInteger('API_SANDBOX_MEMORY_MB', BOUNDS.sandboxMemoryMb) * BYTES_PER_MB,

@@ -13,7 +13,8 @@
  * be tested on any machine, by reading the arguments it was started with.
  */
 
-import { chmodSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { run } from '../process/run.js';
@@ -21,6 +22,18 @@ import { installedProgram } from './binaries.js';
 
 /** The image the real-runtime suites run in. Small, and has a shell and `nc`. */
 export const TEST_SANDBOX_IMAGE = 'busybox:1.36.1'; // config-exempt: the suites' own image, not the product's (API_SANDBOX_IMAGE)
+
+/**
+ * The daemon the real-runtime suites talk to: the system socket where there is one (Linux,
+ * CI), else Docker Desktop's per-user socket (a Mac without the system socket enabled).
+ * The product reads it from `API_SANDBOX_ENDPOINT`; the suites find it.
+ */
+export const TEST_SANDBOX_ENDPOINT = `unix://${
+  [
+    '/var/run/docker.sock', // config-exempt: the suites' search for a local daemon socket
+    path.join(homedir(), '.docker', 'run', 'docker.sock'),
+  ].find((socket) => existsSync(socket)) ?? '/var/run/docker.sock' // config-exempt: the suites' search for a local daemon socket
+}`;
 
 const PROBE_TIMEOUT_MS = 30_000; // config-exempt: bound on a test-setup probe
 const PULL_TIMEOUT_MS = 300_000; // config-exempt: bound on fetching the test image once, in test setup
@@ -33,11 +46,12 @@ export async function usableSandboxRuntime(workRoot: string): Promise<string | u
   const runtime = installedProgram('isolation');
   if (runtime === undefined) return undefined;
   const call = { cwd: workRoot, signal: new AbortController().signal };
-  const daemon = await run({ executable: runtime, args: ['info', '--format', '{{.ServerVersion}}'], timeoutMs: PROBE_TIMEOUT_MS, ...call });
+  const host = ['--host', TEST_SANDBOX_ENDPOINT];
+  const daemon = await run({ executable: runtime, args: [...host, 'info', '--format', '{{.ServerVersion}}'], timeoutMs: PROBE_TIMEOUT_MS, ...call });
   if (daemon.exitCode !== 0) return undefined;
-  const present = await run({ executable: runtime, args: ['image', 'inspect', TEST_SANDBOX_IMAGE], timeoutMs: PROBE_TIMEOUT_MS, ...call });
+  const present = await run({ executable: runtime, args: [...host, 'image', 'inspect', TEST_SANDBOX_IMAGE], timeoutMs: PROBE_TIMEOUT_MS, ...call });
   if (present.exitCode === 0) return runtime;
-  const pulled = await run({ executable: runtime, args: ['pull', TEST_SANDBOX_IMAGE], timeoutMs: PULL_TIMEOUT_MS, ...call });
+  const pulled = await run({ executable: runtime, args: [...host, 'pull', TEST_SANDBOX_IMAGE], timeoutMs: PULL_TIMEOUT_MS, ...call });
   return pulled.exitCode === 0 ? runtime : undefined;
 }
 
@@ -82,6 +96,7 @@ export function writeStandInRuntime(directory: string, options: StandInOptions):
       : `sleep ${options.delaySeconds ?? 0}\ncd "$scratch" && exec "$@"`;
   const script = [
     '#!/bin/sh',
+    '[ "$1" = --host ] && shift 2',
     'case "$1" in',
     '  --version) echo "Docker version 27.0.0, build standin"; exit 0 ;;',
     '  image|ps|rm) exit 0 ;;',

@@ -23,6 +23,7 @@ import { HOST_LAUNCHER } from '../process/host.js';
 import { run } from '../process/run.js';
 import { ContainerLauncher } from '../sandbox/container.js';
 import { installedProgram, type EngineProgram } from './binaries.js';
+import { TEST_SANDBOX_ENDPOINT } from './sandbox.js';
 
 /** The engines image as CI builds it. Built locally, never pulled. */
 export const TEST_ENGINES_IMAGE = 'misterpdf-engines:test'; // config-exempt: the suites' own image tag, built by CI
@@ -62,7 +63,7 @@ function containerRuntime(): Promise<string | undefined> {
     const client = installedProgram('isolation');
     if (client === undefined) return undefined;
     const call = { cwd: '/', signal: new AbortController().signal, timeoutMs: PROBE_TIMEOUT_MS };
-    const image = await run({ executable: client, args: ['image', 'inspect', '--format', '{{.Id}}', TEST_ENGINES_IMAGE], ...call });
+    const image = await run({ executable: client, args: ['--host', TEST_SANDBOX_ENDPOINT, 'image', 'inspect', '--format', '{{.Id}}', TEST_ENGINES_IMAGE], ...call });
     return image.exitCode === 0 ? client : undefined;
   })();
   return runtime;
@@ -80,6 +81,7 @@ export async function engineHosts(program: ImageProgram): Promise<readonly Engin
       launcher: (workRoot) =>
         new ContainerLauncher({
           runtime: client ?? '',
+          endpoint: TEST_SANDBOX_ENDPOINT,
           image: TEST_ENGINES_IMAGE,
           clientRoot: workRoot,
           instance,

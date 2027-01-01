@@ -20,9 +20,28 @@
  * What the alias does not buy is rendering. Node has no canvas, so `page.render` fails
  * whichever build is loaded — which is why `rasterisePages` takes its drawer as a seam and
  * `raster/canvas.ts` is kept small enough to be read instead of tested.
+ *
+ * ## Why the container suites are a project of their own, run one file at a time
+ *
+ * These suites start real containers — engine programs at the 2 GB, 512-process limits the
+ * product uses — and skip where there is no runtime. Run in parallel with each other they
+ * oversubscribe the daemon: on Docker Desktop's default 8 GB VM, five engine suites at
+ * once left jobs queued past their deadlines, and the failures looked like isolation bugs
+ * when they were contention. So they run after everything else, serially. On a machine
+ * without Docker they all skip and this costs nothing.
  */
 
 import { defineConfig } from 'vitest/config';
+
+/** Suites that start real containers. A new one belongs here, or it competes for the daemon. */
+const CONTAINER_SUITES = [
+  'packages/engines/src/sandbox/container.test.ts',
+  'packages/engines/src/qpdf/qpdf.test.ts',
+  'packages/engines/src/libreoffice/libreoffice.test.ts',
+  'packages/engines/src/tesseract/tesseract.test.ts',
+  'packages/engines/src/chromium/chromium.test.ts',
+  'apps/api/src/main/workers.test.ts',
+];
 
 export default defineConfig({
   resolve: {
@@ -30,5 +49,20 @@ export default defineConfig({
   },
   test: {
     passWithNoTests: true,
+    projects: [
+      {
+        extends: true,
+        test: { name: 'suites', exclude: ['**/node_modules/**', '**/dist/**', ...CONTAINER_SUITES] },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'containers',
+          include: CONTAINER_SUITES,
+          fileParallelism: false,
+          sequence: { groupOrder: 1 },
+        },
+      },
+    ],
   },
 });

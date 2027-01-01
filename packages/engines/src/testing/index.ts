@@ -5,5 +5,5 @@
 export { runProgram, startProgram } from './programs.js';
 export type { RunningProcess, RunRequest, RunResult } from './programs.js';
 export type { StandInOptions, StandInRuntime } from './sandbox.js';
-export { TEST_SANDBOX_IMAGE, usableSandboxRuntime, writeStandInRuntime } from './sandbox.js';
+export { TEST_SANDBOX_ENDPOINT, TEST_SANDBOX_IMAGE, usableSandboxRuntime, writeStandInRuntime } from './sandbox.js';
 export { HOST_LAUNCHER } from '../process/host.js';

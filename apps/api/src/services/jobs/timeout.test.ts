@@ -43,6 +43,7 @@ it('kills a job at its deadline, reaps its process, fails it as a timeout, and d
   const standIn = writeStandInRuntime(runtimeDir, { image: 'standin-image', onRun: 'hang' });
   const sandbox = new ContainerJobSandbox({
     runtime: standIn.executable,
+    endpoint: 'unix:///nonexistent/stand-in.sock', // config-exempt: the stand-in ignores the daemon address
     image: 'standin-image',
     memoryBytes: 256 * 1024 * 1024,
     cpuMillis: 1_000,

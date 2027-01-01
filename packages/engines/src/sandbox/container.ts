@@ -20,14 +20,17 @@
  *     directory handed to it, when the server itself runs as root. `--cap-drop ALL` and
  *     `no-new-privileges`, so a setuid binary in the image grants nothing.
  *   - `--read-only` root filesystem. The one writable place is the job's workspace,
- *     bind-mounted at the same path it has on the host, and set as the working directory,
- *     `HOME` and `TMPDIR` — so an adapter's arguments, which name files in its workspace,
- *     mean the same inside the container as they do outside.
+ *     bind-mounted at the same path it has on the host, and set as the working directory
+ *     and `HOME` — so an adapter's arguments, which name files in its workspace, mean the
+ *     same inside the container as they do outside.
  *   - `/tmp` a private tmpfs: `noexec`, `nosuid`, `nodev`, and in memory, so it counts
  *     against the container's memory limit and nothing in it ever reaches a disk (INV-6);
  *     it goes when the container does. LibreOffice needs it — it puts its single-instance
  *     pipe in `/tmp` or `/var/tmp` whatever `TMPDIR` says, and refuses to start with
- *     neither writable.
+ *     neither writable. `TMPDIR` is `/tmp` as well, not the workspace: programs make Unix
+ *     sockets there, and a workspace under a long host path — macOS puts temporary
+ *     directories under `/var/folders/...` — overruns the 104-byte socket path limit
+ *     (Chromium's `SingletonSocket` did).
  *   - `--memory` with `--memory-swap` equal to it, `--cpus`, `--pids-limit`.
  *   - `--init`, so that the container's first process reaps whatever the program forks.
  *   - `--log-driver none`. The default driver writes a container's output to the host's
@@ -102,6 +105,12 @@ export const CONTAINER_ENGINE: EngineDescription = Object.freeze({
 export interface ContainerIsolation {
   /** Absolute path to the runtime's command-line client (`API_SANDBOX_RUNTIME`). */
   readonly runtime: string;
+  /**
+   * The daemon the client talks to (`API_SANDBOX_ENDPOINT`), a `unix://` socket address.
+   * Passed as `--host` on every call: the client is given a throwaway home, so whatever
+   * context its own settings would have chosen is never consulted.
+   */
+  readonly endpoint: string;
   /** The image programs run in (`API_SANDBOX_IMAGE`). Must already be present. */
   readonly image: string;
   readonly memoryBytes: number;
@@ -150,6 +159,8 @@ const MILLIS_PER_CPU = 1_000; // config-exempt: unit conversion
 /** Joins the program's fds 3 and 4 to the container's standard input and output. */
 const PIPE_BRIDGE = 'exec "$0" "$@" 3<&0 4>&1 >/dev/null </dev/null'; // config-exempt: a shell redirection, not a tunable
 const SHELL = '/bin/sh'; // config-exempt: the POSIX shell every image has
+/** The container's private tmpfs, and its `TMPDIR`. */
+const CONTAINER_TMP = '/tmp'; // config-exempt: a path inside the container, not a tunable
 
 const housekeeping = (): EngineCall => ({ signal: new AbortController().signal });
 
@@ -177,7 +188,7 @@ export class ContainerLauncher implements Launcher {
         : [request.executable, ...request.args];
     const client = start({
       executable: this.settings.runtime,
-      args: [...this.isolation_(name, request, user, interactive), this.settings.image, ...command],
+      args: ['--host', this.settings.endpoint, ...this.isolation_(name, request, user, interactive), this.settings.image, ...command],
       cwd: this.settings.clientRoot,
       timeoutMs: request.timeoutMs,
       signal: request.signal,
@@ -249,7 +260,7 @@ export class ContainerLauncher implements Launcher {
   private isolation_(name: string, request: RunRequest, user: string, interactive: boolean): readonly string[] {
     const memory = String(this.settings.memoryBytes);
     const workspace = request.cwd;
-    const variables = { ...request.env, HOME: workspace, TMPDIR: workspace };
+    const variables = { ...request.env, HOME: workspace, TMPDIR: CONTAINER_TMP };
     return [
       'run',
       '--name',
@@ -270,7 +281,7 @@ export class ContainerLauncher implements Launcher {
       'no-new-privileges',
       '--read-only',
       '--tmpfs',
-      `/tmp:rw,noexec,nosuid,nodev,size=${memory}`,
+      `${CONTAINER_TMP}:rw,noexec,nosuid,nodev,size=${memory}`,
       '--mount',
       `type=bind,source=${workspace},target=${workspace}`,
       '--workdir',
@@ -337,7 +348,7 @@ export class ContainerLauncher implements Launcher {
   private client(args: readonly string[], call: EngineCall): Promise<RunResult> {
     return run({
       executable: this.settings.runtime,
-      args,
+      args: ['--host', this.settings.endpoint, ...args],
       cwd: this.settings.clientRoot,
       timeoutMs: HOUSEKEEPING_TIMEOUT_MS,
       signal: call.signal,

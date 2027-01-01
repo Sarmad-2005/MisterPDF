@@ -166,7 +166,9 @@ export const REFUSED_EXIT_CODE = 97; // config-exempt: a private protocol betwee
  *
  *   1. `/.dockerenv` exists — the runtime creates it in every container it starts;
  *   2. the root filesystem is mounted read-only — the container's `--read-only`;
- *   3. the only network interface is loopback — the container's `--network none`;
+ *   3. no network interface but loopback is up — the container's `--network none`.
+ *      Up, not present: some kernels (Docker Desktop's among them) create dormant tunnel
+ *      devices in every network namespace, and those are never brought up;
  *   4. the process is not root — the container's `--user`.
  *
  * Positive evidence, not an assumption: nothing here trusts a setting, a variable or the
@@ -182,7 +184,12 @@ export const CONTAINER_CHECK = [
   'while read -r _ point _ options _; do [ "$point" = / ] && root="$options"; done < /proc/mounts',
   'case "$root" in ro|ro,*) ;; *) refuse ;; esac',
   '[ -d /sys/class/net ] || refuse',
-  'for interface in /sys/class/net/*; do [ "${interface##*/}" = lo ] || refuse; done',
+  'for interface in /sys/class/net/*; do',
+  '  [ -d "$interface" ] && [ "${interface##*/}" != lo ] || continue',
+  '  [ -r "$interface/flags" ] || refuse',
+  '  [ $(( $(cat "$interface/flags") & 1 )) -eq 0 ] || refuse',
+  'done',
+  '[ -d /sys/class/net/lo ] || refuse',
   '[ "$(id -u)" != 0 ] || refuse',
   'exec "$0" --no-sandbox "$@"',
 ].join('\n'); // config-exempt: a shell program, not a tunable

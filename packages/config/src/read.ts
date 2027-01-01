@@ -194,6 +194,18 @@ export function requiredAbsolutePath(name: string): string {
 }
 
 /**
+ * A required local socket address, `unix://` followed by an absolute path — such as the
+ * container daemon's. Only a socket on this machine is accepted: a daemon reached over TCP
+ * would put control of every job's container on the network.
+ */
+export function requiredSocketAddress(name: string): string {
+  const value = raw(name);
+  if (value === undefined) invalid(name, 'is not set');
+  if (!/^unix:\/\/\/[^\s\0]+$/.test(value)) invalid(name, 'must be unix:// followed by an absolute path');
+  return value;
+}
+
+/**
  * A required single token: a name with no whitespace, such as a container image reference.
  *
  * Whitespace is refused because these values end up as one argument to a program, and a

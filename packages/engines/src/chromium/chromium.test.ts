@@ -25,7 +25,7 @@ import { isPdf } from '../testing/fixtures.js';
 import type { Launcher } from '../process/launcher.js';
 import { run } from '../process/run.js';
 import { ContainerLauncher } from '../sandbox/container.js';
-import { TEST_SANDBOX_IMAGE, usableSandboxRuntime } from '../testing/sandbox.js';
+import { TEST_SANDBOX_ENDPOINT, TEST_SANDBOX_IMAGE, usableSandboxRuntime } from '../testing/sandbox.js';
 import { CONTAINER_CHECK, ChromiumHtmlRenderer, REFUSED_EXIT_CODE, type ChromiumSettings } from './chromium.js';
 
 /**
@@ -307,6 +307,7 @@ describe.skipIf(dockerClient === undefined)('CONTAINER_CHECK, in a container', (
   it('confirms the job container, and executes the program with --no-sandbox', async () => {
     const launcher = new ContainerLauncher({
       runtime: dockerClient ?? '',
+      endpoint: TEST_SANDBOX_ENDPOINT,
       image: TEST_SANDBOX_IMAGE,
       memoryBytes: 256 * 1024 * 1024,
       cpuMillis: 1_000,
@@ -335,7 +336,7 @@ describe.skipIf(dockerClient === undefined)('CONTAINER_CHECK, in a container', (
     it(title, async () => {
       const result = await run({
         executable: dockerClient ?? '',
-        args: ['run', '--rm', '--pull', 'never', ...switches, TEST_SANDBOX_IMAGE, '/bin/sh', '-c', CONTAINER_CHECK, '/bin/echo', 'ran'],
+        args: ['--host', TEST_SANDBOX_ENDPOINT, 'run', '--rm', '--pull', 'never', ...switches, TEST_SANDBOX_IMAGE, '/bin/sh', '-c', CONTAINER_CHECK, '/bin/echo', 'ran'],
         cwd: workRoot,
         timeoutMs: 60_000,
         signal: signal(),

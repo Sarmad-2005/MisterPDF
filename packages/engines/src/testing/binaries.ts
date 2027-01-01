@@ -12,6 +12,8 @@
  */
 
 import { accessSync, constants } from 'node:fs';
+import { homedir } from 'node:os';
+import path from 'node:path';
 
 export type EngineProgram = 'pdf-structure' | 'office-conversion' | 'ocr' | 'html-render' | 'isolation';
 
@@ -36,7 +38,14 @@ const CANDIDATES: Readonly<Record<EngineProgram, readonly string[]>> = {
   ],
   // The Docker client. Installed is not usable — the daemon may not be running — so the
   // sandbox suites decide with `usableSandboxRuntime()` rather than with this alone.
-  isolation: ['/usr/bin/docker', '/usr/local/bin/docker', '/opt/homebrew/bin/docker'],
+  // Docker Desktop's per-user install, last, puts it in ~/.docker/bin when the CLI was not
+  // installed system-wide — the default on a Mac without an administrator's password.
+  isolation: [
+    '/usr/bin/docker',
+    '/usr/local/bin/docker',
+    '/opt/homebrew/bin/docker',
+    path.join(homedir(), '.docker', 'bin', 'docker'),
+  ],
 };
 
 /** The installed program for a capability, or `undefined` if there is none here. */

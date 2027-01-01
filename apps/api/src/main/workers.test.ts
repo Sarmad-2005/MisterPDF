@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   startProgram,
+  TEST_SANDBOX_ENDPOINT,
   TEST_SANDBOX_IMAGE,
   usableSandboxRuntime,
   writeStandInRuntime,
@@ -72,6 +73,7 @@ function workerEnvironment(where: Deployment, runtime: string, image: string): R
     RATE_LIMIT_CONVERSIONS_PER_IP_PER_DAY: '1000',
     API_TRUSTED_PROXY_HOPS: '0',
     API_SANDBOX_RUNTIME: runtime,
+    API_SANDBOX_ENDPOINT: TEST_SANDBOX_ENDPOINT,
     API_SANDBOX_IMAGE: image,
     API_SANDBOX_MEMORY_MB: '256',
     API_SANDBOX_CPU_MILLIS: '500',
