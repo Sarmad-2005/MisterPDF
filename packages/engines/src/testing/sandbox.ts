@@ -13,7 +13,7 @@
  * be tested on any machine, by reading the arguments it was started with.
  */
 
-import { chmodSync, existsSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -120,4 +120,34 @@ export function writeStandInRuntime(directory: string, options: StandInOptions):
   writeFileSync(record, '');
   writeFileSync(pids, '');
   return { executable, record, pids };
+}
+
+/** How many times a deadline scenario is tried before its hung run is taken never to start in time. */
+const DEADLINE_ATTEMPTS = 5; // config-exempt: retry bound in a test helper
+
+/**
+ * Run a scenario that kills a `hang` stand-in at a deadline, until its run is seen to have
+ * started before the kill, and return that run's process id.
+ *
+ * The deadline starts when the runtime client is spawned. On a loaded machine, such as the
+ * full suite running beside Docker Desktop, the stand-in can be killed at the deadline
+ * before it runs its first line and records its process id. That attempt proves nothing
+ * about reaping, because there was no running program to reap, so it is tried again with a
+ * fresh stand-in. `attempt` makes its own assertions each time, whatever happened, so
+ * every attempt must still end the way the scenario requires. What this adds is that the
+ * reaping check runs against a process that was actually started.
+ *
+ * Throws if no attempt's run ever started, which means something other than load is wrong.
+ */
+export async function withStartedHang(
+  fresh: () => StandInRuntime,
+  attempt: (standIn: StandInRuntime) => Promise<void>,
+): Promise<number> {
+  for (let tried = 0; tried < DEADLINE_ATTEMPTS; tried += 1) {
+    const standIn = fresh();
+    await attempt(standIn);
+    const pid = Number(readFileSync(standIn.pids, 'utf8').trim().split('\n')[0] ?? '');
+    if (pid > 0) return pid;
+  }
+  throw new Error(`the stand-in never started before its deadline in ${String(DEADLINE_ATTEMPTS)} attempts`);
 }

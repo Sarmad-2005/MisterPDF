@@ -5,24 +5,25 @@
  * guarantee against a real container runtime is `packages/engines/src/sandbox/container.test.ts`.
  */
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
 import { ContainerJobSandbox } from '@misterpdf/engines';
-import { writeStandInRuntime } from '@misterpdf/engines/testing';
+import { withStartedHang, writeStandInRuntime } from '@misterpdf/engines/testing';
 
 import { pdf } from '../../testing/documents.js';
 import { fakeEngines, pieces, testService, type TestService } from '../../testing/service.js';
 import { runJob } from './worker.js';
 
 let service: TestService | undefined;
-let runtimeDir = '';
+/** One per attempt: a retried attempt gets a fresh stand-in in a fresh directory. */
+const runtimeDirs: string[] = [];
 afterEach(() => {
   service?.dispose();
-  rmSync(runtimeDir, { recursive: true, force: true });
+  for (const directory of runtimeDirs.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
 
 async function gone(pid: number): Promise<boolean> {
@@ -38,18 +39,32 @@ async function gone(pid: number): Promise<boolean> {
 }
 
 it('kills a job at its deadline, reaps its process, fails it as a timeout, and deletes its files', async () => {
+  // The process id is recorded outside the job's directory, which is gone by the time it is read.
+  const pid = await withStartedHang(
+    () => {
+      const directory = mkdtempSync(path.join(tmpdir(), 'api-timeout-'));
+      runtimeDirs.push(directory);
+      return writeStandInRuntime(directory, { image: 'standin-image', onRun: 'hang' });
+    },
+    (standIn) => timesOut(standIn.executable, path.dirname(standIn.executable)),
+  );
+  expect(await gone(pid)).toBe(true);
+  expect((await service?.jobs.sweep())?.orphans).toBe(0);
+}, 90_000);
+
+/** Submit a job whose program never finishes, run it against a 3-second sandbox, and check how it ended. */
+async function timesOut(runtime: string, workRoot: string): Promise<void> {
+  service?.dispose();
   service = testService({ now: Date.now });
-  runtimeDir = mkdtempSync(path.join(tmpdir(), 'api-timeout-'));
-  const standIn = writeStandInRuntime(runtimeDir, { image: 'standin-image', onRun: 'hang' });
   const sandbox = new ContainerJobSandbox({
-    runtime: standIn.executable,
+    runtime,
     endpoint: 'unix:///nonexistent/stand-in.sock', // config-exempt: the stand-in ignores the daemon address
     image: 'standin-image',
     memoryBytes: 256 * 1024 * 1024,
     cpuMillis: 1_000,
     pidsLimit: 64,
     timeoutMs: 3_000,
-    workRoot: runtimeDir,
+    workRoot,
     instance: 'timeout-test',
   });
 
@@ -65,9 +80,6 @@ it('kills a job at its deadline, reaps its process, fails it as a timeout, and d
     ok: true,
     value: { id: job.id, status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 3_000 } } },
   });
-  // The stand-in records its pid outside the job's directory, which is gone by now.
-  const pid = Number(readFileSync(standIn.pids, 'utf8').trim());
-  expect(pid).toBeGreaterThan(0);
-  expect(await gone(pid)).toBe(true);
+  // Whether or not the program got as far as starting, the job's files are gone.
   expect((await service.jobs.sweep()).orphans).toBe(0);
-}, 30_000);
+}

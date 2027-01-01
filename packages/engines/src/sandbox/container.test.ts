@@ -22,7 +22,7 @@ import type { EngineCall } from '../capabilities/engine.js';
 import { ECHO_PROGRAM, SCRATCH_INPUT, SCRATCH_OUTPUT, type SandboxProgram } from '../capabilities/job-sandbox.js';
 import { run } from '../process/run.js';
 import { describeJobSandboxContract, valueOf } from '../testing/contracts.js';
-import { TEST_SANDBOX_ENDPOINT, TEST_SANDBOX_IMAGE, usableSandboxRuntime, writeStandInRuntime } from '../testing/sandbox.js';
+import { TEST_SANDBOX_ENDPOINT, TEST_SANDBOX_IMAGE, usableSandboxRuntime, withStartedHang, writeStandInRuntime } from '../testing/sandbox.js';
 import { ContainerJobSandbox, type ContainerSettings } from './container.js';
 
 
@@ -111,19 +111,20 @@ describe('ContainerJobSandbox, what it asks the runtime for', () => {
   });
 
   it('kills the runtime client at the deadline, reaps it, and reports the limit', async () => {
-    const standIn = writeStandInRuntime(freshDirectory('engines-standin-'), { image: 'standin-image', onRun: 'hang' });
-    const scratch = scratchWith();
-    const began = Date.now();
-    const outcome = await new ContainerJobSandbox(settings(standIn.executable, 3_000)).run(
-      { scratch, program: ECHO_PROGRAM },
-      live(),
+    const pid = await withStartedHang(
+      () => writeStandInRuntime(freshDirectory('engines-standin-'), { image: 'standin-image', onRun: 'hang' }),
+      async (standIn) => {
+        const began = Date.now();
+        const outcome = await new ContainerJobSandbox(settings(standIn.executable, 3_000)).run(
+          { scratch: scratchWith(), program: ECHO_PROGRAM },
+          live(),
+        );
+        expect(outcome).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 3_000 } } });
+        expect(Date.now() - began).toBeLessThan(15_000);
+      },
     );
-    expect(outcome).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 3_000 } } });
-    expect(Date.now() - began).toBeLessThan(15_000);
-    const pid = Number(readFileSync(standIn.pids, 'utf8').trim());
-    expect(pid).toBeGreaterThan(0);
     expect(await gone(pid)).toBe(true);
-  }, 30_000);
+  }, 90_000);
 
   it('stops when the caller cancels, and calls it cancelled rather than failed', async () => {
     const standIn = writeStandInRuntime(freshDirectory('engines-standin-'), { image: 'standin-image', onRun: 'hang' });
