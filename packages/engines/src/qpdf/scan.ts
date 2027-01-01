@@ -16,9 +16,11 @@
  * ## What a picture may be encoded as
  *
  * JPEG, which Tesseract reads directly, and uncompressed or Flate-compressed pixels in grey or
- * RGB at 8 bits, or grey at 1 bit, which are written out as PNG. Fax (CCITT), JBIG2 and
- * JPEG 2000 scans are counted as unreadable rather than guessed at: qpdf does not decode them,
- * and no engine in the image does either.
+ * RGB at 8 bits, or grey at 1 bit, which are written out as PNG. Anything else — fax (CCITT),
+ * JBIG2, JPEG 2000, a palette, CMYK, a decode array that inverts the samples — is `foreign`:
+ * still a scan, whose picture qpdf does not decode and this module does not guess at. Those
+ * pages are drawn by the rasteriser instead, which decodes by drawing the page as a reader
+ * shows it (`capabilities/page-rasterizer.ts`).
  */
 
 import type { PixelEncoding } from '../images/png.js';
@@ -30,7 +32,9 @@ export type Box = readonly [number, number, number, number];
 
 export type ScanEncoding =
   | { readonly kind: 'jpeg' }
-  | PixelEncoding;
+  | PixelEncoding
+  /** A scan in an encoding read by drawing the page rather than by extracting the picture. */
+  | { readonly kind: 'foreign' };
 
 export interface ScanCandidate {
   /** One-based, as qpdf's page ranges count. */
@@ -53,8 +57,6 @@ export interface ScanCandidate {
 export interface ScanPlan {
   readonly pageCount: number;
   readonly candidates: readonly ScanCandidate[];
-  /** Pages that are scans in every respect but an encoding nothing here can read. */
-  readonly unreadable: number;
 }
 
 const isDictionary = (value: unknown): value is Dictionary =>
@@ -131,24 +133,26 @@ function pagesOf(dump: Dump): readonly { readonly ref: string; readonly page: Di
   return pages;
 }
 
-function encodingOf(dump: Dump, image: Dictionary): ScanEncoding | 'unreadable' | 'not-a-scan' {
+const FOREIGN: ScanEncoding = Object.freeze({ kind: 'foreign' });
+
+function encodingOf(dump: Dump, image: Dictionary): ScanEncoding | 'not-a-scan' {
   if (image['/ImageMask'] === true) return 'not-a-scan';
   const rawFilters = dump.resolve(image['/Filter']);
   const filters = (Array.isArray(rawFilters) ? rawFilters : rawFilters === undefined ? [] : [rawFilters]).map((f) => dump.resolve(f));
   const decode = dump.resolve(image['/Decode']);
-  if (decode !== undefined && decode !== null) return 'unreadable';
+  if (decode !== undefined && decode !== null) return FOREIGN;
 
   const last = filters.at(-1);
   const leading = filters.slice(0, -1);
   if (last === '/DCTDecode' && leading.every((filter) => filter === '/FlateDecode')) return { kind: 'jpeg' };
-  if (!filters.every((filter) => filter === '/FlateDecode')) return 'unreadable';
+  if (!filters.every((filter) => filter === '/FlateDecode')) return FOREIGN;
 
   const bits = number(dump.resolve(image['/BitsPerComponent']));
   const channels = channelsOf(dump, image['/ColorSpace']);
-  if (channels === undefined) return 'unreadable';
+  if (channels === undefined) return FOREIGN;
   if (bits === 8) return { kind: 'pixels', channels, bitsPerComponent: 8 };
   if (bits === 1 && channels === 1) return { kind: 'pixels', channels, bitsPerComponent: 1 };
-  return 'unreadable';
+  return FOREIGN;
 }
 
 /** Grey or RGB, in any of the spellings a PDF has for them; anything else is not read here. */
@@ -190,7 +194,6 @@ export function planScan(json: unknown): ScanPlan | undefined {
   if (pages.length === 0) return undefined;
 
   const candidates: ScanCandidate[] = [];
-  let unreadable = 0;
   pages.forEach(({ page, inherited }, index) => {
     const resources = dump.resolve(inherited['/Resources']);
     if (!isDictionary(resources)) return;
@@ -210,10 +213,6 @@ export function planScan(json: unknown): ScanPlan | undefined {
 
     const encoding = encodingOf(dump, image);
     if (encoding === 'not-a-scan') return;
-    if (encoding === 'unreadable') {
-      unreadable += 1;
-      return;
-    }
     const box = boxOf(dump, inherited['/CropBox']) ?? boxOf(dump, inherited['/MediaBox']);
     if (box === undefined) return;
     const rawContents = dump.resolve(page['/Contents']);
@@ -227,7 +226,7 @@ export function planScan(json: unknown): ScanPlan | undefined {
       image: { ref, name, width, height, encoding },
     });
   });
-  return { pageCount: pages.length, candidates, unreadable };
+  return { pageCount: pages.length, candidates };
 }
 
 // ---- where the picture is drawn -------------------------------------------------------

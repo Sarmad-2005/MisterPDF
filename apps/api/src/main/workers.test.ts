@@ -62,6 +62,7 @@ interface EngineBinaries {
   readonly office: string;
   readonly structure: string;
   readonly ocr: string;
+  readonly rasterize: string;
 }
 
 /**
@@ -80,6 +81,7 @@ function standInEngines(directory: string): EngineBinaries {
     structure: program('qpdf', 'qpdf version 12.2.0'),
     // Answers `--list-langs` too, with the same line: the probe reads every word of it.
     ocr: program('tesseract', 'tesseract 5.5.0 eng urd'),
+    rasterize: program('misterpdf-pages', 'pypdfium2 5.16.1 (pdfium 8216)'),
   };
 }
 
@@ -117,6 +119,8 @@ function workerEnvironment(where: Deployment, runtime: string, image: string, bi
     ENGINE_OCR: 'tesseract',
     ENGINE_OCR_BINARY: binaries.ocr,
     ENGINE_OCR_LANGUAGES: 'eng,urd',
+    ENGINE_RASTERIZE: 'pdfium',
+    ENGINE_RASTERIZE_BINARY: binaries.rasterize,
   };
 }
 
@@ -192,10 +196,11 @@ describe('two worker processes over one queue (DC-07)', () => {
 });
 
 // The engines image, because that is what a worker runs jobs in: it refuses to start unless
-// LibreOffice, qpdf and Tesseract answer inside it.
+// LibreOffice, qpdf, Tesseract and PDFium answer inside it.
 const office = (await engineHosts('office-conversion')).find((host) => host.name === 'container');
 const structure = (await engineHosts('pdf-structure')).find((host) => host.name === 'container');
 const ocr = (await engineHosts('ocr')).find((host) => host.name === 'container');
+const rasterize = (await engineHosts('rasterize')).find((host) => host.name === 'container');
 const runtimeDir = mkdtempSync(path.join(tmpdir(), 'api-workers-runtime-'));
 roots.push(runtimeDir);
 const runtime = await usableSandboxRuntime(runtimeDir);
@@ -203,9 +208,15 @@ const realEngines =
   office?.executable === undefined ||
   structure?.executable === undefined ||
   ocr?.executable === undefined ||
+  rasterize?.executable === undefined ||
   runtime === undefined
     ? undefined
-    : { office: office.executable, structure: structure.executable, ocr: ocr.executable };
+    : {
+        office: office.executable,
+        structure: structure.executable,
+        ocr: ocr.executable,
+        rasterize: rasterize.executable,
+      };
 
 describe.skipIf(realEngines === undefined)('two worker processes, each job in a real container (FR-227)', () => {
   it('runs every job exactly once, isolated, with its output intact', async () => {

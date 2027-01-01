@@ -19,8 +19,19 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createError } from '@misterpdf/core';
-import { ALL_PERMISSIONS, LibreOfficeConverter, QpdfStructureTool, TesseractOcrEngine } from '@misterpdf/engines';
-import { DESCRIBING_PARTS, engineHosts, metadataGraph, packageParts, PAGE_PIXELS, readDocument, renderPage, scanPdf } from '@misterpdf/engines/testing';
+import { ALL_PERMISSIONS, LibreOfficeConverter, PdfiumRasterizer, QpdfStructureTool, TesseractOcrEngine } from '@misterpdf/engines';
+import {
+  decodePng,
+  DESCRIBING_PARTS,
+  engineHosts,
+  metadataGraph,
+  packageParts,
+  PAGE_PIXELS,
+  readDocument,
+  renderPage,
+  scanPdf,
+  toBilevel,
+} from '@misterpdf/engines/testing';
 
 import { pdfDocument, presentation, wordDocument } from '../../testing/documents.js';
 import { fakeEngines, pieces, testService, type TestService } from '../../testing/service.js';
@@ -29,8 +40,9 @@ import { runJob, type Engines } from './worker.js';
 const office = (await engineHosts('office-conversion')).find((host) => host.name === 'container');
 const structure = (await engineHosts('pdf-structure')).find((host) => host.name === 'container');
 const ocr = (await engineHosts('ocr')).find((host) => host.name === 'container');
+const raster = (await engineHosts('rasterize')).find((host) => host.name === 'container');
 const available = office?.executable !== undefined && structure?.executable !== undefined;
-const recognisable = available && ocr?.executable !== undefined;
+const recognisable = available && ocr?.executable !== undefined && raster?.executable !== undefined;
 
 const JOB_MS = 120_000;
 const CLIENT = 'ipv4 198.51.100.9'; // config-exempt: a documentation address (RFC 5737), the quota unit under test
@@ -147,6 +159,12 @@ describe.skipIf(!recognisable)('OCR PDF through the job pipeline, each engine in
         executable: ocr?.executable ?? '',
         languages: ['english', 'urdu'],
       }),
+      rasterizer: new PdfiumRasterizer({
+        ...common,
+        launcher: raster?.launcher(workRoot) ?? fail(),
+        executable: raster?.executable ?? '',
+        maxPageBytes: 250_000_000, // config-exempt: the default API_MAX_DECOMPRESSED_MB, restated for the suite
+      }),
       ocrLanguages: ['english', 'urdu'],
     });
   });
@@ -198,6 +216,18 @@ describe.skipIf(!recognisable)('OCR PDF through the job pipeline, each engine in
     const { ended, output } = await recognised(await scanOf('پاکستان کی رپورٹ'));
     expect(ended, JSON.stringify(ended)).toMatchObject({ ok: true, value: { status: 'completed' } });
     expect((await read(output ?? fail())).invisibleText).toContain('پاکستان');
+  }, JOB_MS);
+
+  it('makes a fax scan and a JBIG2 scan searchable, as office and archive scanners store them', async () => {
+    const page = await renderPage(office?.launcher(workRoot) ?? fail(), office?.executable ?? '', workRoot, 'Minutes of the archive committee');
+    const bilevel = toBilevel(decodePng(page.png));
+    const scan = scanPdf([{ picture: bilevel, storedAs: 'fax' }, { picture: bilevel, storedAs: 'jbig2' }], { Title: 'Minutes' });
+    const { ended, output } = await recognised(scan);
+    expect(ended, JSON.stringify(ended)).toMatchObject({ ok: true, value: { status: 'completed' } });
+    const after = await read(output ?? fail());
+    expect(after.pageCount).toBe(2);
+    expect(after.invisibleText.split('archive').length - 1).toBe(2);
+    expect(after.info).toEqual((await read(scan)).info);
   }, JOB_MS);
 
   it('refuses a document with no scanned pages, as the user will be told', async () => {

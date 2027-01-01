@@ -169,7 +169,7 @@ describe('the user-facing message (UI-10)', () => {
     expect(messages[4]).toContain('too many layers nested');
     expect(messages[5]).toContain('a kind of declaration');
     expect(messages[6]).toContain('None of the pages in this PDF is a scan');
-    expect(messages[7]).toContain('Scanning again as colour or greyscale');
+    expect(messages[7]).toContain('pictures in them');
   });
 });
 

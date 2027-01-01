@@ -55,6 +55,7 @@ import {
   type PdfStructureTool,
   type ScannedDocument,
   type ScannedPage,
+  type ScanPlacement,
   type StructureRequest,
   type OverlayRequest,
 } from '../capabilities/pdf-structure-tool.js';
@@ -359,9 +360,12 @@ export class QpdfStructureTool implements PdfStructureTool {
           plan = undefined;
         }
         if (plan === undefined) return failed(createError('CorruptDocument', { stage: 'page-tree' }));
-        if (plan.candidates.length === 0) return completed({ pageCount: plan.pageCount, pages: [], unreadable: plan.unreadable });
+        if (plan.candidates.length === 0) return completed({ pageCount: plan.pageCount, pages: [], undecoded: [], unreadable: 0 });
 
-        const wanted = [...new Set(plan.candidates.flatMap((page) => [...page.contents, page.image.ref]))];
+        // A foreign picture is never extracted: it is drawn by a rasteriser, from the document.
+        const wanted = [
+          ...new Set(plan.candidates.flatMap((page) => (page.image.encoding.kind === 'foreign' ? page.contents : [...page.contents, page.image.ref]))),
+        ];
         const extracted = await this.qpdf(
           directory,
           [
@@ -386,7 +390,8 @@ export class QpdfStructureTool implements PdfStructureTool {
         };
 
         const pages: ScannedPage[] = [];
-        let unreadable = plan.unreadable;
+        const undecoded: ScanPlacement[] = [];
+        let unreadable = 0;
         for (const candidate of plan.candidates) {
           const parts = await Promise.all(candidate.contents.map(streamOf));
           if (parts.some((part) => part === undefined)) continue;
@@ -401,9 +406,13 @@ export class QpdfStructureTool implements PdfStructureTool {
           const placement = placementOf(content, candidate.image.name);
           if (placement === undefined || !fillsBox(placement, candidate.box)) continue;
 
-          const data = await streamOf(candidate.image.ref);
           const dotsPerInch = dotsPerInchOf(candidate.image.width, candidate.box);
           const { encoding, width, height } = candidate.image;
+          if (encoding.kind === 'foreign') {
+            undecoded.push({ pageNumber: candidate.pageNumber, rotate: candidate.rotate, dotsPerInch });
+            continue;
+          }
+          const data = await streamOf(candidate.image.ref);
           const image =
             data === undefined
               ? undefined
@@ -424,7 +433,7 @@ export class QpdfStructureTool implements PdfStructureTool {
             dotsPerInch,
           });
         }
-        return completed({ pageCount: plan.pageCount, pages, unreadable });
+        return completed({ pageCount: plan.pageCount, pages, undecoded, unreadable });
       }),
     );
   }

@@ -12,8 +12,9 @@
  * the removal of what the conversion engine wrote about itself — and the deadline covers
  * both: each engine program is killed at the job's limit, and whatever is still running
  * when the job's own clock runs out is cancelled, its container removed, and the job
- * failed as `Timeout`. OCR is three engine calls under the same deadline: find the scans,
- * recognise them, lay the text over them. A conversion from PDF is three as well: read the
+ * failed as `Timeout`. OCR is three or four engine calls under the same deadline: find the
+ * scans, draw those whose pictures the structure engine does not decode, recognise them, lay
+ * the text over them. A conversion from PDF is three as well: read the
  * document's properties, check it is not all scans, convert.
  */
 
@@ -30,8 +31,11 @@ import {
   type OfficeFormat,
   type JobSandbox,
   type OcrEngine,
+  type PageRasterizer,
   type PdfStructureTool,
   type RecognitionLanguage,
+  type ScannedDocument,
+  type ScannedPage,
 } from '@misterpdf/engines';
 
 import type { ClaimedJob, JobService } from './service.js';
@@ -42,6 +46,8 @@ export interface Engines {
   readonly converter: DocumentConverter;
   readonly structure: PdfStructureTool;
   readonly ocr: OcrEngine;
+  /** Draws the scanned pages whose pictures the structure engine does not decode (FR-208). */
+  readonly rasterizer: PageRasterizer;
   /** What every scanned page is recognised in (`ENGINE_OCR_LANGUAGES`, FR-208). */
   readonly ocrLanguages: readonly RecognitionLanguage[];
 }
@@ -92,6 +98,36 @@ async function officeToPdf(engines: Engines, job: ClaimedJob, call: EngineCall):
 }
 
 /**
+ * Every scanned page with its picture, in page order: those the structure engine extracted, and
+ * those it placed but could not decode, drawn by the rasteriser at the resolution they were
+ * scanned at. A fax or JBIG2 scan is read this way, as is any picture whose stored samples are
+ * not what the page shows.
+ */
+async function scanPictures(
+  engines: Engines,
+  document: Uint8Array,
+  scanned: ScannedDocument,
+  call: EngineCall,
+): Promise<{ readonly status: 'completed'; readonly pages: readonly ScannedPage[] } | Exclude<Ending, { status: 'completed' }>> {
+  const { pages, undecoded } = scanned;
+  if (undecoded.length === 0) return { status: 'completed', pages };
+  const drawn = await engines.rasterizer.renderPages(
+    { document, pages: undecoded.map(({ pageNumber, dotsPerInch }) => ({ pageNumber, dotsPerInch })) },
+    call,
+  );
+  if (drawn.status !== 'completed') return drawn;
+  const rotations = new Map(undecoded.map(({ pageNumber, rotate }) => [pageNumber, rotate]));
+  const pictures: ScannedPage[] = drawn.value.map(({ pageNumber, dotsPerInch, image, format }) => ({
+    pageNumber,
+    rotate: rotations.get(pageNumber) ?? 0,
+    dotsPerInch,
+    image,
+    format,
+  }));
+  return { status: 'completed', pages: [...pages, ...pictures].sort((a, b) => a.pageNumber - b.pageNumber) };
+}
+
+/**
  * Make a scanned PDF searchable: recognise each scanned page's picture and lay the text over
  * that page, invisibly (FR-208).
  *
@@ -103,9 +139,11 @@ async function ocrPdf(engines: Engines, job: ClaimedJob, call: EngineCall): Prom
   const document = new Uint8Array(await readFile(path.join(job.scratch, SCRATCH_INPUT)));
   const scanned = await engines.structure.scannedPages({ document }, call);
   if (scanned.status !== 'completed') return scanned;
-  const { pages, unreadable } = scanned.value;
+  const pictures = await scanPictures(engines, document, scanned.value, call);
+  if (pictures.status !== 'completed') return pictures;
+  const { pages } = pictures;
   if (pages.length === 0) {
-    const feature = unreadable > 0 ? 'unreadable-scan' : 'no-scanned-pages';
+    const feature = scanned.value.unreadable > 0 ? 'unreadable-scan' : 'no-scanned-pages';
     return { status: 'failed', error: createError('UnsupportedFormat', { detected: 'pdf', accepted: job.operation.accepts, feature }) };
   }
   const layer = await engines.ocr.textLayer(
@@ -144,8 +182,8 @@ async function pdfToOffice(engines: Engines, job: ClaimedJob, to: OfficeFormat, 
   if (properties.status !== 'completed') return properties;
   const scanned = await engines.structure.scannedPages({ document }, call);
   if (scanned.status !== 'completed') return scanned;
-  const { pageCount, pages, unreadable } = scanned.value;
-  if (pageCount > 0 && pages.length + unreadable === pageCount) {
+  const { pageCount, pages, undecoded, unreadable } = scanned.value;
+  if (pageCount > 0 && pages.length + undecoded.length + unreadable === pageCount) {
     return { status: 'failed', error: createError('UnsupportedFormat', { detected: 'pdf', accepted: job.operation.accepts, feature: 'scanned-document' }) };
   }
   const converted = await engines.converter.convert({ document, conversion: { from: 'pdf', to }, properties: properties.value }, call);

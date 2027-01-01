@@ -141,9 +141,10 @@ export type DocumentFeature =
    */
   | 'no-scanned-pages'
   /**
-   * FR-208: the scanned pages are stored in a picture format the recogniser cannot read, such
-   * as the fax compression some office scanners use. Distinct from `no-scanned-pages`, because
-   * the correction differs: the user can rescan, not choose another document.
+   * FR-208: the scanned pages' pictures are damaged — stored in a format that is read, and not
+   * readable. Fax, JBIG2 and JPEG 2000 scans are read by drawing the page, so the format is no
+   * longer the obstacle. Distinct from `no-scanned-pages`, because the correction differs: the
+   * user can rescan, not choose another document.
    */
   | 'unreadable-scan'
   /**

@@ -42,7 +42,7 @@ export const en: StringCatalogue = Object.freeze({
   'error.unsupported-format.cause-feature.no-scanned-pages':
     'None of the pages in this PDF is a scan, so there is no text to recognise. Its words can already be selected.',
   'error.unsupported-format.cause-feature.unreadable-scan':
-    'The scanned pages in this PDF are stored in a picture format we cannot read. Scanning again as colour or greyscale usually works.',
+    'The scanned pages in this PDF are damaged, so we could not read the pictures in them. Scanning the pages again usually works.',
   'error.unsupported-format.cause-feature.scanned-document':
     'Every page of this PDF is a scanned picture, so converting it would give you pictures of the pages with no text you could edit. Make it searchable with OCR PDF first, then convert the result.',
   'error.unsupported-format.action-feature': 'Choose a different document.',

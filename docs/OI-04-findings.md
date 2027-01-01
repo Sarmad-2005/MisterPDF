@@ -217,6 +217,9 @@ bound by them.
    shipped, and this is a gap in it, not in any of the conversions here. Reading CCITT and
    JBIG2 needs a decoder that qpdf does not have. PDFium, already inside the Docling image,
    rendered all 36 pages without trouble.
+   *Since resolved:* the engines image now carries PDFium (through pypdfium2), and OCR PDF
+   draws every scan qpdf does not decode: fax, JBIG2, JPEG 2000, palettes and inverted
+   pictures. The JFK scan is read, all 36 pages.
 
 ---
 

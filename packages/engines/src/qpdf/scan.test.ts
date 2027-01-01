@@ -67,7 +67,6 @@ describe('planScan', () => {
     const plan = planScan(dump());
     expect(plan).toEqual({
       pageCount: 1,
-      unreadable: 0,
       candidates: [
         {
           pageNumber: 1,
@@ -109,7 +108,7 @@ describe('planScan', () => {
 
   it('leaves a page with text alone: recognising it again would double every word', () => {
     const plan = planScan(dump({ '/Resources': { '/Font': { '/F1': '7 0 R' }, '/XObject': { '/Im0': '4 0 R' } } }));
-    expect(plan).toMatchObject({ pageCount: 1, candidates: [], unreadable: 0 });
+    expect(plan).toMatchObject({ pageCount: 1, candidates: [] });
   });
 
   it('leaves a page with two pictures, or a drawing, alone', () => {
@@ -118,19 +117,27 @@ describe('planScan', () => {
     expect(planScan(dump({}, { '/Subtype': '/Form' }))?.candidates).toEqual([]);
   });
 
-  it('counts a fax, JBIG2 or JPEG 2000 scan as unreadable rather than guessing', () => {
-    for (const filter of ['/CCITTFaxDecode', '/JBIG2Decode', '/JPXDecode']) {
-      expect(planScan(dump({}, { '/Filter': filter }))).toMatchObject({ candidates: [], unreadable: 1 });
+  it('still finds a fax, JBIG2 or JPEG 2000 scan, as foreign, for the rasteriser to draw rather than guessing', () => {
+    for (const filter of ['/CCITTFaxDecode', '/JBIG2Decode', '/JPXDecode', ['/FlateDecode', '/CCITTFaxDecode']]) {
+      expect(planScan(dump({}, { '/Filter': filter }))?.candidates).toMatchObject([
+        { pageNumber: 1, box: LETTER, image: { ref: '4 0 R', width: 2550, encoding: { kind: 'foreign' } } },
+      ]);
     }
   });
 
-  it('counts colour it does not read, and inverted samples, as unreadable', () => {
-    expect(planScan(dump({}, { '/Filter': '/FlateDecode', '/ColorSpace': '/DeviceCMYK' }))?.unreadable).toBe(1);
-    expect(planScan(dump({}, { '/Filter': '/FlateDecode', '/Decode': [1, 0] }))?.unreadable).toBe(1);
+  it('treats colour it does not read, a palette and inverted samples as foreign too', () => {
+    for (const image of [
+      { '/Filter': '/FlateDecode', '/ColorSpace': '/DeviceCMYK' },
+      { '/Filter': '/FlateDecode', '/ColorSpace': ['/Indexed', '/DeviceRGB', 1, '9 0 R'], '/BitsPerComponent': 1 },
+      { '/Filter': '/FlateDecode', '/Decode': [1, 0] },
+      { '/Filter': '/FlateDecode', '/BitsPerComponent': 4 },
+    ]) {
+      expect(planScan(dump({}, image))?.candidates[0]?.image.encoding).toEqual({ kind: 'foreign' });
+    }
   });
 
   it('does not treat a stencil mask as a scan', () => {
-    expect(planScan(dump({}, { '/ImageMask': true }))).toMatchObject({ candidates: [], unreadable: 0 });
+    expect(planScan(dump({}, { '/ImageMask': true }))).toMatchObject({ candidates: [] });
   });
 
   it('is undefined for a dump that is not one', () => {

@@ -38,6 +38,7 @@ export type {
   PdfStructureTool,
   ScannedDocument,
   ScannedPage,
+  ScanPlacement,
   OverlayRequest,
   StructureRequest,
 } from './capabilities/pdf-structure-tool.js';
@@ -57,6 +58,8 @@ export type {
 } from './capabilities/ocr-engine.js';
 export { RECOGNITION_LANGUAGES } from './capabilities/ocr-engine.js';
 
+export type { PageDrawing, PageImage, PageRasterizer, RasterRequest } from './capabilities/page-rasterizer.js';
+
 export type { HtmlRenderer, RenderPageSize, RenderRequest, RenderSource } from './capabilities/html-renderer.js';
 
 export type { JobSandbox, SandboxJob, SandboxProgram } from './capabilities/job-sandbox.js';
@@ -66,6 +69,8 @@ export type { ChromiumSettings } from './chromium/chromium.js';
 export { ChromiumHtmlRenderer } from './chromium/chromium.js';
 export type { LibreOfficeSettings } from './libreoffice/libreoffice.js';
 export { LibreOfficeConverter } from './libreoffice/libreoffice.js';
+export type { PdfiumSettings } from './pdfium/pdfium.js';
+export { PdfiumRasterizer } from './pdfium/pdfium.js';
 export type { QpdfSettings } from './qpdf/qpdf.js';
 export { QpdfStructureTool } from './qpdf/qpdf.js';
 export type { Launcher } from './process/launcher.js';

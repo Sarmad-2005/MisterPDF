@@ -102,9 +102,11 @@ export interface PdfStructureTool extends Engine {
    *
    * A scanned page is one with no fonts, drawing a single picture that fills it upright. The
    * picture comes back in a form a recogniser reads: JPEG as it was stored, and raw pixels as
-   * PNG. Pages that are scans in an encoding nothing here decodes are counted, not returned.
-   * Everything else — pages with text, drawings, several pictures — is not a scan and is left
-   * out, so a document that is already searchable has no scanned pages.
+   * PNG. A scan stored in an encoding this engine does not decode — fax, JBIG2, JPEG 2000,
+   * a palette — comes back in `undecoded`, placed but without its picture, for a
+   * `PageRasterizer` to draw. Everything else — pages with text, drawings, several pictures —
+   * is not a scan and is left out, so a document that is already searchable has no scanned
+   * pages.
    */
   scannedPages(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<ScannedDocument>>;
   /**
@@ -120,20 +122,27 @@ export interface PdfStructureTool extends Engine {
 
 export type PageRotation = 0 | 90 | 180 | 270;
 
-export interface ScannedPage {
+/** Where a scanned page's picture is: which page, how it is turned, how finely it was scanned. */
+export interface ScanPlacement {
   /** One-based. */
   readonly pageNumber: number;
   readonly rotate: PageRotation;
-  readonly image: Uint8Array;
-  readonly format: 'jpg' | 'png';
   /** The picture's resolution on its page. */
   readonly dotsPerInch: number;
 }
 
+export interface ScannedPage extends ScanPlacement {
+  readonly image: Uint8Array;
+  readonly format: 'jpg' | 'png';
+}
+
 export interface ScannedDocument {
   readonly pageCount: number;
+  /** Scanned pages, with their pictures. */
   readonly pages: readonly ScannedPage[];
-  /** Scanned pages in an encoding that could not be read: fax, JBIG2, JPEG 2000. */
+  /** Scanned pages whose picture this engine does not decode, to be drawn by a rasteriser instead. */
+  readonly undecoded: readonly ScanPlacement[];
+  /** Scanned pages whose picture data is damaged: present, in a known encoding, and not readable. */
   readonly unreadable: number;
 }
 

@@ -48,7 +48,7 @@ jobs:
       - name: Engines image
         run: |
           docker build --tag misterpdf-engines:test docker/engines
-          docker run --rm --network none misterpdf-engines:test sh -c 'qpdf --version | head -1; tesseract --version 2>&1 | head -1; soffice --version; chromium --version'
+          docker run --rm --network none misterpdf-engines:test sh -c 'qpdf --version | head -1; tesseract --version 2>&1 | head -1; soffice --version; chromium --version; misterpdf-pages --version'
 
       # typecheck, lint, build, test, licence — in that order. The build is in the gate for
       # one test: `apps/web/src/bundle.test.ts` reads `dist` to assert that qpdf is fetched
@@ -65,7 +65,7 @@ jobs:
       # that proved nothing. What counts as required is in the script.
       - name: Isolation suites ran, none skipped
         run: |
-          corepack pnpm exec vitest run packages/engines/src/sandbox apps/api packages/engines/src/qpdf packages/engines/src/libreoffice packages/engines/src/tesseract packages/engines/src/chromium --reporter=json --outputFile=isolation-results.json
+          corepack pnpm exec vitest run packages/engines/src/sandbox apps/api packages/engines/src/qpdf packages/engines/src/libreoffice packages/engines/src/pdfium packages/engines/src/tesseract packages/engines/src/chromium --reporter=json --outputFile=isolation-results.json
           node scripts/check-required-suites.mjs isolation-results.json
 
       - name: Third-party component register

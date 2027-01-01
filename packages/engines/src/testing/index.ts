@@ -13,4 +13,4 @@ export type { MetadataGraph } from './graph.js';
 export { metadataGraph } from './graph.js';
 export { DESCRIBING_PARTS, packageParts } from './packages.js';
 export type { DocumentReading, RenderedPage, ScanPage } from './scans.js';
-export { PAGE_PIXELS, readDocument, renderPage, scanPdf } from './scans.js';
+export { decodePng, PAGE_PIXELS, readDocument, renderPage, scanPdf, toBilevel } from './scans.js';

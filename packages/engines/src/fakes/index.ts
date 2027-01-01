@@ -17,5 +17,6 @@ export {
   FakeHtmlRenderer,
   FakeJobSandbox,
   FakeOcrEngine,
+  FakePageRasterizer,
   FakePdfStructureTool,
 } from './fakes.js';

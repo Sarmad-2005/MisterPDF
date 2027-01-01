@@ -43,7 +43,7 @@ deadline whatever state it is in, plus anything no record accounts for (FR-225, 
 | `word-to-pdf` | docx, doc, odt, rtf, txt | FR-202 |
 | `excel-to-pdf` | xlsx, xls, ods, csv | FR-204. Content cannot tell CSV from other text, so a text upload is read as CSV |
 | `powerpoint-to-pdf` | pptx, ppt, odp | FR-206 |
-| `ocr-pdf` | pdf | FR-208 |
+| `ocr-pdf` | pdf | FR-208. Scans qpdf does not decode (fax, JBIG2, JPEG 2000) are drawn by PDFium and read like the rest |
 | `pdf-to-powerpoint` | pdf | FR-205. A PDF whose every page is a scan is refused as `scanned-document` |
 | `echo` | any document | Returns its input unchanged; proves the pipeline |
 

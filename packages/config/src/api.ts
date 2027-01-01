@@ -81,6 +81,9 @@ export interface EnginesConfig {
   readonly ocrBinary: string;
   /** `ENGINE_OCR_LANGUAGES`: what every page is recognised in, English and Urdu at least (FR-208). */
   readonly ocrLanguages: readonly ('english' | 'urdu')[];
+  /** `ENGINE_RASTERIZE`: what draws a PDF's pages, for scans the structure engine does not decode. */
+  readonly rasterize: 'pdfium';
+  readonly rasterizeBinary: string;
 }
 
 export interface ApiConfig {
@@ -198,6 +201,8 @@ function readApiConfig(): ApiConfig {
         { eng: 'english', urd: 'urdu' },
         ['eng', 'urd'],
       ),
+      rasterize: requiredChoice('ENGINE_RASTERIZE', ['pdfium']),
+      rasterizeBinary: requiredAbsolutePath('ENGINE_RASTERIZE_BINARY'),
     }),
     decompression: Object.freeze({
       maxBytes:

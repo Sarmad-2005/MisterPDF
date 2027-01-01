@@ -29,6 +29,7 @@ const EVERY_TEST = ['packages/engines/src/sandbox/', 'apps/api/'];
 const CONTAINER_HOSTED = [
   'packages/engines/src/qpdf/',
   'packages/engines/src/libreoffice/',
+  'packages/engines/src/pdfium/',
   'packages/engines/src/tesseract/',
   'packages/engines/src/chromium/',
 ];

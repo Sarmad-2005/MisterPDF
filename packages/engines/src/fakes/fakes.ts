@@ -54,6 +54,7 @@ import {
   type ScannedDocument,
   type StructureRequest,
 } from '../capabilities/pdf-structure-tool.js';
+import { rasterRefusal, type PageImage, type PageRasterizer, type RasterRequest } from '../capabilities/page-rasterizer.js';
 import { isEncryptedPdf } from '../inspection/encryption.js';
 import { pngOf } from '../images/png.js';
 import { onePagePdf } from './documents.js';
@@ -246,6 +247,7 @@ export class FakePdfStructureTool implements PdfStructureTool {
       value: this.options.scanned ?? {
         pageCount: 1,
         pages: [{ pageNumber: 1, rotate: 0, image: ONE_PIXEL, format: 'png', dotsPerInch: 300 }],
+        undecoded: [],
         unreadable: 0,
       },
     }));
@@ -379,6 +381,32 @@ function laidOut(text: string, widthPx: number, heightPx: number): Recognition {
 
 export interface FakeHtmlRendererOptions extends FakeBehaviour {
   readonly allowedHosts?: readonly string[];
+}
+
+/**
+ * A rasteriser that draws every page as one white pixel — enough for a recogniser to be handed
+ * a picture — and keeps every request, so a suite can see which pages it was asked to draw.
+ */
+export class FakePageRasterizer implements PageRasterizer {
+  readonly capability = 'rasterize' as const;
+  readonly requests: RasterRequest[] = [];
+
+  constructor(private readonly options: FakeBehaviour = {}) {}
+
+  availability(): Promise<EngineAvailability> {
+    return Promise.resolve(this.options.availability ?? FAKE_VERSION);
+  }
+
+  renderPages(request: RasterRequest, call: EngineCall): Promise<EngineOutcome<readonly PageImage[]>> {
+    const refusal = rasterRefusal(request) ?? (isEncryptedPdf(request.document) ? createError('PasswordRequired', {}) : undefined);
+    return answer(call, this.options, refusal, () => {
+      this.requests.push(request);
+      return {
+        status: 'completed',
+        value: request.pages.map((page) => ({ ...page, image: ONE_PIXEL, format: 'png' as const, widthPx: 1, heightPx: 1 })),
+      };
+    });
+  }
 }
 
 export class FakeHtmlRenderer implements HtmlRenderer {

@@ -11,6 +11,7 @@ import {
   ContainerJobSandbox,
   ContainerLauncher,
   LibreOfficeConverter,
+  PdfiumRasterizer,
   QpdfStructureTool,
   TesseractOcrEngine,
 } from '@misterpdf/engines';
@@ -70,6 +71,11 @@ export function engines(): Engines {
       ...common,
       executable: config.engines.ocrBinary,
       languages: config.engines.ocrLanguages,
+    }),
+    rasterizer: new PdfiumRasterizer({
+      ...common,
+      executable: config.engines.rasterizeBinary,
+      maxPageBytes: config.decompression.maxBytes,
     }),
     ocrLanguages: config.engines.ocrLanguages,
   };

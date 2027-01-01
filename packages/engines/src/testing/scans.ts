@@ -17,6 +17,7 @@ import path from 'node:path';
 import { deflateSync, inflateSync } from 'node:zlib';
 
 import { launch, type Launcher } from '../process/launcher.js';
+import { group4, jbig2 } from './fax.js';
 import { withWorkspace } from '../process/workspace.js';
 
 const TIMEOUT_MS = 60_000; // config-exempt: bound on a test-setup program
@@ -148,6 +149,28 @@ export interface ScanPage {
   readonly inset?: boolean;
   /** Give the page a font and a line of real text, as an already searchable page has. */
   readonly withText?: boolean;
+  /**
+   * For a 1-bit picture, how it is stored, as scanners do: CCITT Group 4 fax, JBIG2, or
+   * Flate-compressed with its samples inverted and a `/Decode [1 0]` that turns them back.
+   * Flate-compressed as they are, by default.
+   */
+  readonly storedAs?: 'fax' | 'jbig2' | 'inverted';
+}
+
+/** A 1-bit picture's image dictionary entries and data, as `storedAs` says to store it. */
+function bilevelStream(picture: Pixels, storedAs: NonNullable<ScanPage['storedAs']>): { readonly entries: string; readonly data: Uint8Array } {
+  const { width, height } = picture;
+  switch (storedAs) {
+    case 'fax':
+      return {
+        entries: `/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns ${width} /Rows ${height} /BlackIs1 false >>`,
+        data: group4(picture),
+      };
+    case 'jbig2':
+      return { entries: '/Filter /JBIG2Decode', data: jbig2(picture) };
+    case 'inverted':
+      return { entries: '/Filter /FlateDecode /Decode [1 0]', data: deflateSync(picture.data.map((byte) => byte ^ 0xff)) };
+  }
 }
 
 /** The smallest PDF holding these pages, each one picture filling a page at 300 dpi. */
@@ -170,8 +193,11 @@ export function scanPdf(pages: readonly ScanPage[], info: Readonly<Record<string
     const width = picture.width;
     const height = picture.height;
     const space = picture.channels === 3 ? '/DeviceRGB' : '/DeviceGray';
+    const stored = page.storedAs !== undefined && !('jpeg' in picture) && picture.bitsPerComponent === 1 ? bilevelStream(picture, page.storedAs) : undefined;
     const image =
-      'jpeg' in picture
+      stored !== undefined
+        ? add(stream(`/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray /BitsPerComponent 1 ${stored.entries}`, stored.data))
+        : 'jpeg' in picture
         ? add(stream(`/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace ${space} /BitsPerComponent 8 /Filter /DCTDecode`, picture.jpeg))
         : add(
             stream(

@@ -36,6 +36,7 @@ const IN_IMAGE: Readonly<Record<ImageProgram, string>> = {
   'office-conversion': '/usr/bin/soffice',
   ocr: '/usr/bin/tesseract',
   'html-render': '/usr/bin/chromium',
+  rasterize: '/usr/local/bin/misterpdf-pages',
 };
 
 /** Room for a browser or an office suite, which start many processes and threads. */

@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createError } from '@misterpdf/core';
 import type { DocumentConverter, EngineOutcome, W3cDate } from '@misterpdf/engines';
-import { FakeDocumentConverter, FakeOcrEngine, FakePdfStructureTool } from '@misterpdf/engines/fakes';
+import { FakeDocumentConverter, FakeOcrEngine, FakePageRasterizer, FakePdfStructureTool } from '@misterpdf/engines/fakes';
 
 import { docx, pdf, pdfDocument, presentation } from '../../testing/documents.js';
 import { fakeEngines, pieces, testService, type TestService } from '../../testing/service.js';
@@ -134,7 +134,7 @@ describe('office to PDF conversions (FR-202, FR-204, FR-206)', () => {
 describe('PDF to PowerPoint (FR-205)', () => {
   const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
   const scan = (pageNumber: number) => ({ pageNumber, rotate: 0, image: PICTURE, format: 'jpg', dotsPerInch: 200 }) as const;
-  const NOT_SCANNED = { pageCount: 3, pages: [], unreadable: 0 } as const;
+  const NOT_SCANNED = { pageCount: 3, pages: [], undecoded: [], unreadable: 0 } as const;
   const PROPERTIES = { title: 'Quarterly Review', author: 'Ayesha Khan', created: '2024-03-05T09:00:00Z' as W3cDate };
 
   /** Submit, claim and run one job, with the service's own upload cap; its end, output and format. */
@@ -170,15 +170,16 @@ describe('PDF to PowerPoint (FR-205)', () => {
 
   it('converts a PDF whose pages are partly scans, since the rest has text to edit', async () => {
     const converter = new FakeDocumentConverter();
-    const structure = new FakePdfStructureTool({ scanned: { pageCount: 3, pages: [scan(2)], unreadable: 0 } });
+    const structure = new FakePdfStructureTool({ scanned: { pageCount: 3, pages: [scan(2)], undecoded: [], unreadable: 0 } });
     const { status } = await converted(pdf(), fakeEngines({ converter, structure }));
     expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
     expect(converter.requested).toHaveLength(1);
   });
 
   it.each([
-    ['every page a scan it can read', { pageCount: 2, pages: [scan(1), scan(2)], unreadable: 0 }],
-    ['every page a scan, some in a format it cannot read', { pageCount: 2, pages: [scan(1)], unreadable: 1 }],
+    ['every page a scan it can read', { pageCount: 2, pages: [scan(1), scan(2)], undecoded: [], unreadable: 0 }],
+    ['every page a scan, some in a format it cannot read', { pageCount: 2, pages: [scan(1)], undecoded: [], unreadable: 1 }],
+    ['every page a scan, some stored as fax', { pageCount: 2, pages: [scan(1)], undecoded: [{ pageNumber: 2, rotate: 0 as const, dotsPerInch: 200 }], unreadable: 0 }],
   ])('refuses a PDF with %s, rather than deliver slides of pictures (OI-04)', async (_, scanned) => {
     const converter = new FakeDocumentConverter();
     const { status, output } = await converted(pdf(), fakeEngines({ converter, structure: new FakePdfStructureTool({ scanned }) }));
@@ -246,7 +247,7 @@ describe('OCR PDF (FR-208)', () => {
     ({ pageNumber, rotate, image: PICTURE, format: 'jpg', dotsPerInch: 200 }) as const;
 
   it('recognises the scanned pages in the configured languages, lays the text over those pages, and delivers that', async () => {
-    const structure = new FakePdfStructureTool({ scanned: { pageCount: 3, pages: [scan(1), scan(3, 90)], unreadable: 0 } });
+    const structure = new FakePdfStructureTool({ scanned: { pageCount: 3, pages: [scan(1), scan(3, 90)], undecoded: [], unreadable: 0 } });
     const ocr = new FakeOcrEngine();
     const { status, output } = await convert('ocr-pdf', pdf(), fakeEngines({ structure, ocr, ocrLanguages: ['english', 'urdu'] }));
     expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
@@ -283,7 +284,7 @@ describe('OCR PDF (FR-208)', () => {
     const { status, output } = await convert(
       'ocr-pdf',
       pdf(),
-      fakeEngines({ structure: new FakePdfStructureTool({ scanned: { pageCount: 2, pages: [], unreadable: 0 } }), ocr }),
+      fakeEngines({ structure: new FakePdfStructureTool({ scanned: { pageCount: 2, pages: [], undecoded: [], unreadable: 0 } }), ocr }),
     );
     expect(status).toEqual({
       ok: true,
@@ -296,11 +297,52 @@ describe('OCR PDF (FR-208)', () => {
     expect(output).toBeUndefined();
   });
 
-  it('says the scans could not be read when every scanned page is in an encoding nothing here decodes', async () => {
+  it('has the rasteriser draw the scans the structure engine does not decode, and recognises them with the rest, in page order', async () => {
+    const structure = new FakePdfStructureTool({
+      scanned: { pageCount: 4, pages: [scan(2)], undecoded: [{ pageNumber: 4, rotate: 270, dotsPerInch: 300 }, { pageNumber: 1, rotate: 0, dotsPerInch: 204 }], unreadable: 0 },
+    });
+    const ocr = new FakeOcrEngine();
+    const rasterizer = new FakePageRasterizer();
+    const { status } = await convert('ocr-pdf', pdf(), fakeEngines({ structure, ocr, rasterizer }));
+    expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    // Drawn at the resolution each was scanned at, from the upload itself.
+    expect(rasterizer.requests.map(({ document, pages }) => [Buffer.from(document).equals(pdf()), pages])).toEqual([
+      [true, [{ pageNumber: 4, dotsPerInch: 300 }, { pageNumber: 1, dotsPerInch: 204 }]],
+    ]);
+    expect(ocr.layersRequested[0]?.pages.map(({ format, dotsPerInch }) => [format, dotsPerInch])).toEqual([
+      ['png', 204],
+      ['jpg', 200],
+      ['png', 300],
+    ]);
+    // Each drawn page keeps its rotation, so its text lands on its picture.
+    expect(structure.overlays.map((overlay) => overlay.pages)).toEqual([
+      [{ pageNumber: 1, rotate: 0 }, { pageNumber: 2, rotate: 0 }, { pageNumber: 4, rotate: 270 }],
+    ]);
+  });
+
+  it('records the rasteriser’s refusal as the job’s, and recognises nothing', async () => {
+    const structure = new FakePdfStructureTool({
+      scanned: { pageCount: 1, pages: [], undecoded: [{ pageNumber: 1, rotate: 0, dotsPerInch: 300 }], unreadable: 0 },
+    });
+    const refusal = createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'expands-beyond-limit' });
+    const ocr = new FakeOcrEngine();
+    const { status, output } = await convert('ocr-pdf', pdf(), fakeEngines({ structure, ocr, rasterizer: new FakePageRasterizer({ failWith: refusal }) }));
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: refusal }) });
+    expect(ocr.layersRequested).toEqual([]);
+    expect(output).toBeUndefined();
+  });
+
+  it('draws nothing when every scan is one the structure engine decodes', async () => {
+    const rasterizer = new FakePageRasterizer();
+    await convert('ocr-pdf', pdf(), fakeEngines({ rasterizer }));
+    expect(rasterizer.requests).toEqual([]);
+  });
+
+  it('says the scans could not be read when every scanned page’s picture is damaged', async () => {
     const { status } = await convert(
       'ocr-pdf',
       pdf(),
-      fakeEngines({ structure: new FakePdfStructureTool({ scanned: { pageCount: 2, pages: [], unreadable: 2 } }) }),
+      fakeEngines({ structure: new FakePdfStructureTool({ scanned: { pageCount: 2, pages: [], undecoded: [], unreadable: 2 } }) }),
     );
     expect(status).toMatchObject({
       ok: true,

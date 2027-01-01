@@ -50,6 +50,7 @@ describe('every real adapter documents itself in code', () => {
   const adapters = [
     'chromium/chromium.ts',
     'libreoffice/libreoffice.ts',
+    'pdfium/pdfium.ts',
     'qpdf/qpdf.ts',
     'sandbox/container.ts',
     'tesseract/tesseract.ts',

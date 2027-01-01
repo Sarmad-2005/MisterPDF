@@ -19,6 +19,8 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { EngineOutcome } from '../capabilities/engine.js';
+import type { ScannedPage } from '../capabilities/pdf-structure-tool.js';
+import { PdfiumRasterizer } from '../pdfium/pdfium.js';
 import { TesseractOcrEngine } from '../tesseract/tesseract.js';
 import { engineHosts } from '../testing/hosts.js';
 import { decodePng, readDocument, renderPage, scanPdf, toBilevel, toGrey, type RenderedPage } from '../testing/scans.js';
@@ -27,12 +29,17 @@ import { QpdfStructureTool } from './qpdf.js';
 const TIMEOUT_MS = 180_000; // config-exempt: bound on a container test that renders and recognises pages
 const WORDS = 'Quarterly scan of invoices';
 
-const container = async (program: 'pdf-structure' | 'office-conversion' | 'ocr') =>
+const container = async (program: 'pdf-structure' | 'office-conversion' | 'ocr' | 'rasterize') =>
   (await engineHosts(program)).find((host) => host.name === 'container');
 const structureHost = await container('pdf-structure');
 const officeHost = await container('office-conversion');
 const ocrHost = await container('ocr');
-const ready = structureHost?.executable !== undefined && officeHost?.executable !== undefined && ocrHost?.executable !== undefined;
+const rasterHost = await container('rasterize');
+const ready =
+  structureHost?.executable !== undefined &&
+  officeHost?.executable !== undefined &&
+  ocrHost?.executable !== undefined &&
+  rasterHost?.executable !== undefined;
 
 function valueOf<T>(outcome: EngineOutcome<T>): T {
   if (outcome.status !== 'completed') throw new Error(`expected completed, got ${JSON.stringify(outcome)}`);
@@ -56,6 +63,13 @@ describe.skipIf(!ready)('OCR PDF, in a container', () => {
     timeoutMs: TIMEOUT_MS,
     languages: ['english', 'urdu'],
   });
+  const rasterizer = new PdfiumRasterizer({
+    launcher: rasterHost?.launcher(workRoot) ?? ({} as never),
+    executable: rasterHost?.executable ?? '',
+    workRoot,
+    timeoutMs: TIMEOUT_MS,
+    maxPageBytes: 250_000_000, // config-exempt: the production decompression budget, API_MAX_DECOMPRESSED_MB
+  });
   let page: RenderedPage;
 
   beforeAll(async () => {
@@ -68,15 +82,19 @@ describe.skipIf(!ready)('OCR PDF, in a container', () => {
     return { jpeg: page.jpeg, width, height, channels: 3 as const };
   };
 
-  /** Find, recognise and overlay, as the worker does. */
+  /** Find, draw what qpdf does not decode, recognise and overlay, as the worker does. */
   async function makeSearchable(document: Uint8Array): Promise<Uint8Array> {
     const scanned = valueOf(await structure.scannedPages({ document }, call()));
-    const layer = valueOf(await ocr.textLayer({ pages: scanned.pages, languages: ['english'] }, call()));
+    const drawn: ScannedPage[] =
+      scanned.undecoded.length === 0
+        ? []
+        : valueOf(
+            await rasterizer.renderPages({ document, pages: scanned.undecoded.map(({ pageNumber, dotsPerInch }) => ({ pageNumber, dotsPerInch })) }, call()),
+          ).map((image, index) => ({ ...image, rotate: scanned.undecoded[index]?.rotate ?? 0 }));
+    const pages = [...scanned.pages, ...drawn].sort((a, b) => a.pageNumber - b.pageNumber);
+    const layer = valueOf(await ocr.textLayer({ pages, languages: ['english'] }, call()));
     return valueOf(
-      await structure.overlayTextLayer(
-        { document, layer, pages: scanned.pages.map(({ pageNumber, rotate }) => ({ pageNumber, rotate })) },
-        call(),
-      ),
+      await structure.overlayTextLayer({ document, layer, pages: pages.map(({ pageNumber, rotate }) => ({ pageNumber, rotate })) }, call()),
     );
   }
 
@@ -87,6 +105,7 @@ describe.skipIf(!ready)('OCR PDF, in a container', () => {
     const scanned = valueOf(await structure.scannedPages({ document: scanPdf([{ picture: jpegPage() }]) }, call()));
     expect(scanned.pageCount).toBe(1);
     expect(scanned.unreadable).toBe(0);
+    expect(scanned.undecoded).toEqual([]);
     expect(scanned.pages).toHaveLength(1);
     expect(scanned.pages[0]).toMatchObject({ pageNumber: 1, rotate: 0, format: 'jpg', dotsPerInch: 300 });
     expect(scanned.pages[0]?.image).toEqual(page.jpeg);
@@ -101,6 +120,41 @@ describe.skipIf(!ready)('OCR PDF, in a container', () => {
       [2, 'png', 300],
       [3, 'png', 300],
     ]);
+  }, TIMEOUT_MS);
+
+  it('places a fax, JBIG2 or inverted scan without extracting it, for the rasteriser to draw', async () => {
+    const bilevel = toBilevel(decodePng(page.png));
+    const document = scanPdf([
+      { picture: bilevel, storedAs: 'fax' },
+      { picture: bilevel, storedAs: 'jbig2', rotate: 90 },
+      { picture: bilevel, storedAs: 'inverted' },
+      { picture: bilevel, storedAs: 'fax', inset: true },
+    ]);
+    const scanned = valueOf(await structure.scannedPages({ document }, call()));
+    expect(scanned).toEqual({
+      pageCount: 4,
+      pages: [],
+      undecoded: [
+        { pageNumber: 1, rotate: 0, dotsPerInch: 300 },
+        { pageNumber: 2, rotate: 90, dotsPerInch: 300 },
+        { pageNumber: 3, rotate: 0, dotsPerInch: 300 },
+      ],
+      unreadable: 0,
+    });
+  }, TIMEOUT_MS);
+
+  it('makes fax, JBIG2 and inverted scans searchable, a rotated one with its words on its picture', async () => {
+    const bilevel = toBilevel(decodePng(page.png));
+    const document = scanPdf([
+      { picture: bilevel, storedAs: 'fax' },
+      { picture: bilevel, storedAs: 'jbig2', rotate: 90 },
+      { picture: bilevel, storedAs: 'inverted' },
+    ]);
+    const reading = await read(await makeSearchable(document));
+    expect(reading.rotations).toEqual([0, 90, 0]);
+    for (const word of WORDS.split(' ')) {
+      expect(reading.invisibleText.split(word).length - 1, word).toBeGreaterThanOrEqual(3);
+    }
   }, TIMEOUT_MS);
 
   it('leaves out a page that already has text, and one whose picture does not fill it', async () => {

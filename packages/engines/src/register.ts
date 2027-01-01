@@ -10,7 +10,7 @@
  * Two engines are absent on purpose. Ghostscript and MuPDF are AGPL-3.0 (SRS Appendix C)
  * and are excluded under LIC-03 until OI-01 closes. Nothing in the four capabilities here
  * needed either: structure work is qpdf's, conversion LibreOffice's, recognition
- * Tesseract's and rendering Chromium's. Where an AGPL engine *would* have been the easy
+ * Tesseract's, HTML rendering Chromium's and drawing a PDF's pages PDFium's. Where an AGPL engine *would* have been the easy
  * path — PDF compression (FR-115) and archival conversion (FR-209) — the capability is not
  * in this package at all, which is the honest state of it rather than an adapter that
  * cannot be used.
@@ -21,6 +21,7 @@ import type { EngineCapability } from '@misterpdf/core';
 import type { EngineDescription } from './capabilities/engine.js';
 import { CHROMIUM_ENGINE } from './chromium/chromium.js';
 import { LIBREOFFICE_ENGINE } from './libreoffice/libreoffice.js';
+import { PDFIUM_ENGINE } from './pdfium/pdfium.js';
 import { QPDF_ENGINE } from './qpdf/qpdf.js';
 import { CONTAINER_ENGINE } from './sandbox/container.js';
 import { TESSERACT_ENGINE } from './tesseract/tesseract.js';
@@ -31,5 +32,6 @@ export const ENGINE_REGISTER: Readonly<Partial<Record<EngineCapability, EngineDe
   'pdf-structure': QPDF_ENGINE,
   ocr: TESSERACT_ENGINE,
   'html-render': CHROMIUM_ENGINE,
+  rasterize: PDFIUM_ENGINE,
   isolation: CONTAINER_ENGINE,
 });

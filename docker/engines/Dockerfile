@@ -11,6 +11,10 @@
 #   /usr/bin/soffice     MPL-2.0      office conversion    (LibreOffice 26.8 in trixie)
 #   /usr/bin/tesseract   Apache-2.0   OCR                  (Tesseract 5.5 in trixie)
 #   /usr/bin/chromium    BSD-3-Clause HTML rendering
+#   /usr/local/bin/misterpdf-pages     rasterising, with PDFium (BSD-3-Clause) through
+#                                      pypdfium2 (Apache-2.0 / BSD-3-Clause): pages.py here.
+#                                      Draws the scans qpdf cannot decode (fax, JBIG2,
+#                                      JPEG 2000), so OCR PDF can read them (FR-208)
 #
 # Fonts, because a converter draws a document in the fonts the host has and substitutes the
 # rest silently (OI-04, finding 3). With only DejaVu, every Calibri, Arial or Times document
@@ -51,7 +55,13 @@ RUN apt-get update \
       fonts-crosextra-caladea \
       fonts-liberation \
       fonts-noto-core \
+      python3 \
+      python3-pip \
+ && pip install --break-system-packages --no-cache-dir --only-binary=:all: --no-deps pypdfium2==5.16.1 \
+ && apt-get purge --yes --auto-remove python3-pip \
  && rm -rf /var/lib/apt/lists/*
+
+COPY --chmod=0755 pages.py /usr/local/bin/misterpdf-pages
 
 # Urdu falls back to Noto Nastaliq Urdu rather than to the first face covering Arabic script.
 COPY fonts.conf /etc/fonts/local.conf
