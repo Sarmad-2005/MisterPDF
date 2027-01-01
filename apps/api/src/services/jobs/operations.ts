@@ -14,15 +14,19 @@
  * - `ocr-pdf`: the PDF structure engine finds the scanned pages and hands back their
  *   pictures, the OCR engine recognises them into an invisible text layer, and the structure
  *   engine lays that layer over the pages it came from (FR-208).
+ * - `pdf-to-office`: the PDF structure engine reads the document's own title, author and
+ *   dates and checks that it is not entirely scanned, then the office conversion engine
+ *   converts it and writes those properties into the package it returns (FR-205, FR-800).
  */
 
 import type { FormatId } from '@misterpdf/core';
-import { ECHO_PROGRAM, type SandboxProgram } from '@misterpdf/engines';
+import { ECHO_PROGRAM, type OfficeFormat, type SandboxProgram } from '@misterpdf/engines';
 
 export type Execution =
   | { readonly kind: 'program'; readonly program: SandboxProgram }
   | { readonly kind: 'office-to-pdf' }
-  | { readonly kind: 'ocr-pdf' };
+  | { readonly kind: 'ocr-pdf' }
+  | { readonly kind: 'pdf-to-office'; readonly to: OfficeFormat };
 
 export interface Operation {
   readonly id: string;
@@ -64,6 +68,9 @@ const ALL: readonly Operation[] = [
   { id: 'powerpoint-to-pdf', accepts: ['pptx', 'ppt', 'odp'], execution: OFFICE_TO_PDF, outputFormat: toPdf },
   // FR-208
   { id: 'ocr-pdf', accepts: ['pdf'], execution: { kind: 'ocr-pdf' }, outputFormat: toPdf },
+  // FR-205. FR-201 and FR-203 are not here: OI-04 found the engine's Word output unusable and
+  // that it has no spreadsheet output at all (docs/OI-04-findings.md).
+  { id: 'pdf-to-powerpoint', accepts: ['pdf'], execution: { kind: 'pdf-to-office', to: 'pptx' }, outputFormat: () => 'pptx' },
 ];
 
 export const OPERATIONS: ReadonlyMap<string, Operation> = new Map(ALL.map((operation) => [operation.id, operation]));

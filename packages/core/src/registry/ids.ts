@@ -84,6 +84,9 @@ export const TOOL_IDS = [
   // FR-208. Recognition runs Tesseract, which has no browser build at a weight the user profile
   // survives, so the scan is uploaded like an Office document is.
   'ocr-pdf',
+  // FR-205. The first conversion from PDF to an office format; OI-04 settled that LibreOffice's
+  // output is fit for slides, where it was not for Word (docs/OI-04-findings.md).
+  'pdf-to-powerpoint',
 ] as const;
 
 /** A tool the product ships. */

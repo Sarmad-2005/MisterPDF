@@ -44,8 +44,13 @@
  * Two things that are not failures and that a caller must still know:
  *
  *   - **It names itself in what it writes.** A PDF's `/Producer` and an Office file's
- *     application properties say LibreOffice. FR-801 forbids that reaching the user, so
- *     the server tool that calls this owes the same scrub the client tools apply (FR-121).
+ *     application properties say LibreOffice. FR-801 forbids that reaching the user. For a
+ *     PDF, the server tool that calls this owes the same scrub the client tools apply
+ *     (FR-121), through the PDF structure engine. For an office file, the adapter does it
+ *     before returning (`office/package.ts`). LibreOffice also names a theme's colour
+ *     scheme after itself, drops the PDF's title and author, and timestamps every entry
+ *     with the moment of conversion. The rewrite undoes all of that and writes the core
+ *     properties from `request.properties` (FR-800, FR-802).
  *   - **It renders with the fonts the host has.** A document in a font that is not
  *     installed is drawn in a substitute, silently; Urdu without a Nastaliq face installed
  *     is drawn in the wrong script style. That is a deployment requirement, not something
@@ -73,6 +78,8 @@ import type { EngineAvailability, EngineCall, EngineDescription, EngineOutcome }
 import { completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
 import { launch, type Launcher } from '../process/launcher.js';
 import { withWorkspace } from '../process/workspace.js';
+import { NO_PROPERTIES } from '../capabilities/document-properties.js';
+import { rewritePackage } from '../office/package.js';
 
 export const LIBREOFFICE_ENGINE: EngineDescription = Object.freeze({
   capability: 'office-conversion',
@@ -141,6 +148,9 @@ function importFilter(conversion: Conversion): string | undefined {
 
 const INPUT_STEM = 'document'; // config-exempt: file name inside the private workspace
 
+/** What LibreOffice calls things after itself in a package it writes, such as a theme's colour scheme. */
+const ENGINE_NAMES = ['LibreOffice'] as const; // config-exempt: the program's own name, as it stamps it
+
 export class LibreOfficeConverter implements DocumentConverter {
   readonly capability = 'office-conversion' as const;
   readonly conversions = LIBREOFFICE_CONVERSIONS;
@@ -206,7 +216,7 @@ export class LibreOfficeConverter implements DocumentConverter {
 
         try {
           const output = await readFile(path.join(outDirectory, `${INPUT_STEM}.${conversion.to}`));
-          if (output.length > 0) return completed(new Uint8Array(output));
+          if (output.length > 0) return this.delivered(new Uint8Array(output), request);
         } catch {
           // Absent: decided below by what LibreOffice said.
         }
@@ -216,6 +226,17 @@ export class LibreOfficeConverter implements DocumentConverter {
           : engineFailure('office-conversion', result.exitCode);
       }),
     );
+  }
+
+  /**
+   * The output as the user may have it. A PDF is returned as written, for the caller's
+   * structure engine to clean. An office package is rewritten here, and one that cannot be
+   * rewritten is a failure, never delivered with the stamp still in it.
+   */
+  private delivered(output: Uint8Array, request: ConversionRequest): EngineOutcome<Uint8Array> {
+    if (request.conversion.to === 'pdf') return completed(output);
+    const clean = rewritePackage(output, { properties: request.properties ?? NO_PROPERTIES, engineNames: ENGINE_NAMES });
+    return clean === undefined ? engineFailure('office-conversion', null) : completed(clean);
   }
 
   /**

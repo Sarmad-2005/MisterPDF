@@ -11,5 +11,6 @@ export type { EngineHost } from './hosts.js';
 export { engineHosts, TEST_ENGINES_IMAGE } from './hosts.js';
 export type { MetadataGraph } from './graph.js';
 export { metadataGraph } from './graph.js';
+export { DESCRIBING_PARTS, packageParts } from './packages.js';
 export type { DocumentReading, RenderedPage, ScanPage } from './scans.js';
 export { PAGE_PIXELS, readDocument, renderPage, scanPdf } from './scans.js';

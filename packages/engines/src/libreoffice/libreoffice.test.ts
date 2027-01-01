@@ -10,10 +10,12 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { OFFICE_FORMATS } from '../capabilities/document-converter.js';
+import type { W3cDate } from '../capabilities/document-properties.js';
 import { HOST_LAUNCHER } from '../process/host.js';
 import { engineHosts } from '../testing/hosts.js';
 import { describeDocumentConverterContract, valueOf } from '../testing/contracts.js';
 import { isPdf, onePagePdf } from '../testing/fixtures.js';
+import { DESCRIBING_PARTS, packageParts } from '../testing/packages.js';
 import { LIBREOFFICE_CONVERSIONS, LibreOfficeConverter } from './libreoffice.js';
 
 describe('what LibreOffice is offered for', () => {
@@ -86,6 +88,29 @@ for (const host of await engineHosts('office-conversion')) {
         { signal: new AbortController().signal },
       );
       expect(isPdf(valueOf(outcome))).toBe(true);
+    }, TIMEOUT_MS);
+
+    it('writes a presentation from a PDF that names no software, dates nothing, and carries the properties it was given (FR-205, FR-800 to FR-802)', async () => {
+      const outcome = await converter().convert(
+        {
+          document: onePagePdf('first slide'),
+          conversion: { from: 'pdf', to: 'pptx' },
+          properties: { title: 'Quarterly Review', author: 'Ayesha Khan', created: '2024-03-05T09:00:00Z' as W3cDate },
+        },
+        { signal: new AbortController().signal },
+      );
+      const parts = packageParts(valueOf(outcome));
+      expect([...parts.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))).toHaveLength(1);
+      expect(parts.get('ppt/slides/slide1.xml')?.content.toString()).toContain('first slide');
+      const core = parts.get('docProps/core.xml')?.content.toString() ?? '';
+      expect(core).toContain('<dc:title>Quarterly Review</dc:title>');
+      expect(core).toContain('<dc:creator>Ayesha Khan</dc:creator>');
+      expect(core).toContain('<dcterms:created xsi:type="dcterms:W3CDTF">2024-03-05T09:00:00Z</dcterms:created>');
+      expect(core).not.toContain('dcterms:modified');
+      for (const [name, part] of parts) {
+        if (DESCRIBING_PARTS.test(name)) expect(part.content.toString(), name).not.toMatch(/libreoffice|soffice|<Application>|<AppVersion>/i);
+        expect([name, part.time, part.date]).toEqual([name, 0, 33]);
+      }
     }, TIMEOUT_MS);
 
     it('leaves no working files behind', () => {

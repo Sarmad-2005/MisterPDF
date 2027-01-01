@@ -244,3 +244,102 @@ export function presentation(slides: readonly string[]): Buffer {
     },
   ]);
 }
+
+/** One page of `pdfDocument`: lines of text, a ruled table, a picture. */
+export interface PdfPage {
+  /** Lines of text, top down, in Helvetica. ASCII letters, digits and spaces. */
+  readonly text?: readonly string[];
+  /** A table, ruled with lines, one string per cell. */
+  readonly table?: readonly (readonly string[])[];
+  /** A picture: raw 8-bit RGB pixels, drawn at `width` by `height` points. */
+  readonly picture?: { readonly pixels: Uint8Array; readonly columns: number; readonly rows: number };
+}
+
+export interface PdfDocumentOptions {
+  /** Information dictionary entries, each written as a literal string: `{ Title: 'Report' }`. */
+  readonly info?: Readonly<Record<string, string>>;
+  /** Pad the file with an unreferenced stream until it is exactly this many bytes. */
+  readonly exactBytes?: number;
+}
+
+/**
+ * A real PDF, with a correct cross-reference table, that LibreOffice, qpdf and the upload
+ * inspection all read: pages of text, ruled tables and pictures, and an information
+ * dictionary. Landscape 4:3 pages, the shape of a slide.
+ */
+export function pdfDocument(pages: readonly PdfPage[], options: PdfDocumentOptions = {}): Buffer {
+  const objects: Buffer[] = [];
+  const add = (body: string | Buffer): number => {
+    objects.push(typeof body === 'string' ? Buffer.from(body, 'latin1') : body);
+    return objects.length;
+  };
+  const stream = (dictionary: string, data: Buffer): Buffer =>
+    Buffer.concat([Buffer.from(`<< ${dictionary} /Length ${data.length} >>\nstream\n`, 'latin1'), data, Buffer.from('\nendstream', 'latin1')]);
+
+  const catalog = add('');
+  const tree = add('');
+  const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const kids: number[] = [];
+  for (const page of pages) {
+    const operators: string[] = [];
+    let y = 480;
+    for (const line of page.text ?? []) {
+      operators.push(`BT /F1 20 Tf 50 ${y} Td (${line}) Tj ET`);
+      y -= 32;
+    }
+    if (page.table !== undefined) {
+      const rows = page.table.length;
+      const columns = Math.max(...page.table.map((row) => row.length));
+      const [left, width, height] = [50, 150, 28];
+      const top = y;
+      operators.push('1 w');
+      for (let row = 0; row <= rows; row += 1) operators.push(`${left} ${top - row * height} m ${left + columns * width} ${top - row * height} l S`);
+      for (let column = 0; column <= columns; column += 1) operators.push(`${left + column * width} ${top} m ${left + column * width} ${top - rows * height} l S`);
+      page.table.forEach((cells, row) =>
+        cells.forEach((cell, column) => operators.push(`BT /F1 12 Tf ${left + column * width + 6} ${top - (row + 1) * height + 9} Td (${cell}) Tj ET`)),
+      );
+      y = top - rows * height - 32;
+    }
+    let resources = `/Font << /F1 ${font} 0 R >>`;
+    if (page.picture !== undefined) {
+      const { pixels, columns, rows } = page.picture;
+      const image = add(stream(`/Type /XObject /Subtype /Image /Width ${columns} /Height ${rows} /ColorSpace /DeviceRGB /BitsPerComponent 8`, Buffer.from(pixels)));
+      resources += ` /XObject << /Im1 ${image} 0 R >>`;
+      operators.push(`q 240 0 0 180 440 ${Math.max(40, y - 180)} cm /Im1 Do Q`);
+    }
+    const content = add(stream('', Buffer.from(operators.join('\n'), 'latin1')));
+    kids.push(add(`<< /Type /Page /Parent ${tree} 0 R /MediaBox [0 0 720 540] /Resources << ${resources} >> /Contents ${content} 0 R >>`));
+  }
+  objects[catalog - 1] = Buffer.from(`<< /Type /Catalog /Pages ${tree} 0 R >>`, 'latin1');
+  objects[tree - 1] = Buffer.from(`<< /Type /Pages /Kids [${kids.map((kid) => `${kid} 0 R`).join(' ')}] /Count ${kids.length} >>`, 'latin1');
+  const entries = Object.entries(options.info ?? {});
+  const info = entries.length === 0 ? undefined : add(`<< ${entries.map(([key, value]) => `/${key} (${value})`).join(' ')} >>`);
+
+  const assemble = (padding: number): Buffer => {
+    const all = padding > 0 ? [...objects, stream('', Buffer.alloc(padding, 0x20))] : objects;
+    const parts: Buffer[] = [Buffer.from('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n', 'latin1')];
+    const offsets: number[] = [];
+    let length = parts[0]?.length ?? 0;
+    all.forEach((body, index) => {
+      offsets.push(length);
+      const object = Buffer.concat([Buffer.from(`${index + 1} 0 obj\n`, 'latin1'), body, Buffer.from('\nendobj\n', 'latin1')]);
+      parts.push(object);
+      length += object.length;
+    });
+    const xref = [`xref\n0 ${all.length + 1}\n0000000000 65535 f \n`, ...offsets.map((offset) => `${String(offset).padStart(10, '0')} 00000 n \n`)].join('');
+    const trailer = `trailer\n<< /Size ${all.length + 1} /Root ${catalog} 0 R${info === undefined ? '' : ` /Info ${info} 0 R`} >>\nstartxref\n${length}\n%%EOF\n`;
+    return Buffer.concat([...parts, Buffer.from(xref + trailer, 'latin1')]);
+  };
+  const unpadded = assemble(0);
+  if (options.exactBytes === undefined || options.exactBytes <= unpadded.length) return unpadded;
+  // The padding adds its own framing, and `startxref` gains digits as the file grows, so
+  // the size is approached rather than computed.
+  let padding = options.exactBytes - unpadded.length;
+  let padded = assemble(padding);
+  for (let attempt = 0; attempt < 4 && padded.length !== options.exactBytes; attempt += 1) {
+    padding += options.exactBytes - padded.length;
+    padded = assemble(padding);
+  }
+  if (padded.length !== options.exactBytes) throw new Error('could not pad the document to the size asked for');
+  return padded;
+}

@@ -8,6 +8,7 @@
 
 import { createError, type ToolError } from '@misterpdf/core';
 
+import type { DocumentProperties } from './document-properties.js';
 import type { Engine, EngineCall, EngineOutcome } from './engine.js';
 
 /**
@@ -89,6 +90,13 @@ export interface PdfStructureTool extends Engine {
    * from its input — is kept as it is.
    */
   removeProvenance(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>>;
+  /**
+   * What the document's information dictionary says about the document: title, author,
+   * subject, keywords and its two dates (FR-800). Reads and writes nothing else. An entry
+   * that is absent, empty or not text is left out, and so is a date that is not a date. A
+   * document with no dictionary has no properties, which is not a failure.
+   */
+  information(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<DocumentProperties>>;
   /**
    * The document's scanned pages, each as the picture it is (FR-208).
    *

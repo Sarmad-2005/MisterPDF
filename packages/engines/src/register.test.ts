@@ -59,7 +59,9 @@ describe('every real adapter documents itself in code', () => {
     const directories = readdirSync(root, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
-      .filter((name) => !['capabilities', 'process', 'inspection', 'images', 'fakes', 'testing'].includes(name));
+      // Not adapters: contracts, process plumbing, byte-level readers and writers of formats
+      // (`office` rewrites a package an adapter produced), fakes and test helpers.
+      .filter((name) => !['capabilities', 'process', 'inspection', 'images', 'office', 'fakes', 'testing'].includes(name));
     expect(directories.sort()).toEqual(adapters.map((adapter) => adapter.split('/')[0]).sort());
   });
 

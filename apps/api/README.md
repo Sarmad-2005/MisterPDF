@@ -43,6 +43,8 @@ deadline whatever state it is in, plus anything no record accounts for (FR-225, 
 | `word-to-pdf` | docx, doc, odt, rtf, txt | FR-202 |
 | `excel-to-pdf` | xlsx, xls, ods, csv | FR-204. Content cannot tell CSV from other text, so a text upload is read as CSV |
 | `powerpoint-to-pdf` | pptx, ppt, odp | FR-206 |
+| `ocr-pdf` | pdf | FR-208 |
+| `pdf-to-powerpoint` | pdf | FR-205. A PDF whose every page is a scan is refused as `scanned-document` |
 | `echo` | any document | Returns its input unchanged; proves the pipeline |
 
 A conversion is two engine calls, both within the job's 120 seconds (FR-223), each engine
@@ -52,6 +54,15 @@ its XMP packet and its private trailer entry would otherwise reach whoever the u
 the document to (FR-801, FR-802). The input's own title, author, subject and keywords are
 kept (FR-800). LibreOffice does not carry the input's creation and modification dates into
 the PDF, so the output has none.
+
+A conversion from PDF runs the other way round. qpdf reads the document's own title, author,
+subject, keywords and dates, and checks that the pages are not all scans. Then LibreOffice
+converts it, and the adapter rewrites the office package it wrote. The core properties
+become exactly what the PDF said, because LibreOffice's PDF import drops them (FR-800).
+Its name, version and platform come out of the extended properties, its name comes out of
+the theme, and every ZIP entry's timestamp is set to the 1980 epoch instead of the moment
+of conversion (FR-801, FR-802). PDF to Word and PDF to Excel are not offered: see
+[OI-04](../../docs/OI-04-findings.md).
 
 ## HTTP
 

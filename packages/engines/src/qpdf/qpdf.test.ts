@@ -11,8 +11,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { engineHosts } from '../testing/hosts.js';
 import { describePdfStructureContract, valueOf } from '../testing/contracts.js';
-import { stampedPdf, TRUNCATED_PDF } from '../testing/fixtures.js';
+import { onePagePdf, stampedPdf, TRUNCATED_PDF } from '../testing/fixtures.js';
 import { metadataGraph } from '../testing/graph.js';
+import { ALL_PERMISSIONS } from '../capabilities/pdf-structure-tool.js';
 import { classifyQpdfFailure, QpdfStructureTool } from './qpdf.js';
 
 describe('classifyQpdfFailure', () => {
@@ -83,6 +84,36 @@ for (const host of await engineHosts('pdf-structure')) {
       it('refuses a document that is not a PDF, rather than passing it through', async () => {
         const outcome = await tool().removeProvenance({ document: TRUNCATED_PDF }, call());
         expect(outcome.status).toBe('failed');
+      }, TIMEOUT_MS);
+    });
+
+    describe('information (FR-800)', () => {
+      const call = (): { signal: AbortSignal } => ({ signal: new AbortController().signal });
+
+      it('reads the document’s own title, author and dates, and not the software that made it', async () => {
+        expect(valueOf(await tool().information({ document: stampedPdf() }, call()))).toEqual({
+          title: 'Quarterly Report',
+          author: 'Ayesha Khan',
+          created: '2027-01-01T12:00:00Z',
+          modified: '2027-01-01T12:00:00Z',
+        });
+      }, TIMEOUT_MS);
+
+      it('reads a document with no information dictionary as one with no properties', async () => {
+        expect(valueOf(await tool().information({ document: onePagePdf('bare') }, call()))).toEqual({});
+      }, TIMEOUT_MS);
+
+      it('reports a document protected by an opening password as needing it', async () => {
+        const locked = valueOf(
+          await tool().encrypt({ document: stampedPdf(), openPassword: 'open sesame', permissionsPassword: 'owner', permissions: ALL_PERMISSIONS }, call()),
+        );
+        const outcome = await tool().information({ document: locked }, call());
+        expect(outcome.status === 'failed' ? outcome.error.kind : outcome.status).toBe('PasswordRequired');
+      }, TIMEOUT_MS);
+
+      it('reports a damaged document as corrupt', async () => {
+        const outcome = await tool().information({ document: TRUNCATED_PDF }, call());
+        expect(outcome.status === 'failed' ? outcome.error.kind : outcome.status).toBe('CorruptDocument');
       }, TIMEOUT_MS);
     });
 

@@ -145,7 +145,14 @@ export type DocumentFeature =
    * as the fax compression some office scanners use. Distinct from `no-scanned-pages`, because
    * the correction differs: the user can rescan, not choose another document.
    */
-  | 'unreadable-scan';
+  | 'unreadable-scan'
+  /**
+   * FR-205, OI-04: every page is a scan, so converting it to an office format would deliver
+   * pictures of the pages and no text to edit. Refused rather than delivered, because the
+   * result looks exactly right and is useless, and the user finds that out only after the
+   * download. The correction is OCR PDF (FR-208) first.
+   */
+  | 'scanned-document';
 
 /**
  * Where a document failed to parse. Structural only: the stage is about the file's

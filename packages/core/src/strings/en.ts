@@ -43,6 +43,8 @@ export const en: StringCatalogue = Object.freeze({
     'None of the pages in this PDF is a scan, so there is no text to recognise. Its words can already be selected.',
   'error.unsupported-format.cause-feature.unreadable-scan':
     'The scanned pages in this PDF are stored in a picture format we cannot read. Scanning again as colour or greyscale usually works.',
+  'error.unsupported-format.cause-feature.scanned-document':
+    'Every page of this PDF is a scanned picture, so converting it would give you pictures of the pages with no text you could edit. Make it searchable with OCR PDF first, then convert the result.',
   'error.unsupported-format.action-feature': 'Choose a different document.',
 
   'error.file-too-large.cause':
@@ -1450,6 +1452,36 @@ export const en: StringCatalogue = Object.freeze({
   'tool.ocr-pdf.faq.3.answer':
     'English and Urdu. Both are read on every page, so a document that mixes them needs no setting.',
 
+  'tool.pdf-to-powerpoint.title': 'Convert PDF to PowerPoint online, free | MisterPDF',
+  'tool.pdf-to-powerpoint.meta-description':
+    'Turn a PDF into an editable PowerPoint presentation, one slide per page. Free, with no sign-up, and your file is deleted once you download the presentation.',
+  'tool.pdf-to-powerpoint.heading': 'PDF to PowerPoint',
+  'tool.pdf-to-powerpoint.summary':
+    'Turn a PDF into a PowerPoint presentation with one slide for each page.',
+  'tool.pdf-to-powerpoint.action': 'Convert to PowerPoint',
+  'tool.pdf-to-powerpoint.steps.heading': 'How to convert a PDF to PowerPoint',
+  'tool.pdf-to-powerpoint.steps.1': 'Choose your PDF, or drag it onto the page.',
+  'tool.pdf-to-powerpoint.steps.2':
+    'Press Convert to PowerPoint. Your file is uploaded and converted on our server.',
+  'tool.pdf-to-powerpoint.steps.3':
+    'Download your presentation. The copy on our server is deleted as you do.',
+  'tool.pdf-to-powerpoint.about.heading': 'About converting PDF to PowerPoint',
+  'tool.pdf-to-powerpoint.about.body':
+    'Each page becomes one slide, in order, at the page\'s own shape. Text arrives as text boxes placed where it was on the page, so you can correct a word or move a heading, and pictures arrive as pictures. This works best for a PDF that was made from a presentation. A PDF of a long document, such as a report, converts too, but each slide will hold many small text boxes, one for each line. A scanned PDF has no text to convert, so make it searchable with OCR PDF first.',
+  'tool.pdf-to-powerpoint.privacy.heading': 'What happens to your file',
+  'tool.pdf-to-powerpoint.privacy.body':
+    'PDFs cannot be converted to presentations inside a browser, so this tool uploads your file. It is converted in a sealed space with no internet access, and deleted as soon as you download the presentation. If you never download it, an automatic sweep deletes it anyway. We never keep a copy.',
+  'tool.pdf-to-powerpoint.faq.heading': 'Questions',
+  'tool.pdf-to-powerpoint.faq.1.question': 'How large a PDF can I convert?',
+  'tool.pdf-to-powerpoint.faq.1.answer':
+    'Up to {uploadLimit}. For a larger file, split it into parts first and convert each one.',
+  'tool.pdf-to-powerpoint.faq.2.question': 'Why does some text look different from the PDF?',
+  'tool.pdf-to-powerpoint.faq.2.answer':
+    'The presentation uses the fonts the PDF names. If your computer does not have one of them, PowerPoint shows a similar font instead, which can be wider or narrower, so a line may run past its box. Installing the font, or choosing another for that box, fixes it.',
+  'tool.pdf-to-powerpoint.faq.3.question': 'Will my PDF\'s tables and charts be editable?',
+  'tool.pdf-to-powerpoint.faq.3.answer':
+    'Their text will be, as separate text boxes. A table does not come back as a PowerPoint table, and a chart does not come back as a chart you can edit the numbers of. Each arrives as the lines, shapes and text that drew it.',
+
   // --- The region drawer (FR-122) ---------------------------------------------------------
   //
   // Shared, because none of it names the operation. The whole-page button is the UI-07
@@ -1693,6 +1725,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.ocr-pdf.ui.result.heading': 'Your searchable PDF is ready',
   'tool.ocr-pdf.ui.result.summary.one': 'Recognised the text in {count} document.',
   'tool.ocr-pdf.ui.result.summary.other': 'Recognised the text in {count} documents.',
+  'tool.pdf-to-powerpoint.ui.selection.heading': 'PDF to convert',
+  'tool.pdf-to-powerpoint.ui.progress.stage.process': 'Turning your pages into slides',
+  'tool.pdf-to-powerpoint.ui.progress.stage.assemble': 'Building the presentation',
+  'tool.pdf-to-powerpoint.ui.result.heading': 'Your presentation is ready',
+  'tool.pdf-to-powerpoint.ui.result.summary.one': 'Converted {count} PDF to PowerPoint.',
+  'tool.pdf-to-powerpoint.ui.result.summary.other': 'Converted {count} PDFs to PowerPoint.',
   'tool.scan-to-pdf.ui.selection.heading': 'Pages to scan',
   'tool.scan-to-pdf.ui.progress.stage.process': 'Finding and straightening each page',
   'tool.scan-to-pdf.ui.progress.stage.assemble': 'Building the PDF',

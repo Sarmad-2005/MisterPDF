@@ -154,7 +154,7 @@ describe('the user-facing message (UI-10)', () => {
       (error) => error.kind === 'UnsupportedFormat' && error.detail.feature !== undefined,
     );
     // One fixture per feature, so a value added to the union without a fixture shows here.
-    expect(featured).toHaveLength(8);
+    expect(featured).toHaveLength(9);
     const messages = featured.map((error) => renderUserMessage(error, en));
     for (const message of messages) {
       // The contradiction the variant exists to avoid: "can't work with PDF files … PDF".

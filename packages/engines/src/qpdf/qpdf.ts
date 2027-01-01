@@ -58,6 +58,7 @@ import {
   type StructureRequest,
   type OverlayRequest,
 } from '../capabilities/pdf-structure-tool.js';
+import { NO_PROPERTIES, propertiesFromInformation, type DocumentProperties } from '../capabilities/document-properties.js';
 import { completed, engineFailure, failed, guarded, probeVersion, processEnding } from '../process/outcome.js';
 import { launch, type Launcher } from '../process/launcher.js';
 import type { RunResult } from '../process/run.js';
@@ -115,6 +116,7 @@ const OVERLAID = 'overlaid.pdf'; // config-exempt: file name inside the private 
 
 /** qpdf's JSON view of a document, version 2: a header, then objects keyed `obj:N G R`. */
 const JSON_VERSION = '2'; // config-exempt: qpdf JSON format version the adapter reads and writes
+const TEXT_STRING = 'u:'; // config-exempt: qpdf JSON v2's prefix for a decoded text string
 
 type Dictionary = Readonly<Record<string, unknown>>;
 
@@ -298,6 +300,41 @@ export class QpdfStructureTool implements PdfStructureTool {
     );
   }
 
+
+  /**
+   * Two readings as qpdf's JSON: the trailer, to find the information dictionary, then the
+   * dictionary itself. qpdf writes a text string as `u:` and its text, already decoded from
+   * PDFDocEncoding or UTF-16. Anything else, such as `b:` for a string that is not text, is
+   * not a property a person wrote, and is left out.
+   */
+  information(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<DocumentProperties>> {
+    return guarded('pdf-structure', call, () =>
+      withWorkspace(this.settings.workRoot, async (directory) => {
+        await writeFile(path.join(directory, INPUT), request.document);
+        const inspect = (objects: readonly string[]) =>
+          this.qpdf(directory, [`--json=${JSON_VERSION}`, '--json-key=qpdf', ...objects.map((o) => `--json-object=${o}`), INPUT], call);
+
+        const first = await inspect(['trailer']);
+        const trailerDump = first.result.exitCode === EXIT_SUCCESS || first.result.exitCode === EXIT_WARNINGS ? sectionOf(first.result.stdout) : undefined;
+        if (trailerDump === undefined) return first.ending ?? this.failure(first.result);
+        const trailer = valueOf(trailerDump.objects, 'trailer');
+        if (trailer === undefined) return failed(createError('CorruptDocument', { stage: 'cross-reference-table' }));
+        const info = reference(trailer['/Info']);
+        if (info === undefined) return completed(NO_PROPERTIES);
+
+        const second = await inspect([info]);
+        const dump = second.result.exitCode === EXIT_SUCCESS || second.result.exitCode === EXIT_WARNINGS ? sectionOf(second.result.stdout) : undefined;
+        if (dump === undefined) return second.ending ?? this.failure(second.result);
+        const dictionary = valueOf(dump.objects, `obj:${info}`) ?? {};
+        const text = Object.fromEntries(
+          Object.entries(dictionary).flatMap(([key, value]) =>
+            typeof value === 'string' && value.startsWith(TEXT_STRING) ? [[key, value.slice(TEXT_STRING.length)]] : [],
+          ),
+        );
+        return completed(propertiesFromInformation(text));
+      }),
+    );
+  }
 
   /**
    * Three readings of the document, none of which writes one: its layout as qpdf's JSON, to a

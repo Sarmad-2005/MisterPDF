@@ -27,6 +27,8 @@ export type {
   OfficeFormat,
 } from './capabilities/document-converter.js';
 export { OFFICE_FORMATS, supportsConversion } from './capabilities/document-converter.js';
+export type { DocumentProperties, W3cDate } from './capabilities/document-properties.js';
+export { NO_PROPERTIES } from './capabilities/document-properties.js';
 
 export type {
   DecryptionRequest,

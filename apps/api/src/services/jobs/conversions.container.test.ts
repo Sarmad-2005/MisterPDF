@@ -1,6 +1,6 @@
 /**
- * The first conversions against the real engines, each engine program in a container of its
- * own (FR-202, FR-204, FR-206, FR-227) — through the same job pipeline a request takes.
+ * The conversions against the real engines, each engine program in a container of its
+ * own (FR-202, FR-204, FR-205, FR-206, FR-208, FR-227) — through the same job pipeline a request takes.
  *
  * The metadata evidence FR-800 to FR-802 ask for is read from each output's object graph,
  * by qpdf, never from its bytes. LibreOffice stamps every PDF it writes with its name, its
@@ -18,10 +18,11 @@ import path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { LibreOfficeConverter, QpdfStructureTool, TesseractOcrEngine } from '@misterpdf/engines';
-import { engineHosts, metadataGraph, PAGE_PIXELS, readDocument, renderPage, scanPdf } from '@misterpdf/engines/testing';
+import { createError } from '@misterpdf/core';
+import { ALL_PERMISSIONS, LibreOfficeConverter, QpdfStructureTool, TesseractOcrEngine } from '@misterpdf/engines';
+import { DESCRIBING_PARTS, engineHosts, metadataGraph, packageParts, PAGE_PIXELS, readDocument, renderPage, scanPdf } from '@misterpdf/engines/testing';
 
-import { presentation, wordDocument } from '../../testing/documents.js';
+import { pdfDocument, presentation, wordDocument } from '../../testing/documents.js';
 import { fakeEngines, pieces, testService, type TestService } from '../../testing/service.js';
 import { runJob, type Engines } from './worker.js';
 
@@ -206,5 +207,175 @@ describe.skipIf(!recognisable)('OCR PDF through the job pipeline, each engine in
       value: { status: 'failed', error: { kind: 'UnsupportedFormat', detail: { feature: 'no-scanned-pages' } } },
     });
     expect(output).toBeUndefined();
+  }, JOB_MS);
+});
+
+/**
+ * PDF to PowerPoint through the job pipeline (FR-205): the real qpdf reads the document's
+ * properties and finds any scans, and the real LibreOffice converts, each in a container.
+ * Each output is read as the package it is, part by part, never searched as bytes.
+ */
+describe.skipIf(!available)('PDF to PowerPoint through the job pipeline, each engine in a container', () => {
+  /** The product's default upload cap, `API_MAX_UPLOAD_MB=25` (FR-221). */
+  const CAP_BYTES = 25 * 1_000_000; // config-exempt: the default cap, restated for a test of it
+  /** And its default decompression allowance, `API_MAX_DECOMPRESSED_MB=250` (SEC-04), which a file at the cap must fit. */
+  const DECOMPRESSED_BYTES = 250 * 1_000_000; // config-exempt: the default allowance, restated for a test at the cap
+  let workRoot = '';
+  let service: TestService;
+  let engines: Engines;
+  let structureTool: QpdfStructureTool;
+
+  beforeAll(() => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'api-pdf-to-pptx-'));
+    service = testService({
+      now: Date.now,
+      jobTimeoutMs: JOB_MS,
+      maxUploadBytes: CAP_BYTES,
+      decompression: { maxBytes: DECOMPRESSED_BYTES, maxArchiveDepth: 3, maxArchiveEntries: 1_000, maxPdfNesting: 100 },
+    });
+    const common = { workRoot, timeoutMs: JOB_MS };
+    structureTool = new QpdfStructureTool({ ...common, launcher: structure?.launcher(workRoot) ?? fail(), executable: structure?.executable ?? '' });
+    engines = fakeEngines({
+      converter: new LibreOfficeConverter({ ...common, launcher: office?.launcher(workRoot) ?? fail(), executable: office?.executable ?? '' }),
+      structure: structureTool,
+    });
+  });
+  afterAll(() => {
+    service.dispose();
+    rmSync(workRoot, { recursive: true, force: true });
+  });
+
+  function fail(): never {
+    throw new Error('no container host');
+  }
+
+  /** Run one job; how it ended or why it was refused, and the output's parts if it completed. */
+  async function converted(bytes: Uint8Array) {
+    const submitted = await service.jobs.submit({ operation: 'pdf-to-powerpoint', client: CLIENT, content: pieces(bytes) });
+    if (!submitted.ok) return { error: submitted.error, parts: undefined };
+    const job = service.jobs.claim('worker-a');
+    if (job === undefined) throw new Error('nothing to claim');
+    await runJob(service.jobs, engines, 'worker-a', job, JOB_MS);
+    const ended = service.jobs.status(job.id);
+    const download = await service.jobs.openDownload(submitted.value.downloadToken);
+    if (!download.ok || download.value.kind !== 'ready') {
+      return { error: ended.ok && ended.value.status === 'failed' ? ended.value.error : undefined, parts: undefined };
+    }
+    expect(download.value.format).toBe('pptx');
+    const output = new Uint8Array(readFileSync(download.value.file));
+    await download.value.release();
+    return { error: undefined, parts: packageParts(output) };
+  }
+
+  const slides = (parts: ReturnType<typeof packageParts>): string[] =>
+    [...parts.keys()]
+      .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+      .sort((a, b) => Number(/\d+/.exec(a)?.[0]) - Number(/\d+/.exec(b)?.[0]))
+      .map((name) => parts.get(name)?.content.toString() ?? '');
+
+  /** FR-801, FR-802: nothing that describes the package names software, and no entry is dated. */
+  function expectNoProvenance(parts: ReturnType<typeof packageParts>): void {
+    for (const [name, part] of parts) {
+      if (DESCRIBING_PARTS.test(name)) expect(part.content.toString(), name).not.toMatch(/libreoffice|soffice|<Application>|<AppVersion>|<TotalTime>/i);
+      expect([name, part.time, part.date]).toEqual([name, 0, 33]);
+    }
+  }
+
+  const PIXELS = new Uint8Array(Array.from({ length: 16 * 16 * 3 }, (_, index) => (index * 37) % 256));
+
+  it('converts a clean PDF, one slide per page, carrying its title, author, subject, keywords and dates (FR-800)', async () => {
+    const { error, parts } = await converted(
+      pdfDocument([{ text: ['Quarterly review', 'Revenue grew'] }, { text: ['Next steps'] }], {
+        info: {
+          Title: 'Quarterly Review',
+          Author: 'Ayesha Khan',
+          Subject: 'Finance',
+          Keywords: 'q3, budget',
+          CreationDate: "D:20240305140000+05'00'",
+          ModDate: 'D:20240401100000Z',
+          Producer: 'Some Other Program',
+        },
+      }),
+    );
+    expect(error).toBeUndefined();
+    const found = parts ?? fail();
+    const text = slides(found);
+    expect(text).toHaveLength(2);
+    expect(text[0]).toContain('Quarterly review');
+    expect(text[1]).toContain('Next steps');
+    const core = found.get('docProps/core.xml')?.content.toString() ?? '';
+    expect(core).toContain('<dc:title>Quarterly Review</dc:title>');
+    expect(core).toContain('<dc:creator>Ayesha Khan</dc:creator>');
+    expect(core).toContain('<dc:subject>Finance</dc:subject>');
+    expect(core).toContain('<cp:keywords>q3, budget</cp:keywords>');
+    expect(core).toContain('<dcterms:created xsi:type="dcterms:W3CDTF">2024-03-05T09:00:00Z</dcterms:created>');
+    expect(core).toContain('<dcterms:modified xsi:type="dcterms:W3CDTF">2024-04-01T10:00:00Z</dcterms:modified>');
+    expect(core).not.toContain('Some Other Program');
+    expectNoProvenance(found);
+  }, JOB_MS);
+
+  it('converts a PDF with no properties without inventing any, dates included (FR-802)', async () => {
+    const { parts } = await converted(pdfDocument([{ text: ['untitled'] }]));
+    const core = parts?.get('docProps/core.xml')?.content.toString() ?? fail();
+    expect(core).not.toMatch(/dcterms:|dc:title|dc:creator/);
+    expectNoProvenance(parts ?? fail());
+  }, JOB_MS);
+
+  it('converts a PDF with a table, every cell’s text arriving on the slide', async () => {
+    const table = [
+      ['Region', 'Q2', 'Q3'],
+      ['North', '120', '135'],
+      ['South', '98', '101'],
+    ];
+    const { error, parts } = await converted(pdfDocument([{ text: ['Results by region'], table }]));
+    expect(error).toBeUndefined();
+    const slide = slides(parts ?? fail())[0] ?? '';
+    for (const cell of table.flat()) expect(slide).toContain(`>${cell}<`);
+    expectNoProvenance(parts ?? fail());
+  }, JOB_MS);
+
+  it('converts a PDF with a picture, which arrives as a picture on its slide', async () => {
+    const { error, parts } = await converted(pdfDocument([{ text: ['A picture'], picture: { pixels: PIXELS, columns: 16, rows: 16 } }]));
+    expect(error).toBeUndefined();
+    const found = parts ?? fail();
+    expect([...found.keys()].some((name) => name.startsWith('ppt/media/'))).toBe(true);
+    expect(slides(found)[0]).toContain('<p:pic>');
+  }, JOB_MS);
+
+  it.each([
+    ['an opening password', 'open sesame'],
+    ['only a permissions password', ''],
+  ])('refuses a PDF protected with %s as needing its password', async (_, openPassword) => {
+    const locked = await structureTool.encrypt(
+      { document: pdfDocument([{ text: ['secret'] }]), openPassword, permissionsPassword: 'owner', permissions: ALL_PERMISSIONS },
+      { signal: new AbortController().signal },
+    );
+    if (locked.status !== 'completed') throw new Error(JSON.stringify(locked));
+    const { error, parts } = await converted(locked.value);
+    expect(error).toEqual(createError('PasswordRequired', {}));
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('refuses a corrupt PDF as corrupt, at upload or at conversion', async () => {
+    const whole = pdfDocument([{ text: ['about to be cut short'] }]);
+    const { error, parts } = await converted(Buffer.concat([whole.subarray(0, 200), Buffer.from('\u0000garbage', 'latin1')]));
+    expect(error?.kind).toBe('CorruptDocument');
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('refuses a PDF whose every page is a scan, naming OCR as the way forward (OI-04)', async () => {
+    const page = await renderPage(office?.launcher(workRoot) ?? fail(), office?.executable ?? '', workRoot, 'a scanned page');
+    const scan = await scanPdf([{ picture: { jpeg: page.jpeg, width: PAGE_PIXELS.width, height: PAGE_PIXELS.height, channels: 3 }, withText: false }]);
+    const { error, parts } = await converted(scan);
+    expect(error).toEqual(createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'scanned-document' }));
+    expect(parts).toBeUndefined();
+  }, JOB_MS);
+
+  it('converts a PDF exactly at the 25 MB upload cap (FR-221, PR-09)', async () => {
+    const atCap = pdfDocument([{ text: ['at the cap'] }, { text: ['second page'] }], { exactBytes: CAP_BYTES });
+    expect(atCap.length).toBe(CAP_BYTES);
+    const { error, parts } = await converted(atCap);
+    expect(error).toBeUndefined();
+    expect(slides(parts ?? fail())).toHaveLength(2);
   }, JOB_MS);
 });

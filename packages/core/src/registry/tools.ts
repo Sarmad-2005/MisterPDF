@@ -601,6 +601,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-205: a PDF in, a presentation out, one slide per page. The first conversion *from* PDF,
+  // and the only one OI-04 found the engine good enough for (docs/OI-04-findings.md). A PDF
+  // whose every page is a scan is refused rather than turned into slides of pictures.
+  Object.freeze({
+    id: 'pdf-to-powerpoint',
+    path: '/pdf-to-powerpoint',
+    category: 'convert',
+    tier: 'server',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

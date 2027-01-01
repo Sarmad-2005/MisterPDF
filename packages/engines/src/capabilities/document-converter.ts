@@ -10,6 +10,7 @@ import { createError, type FormatId, type ToolError } from '@misterpdf/core';
 
 import { isEncryptedOfficeFile, isEncryptedPdf } from '../inspection/encryption.js';
 
+import type { DocumentProperties } from './document-properties.js';
 import type { Engine, EngineCall, EngineOutcome } from './engine.js';
 
 /** The office formats FR-202, FR-204 and FR-206 accept, and FR-201, FR-203, FR-205 produce. */
@@ -43,6 +44,14 @@ export interface ConversionRequest {
   /** The document, already checked by content inspection to be `conversion.from` (SEC-03). */
   readonly document: Uint8Array;
   readonly conversion: Conversion;
+  /**
+   * For a conversion from PDF: the input's own title, author, subject, keywords and dates,
+   * which the office package's core properties are written from (FR-800). Read from the
+   * input by the structure engine, because no conversion engine carries them over. Ignored
+   * for a conversion to PDF, whose engine carries the office document's own properties
+   * itself.
+   */
+  readonly properties?: DocumentProperties;
 }
 
 export interface DocumentConverter extends Engine {
@@ -53,7 +62,15 @@ export interface DocumentConverter extends Engine {
    * from a failure. A request outside this list fails `UnsupportedFormat`.
    */
   readonly conversions: readonly Conversion[];
-  /** The converted document. */
+  /**
+   * The converted document.
+   *
+   * An office document it returns names no software and carries no date the document did
+   * not (FR-801, FR-802). Its core properties are exactly `request.properties`. An engine
+   * stamps itself in its own places, so removing the stamp is the adapter's job, done
+   * before it returns. A PDF it returns is not cleaned this way: the PDF structure engine's
+   * `removeProvenance` does that, and the caller owes that call.
+   */
   convert(request: ConversionRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>>;
 }
 

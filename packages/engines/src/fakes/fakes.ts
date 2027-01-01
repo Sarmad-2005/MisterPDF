@@ -28,6 +28,7 @@ import {
   type ConversionRequest,
   type DocumentConverter,
 } from '../capabilities/document-converter.js';
+import { NO_PROPERTIES, type DocumentProperties } from '../capabilities/document-properties.js';
 import type { EngineAvailability, EngineCall, EngineOutcome } from '../capabilities/engine.js';
 import type { HtmlRenderer, RenderRequest } from '../capabilities/html-renderer.js';
 import { SCRATCH_INPUT, SCRATCH_OUTPUT, type JobSandbox, type SandboxJob } from '../capabilities/job-sandbox.js';
@@ -111,6 +112,8 @@ export class FakeDocumentConverter implements DocumentConverter {
   readonly conversions: readonly Conversion[];
   /** Every conversion asked for, in order, so a caller's test can see what it requested. */
   readonly requested: Conversion[] = [];
+  /** The properties each conversion was handed to write, in the same order (FR-800). */
+  readonly propertiesGiven: (DocumentProperties | undefined)[] = [];
 
   constructor(private readonly options: FakeDocumentConverterOptions = {}) {
     this.conversions = options.conversions ?? EVERY_CONVERSION;
@@ -122,6 +125,7 @@ export class FakeDocumentConverter implements DocumentConverter {
 
   convert(request: ConversionRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
     this.requested.push(request.conversion);
+    this.propertiesGiven.push(request.properties);
     return answer(call, this.options, conversionRefusal(this, request), () => {
       if (request.conversion.from === 'pdf' && !startsWithPdfHeader(request.document)) {
         return { status: 'failed', error: corruptHeader() };
@@ -163,6 +167,8 @@ function unsealed(document: Uint8Array): { readonly body: Uint8Array; readonly d
 }
 
 export interface FakePdfStructureToolOptions extends FakeBehaviour {
+  /** What `information` reads from the document. Nothing, by default. */
+  readonly properties?: DocumentProperties;
   /**
    * What `scannedPages` finds. By default, one scanned page: the whole document is a picture,
    * which is what a suite exercising OCR usually wants to begin with.
@@ -225,6 +231,13 @@ export class FakePdfStructureTool implements PdfStructureTool {
       this.provenanceRemovedFrom.push(request.document);
       return { status: 'completed', value: request.document };
     });
+  }
+
+  information(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<DocumentProperties>> {
+    return answer(call, this.options, this.unlockedPdf(request.document), () => ({
+      status: 'completed',
+      value: this.options.properties ?? NO_PROPERTIES,
+    }));
   }
 
   scannedPages(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<ScannedDocument>> {

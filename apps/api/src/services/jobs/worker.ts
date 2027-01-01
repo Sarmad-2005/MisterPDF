@@ -13,7 +13,8 @@
  * both: each engine program is killed at the job's limit, and whatever is still running
  * when the job's own clock runs out is cancelled, its container removed, and the job
  * failed as `Timeout`. OCR is three engine calls under the same deadline: find the scans,
- * recognise them, lay the text over them.
+ * recognise them, lay the text over them. A conversion from PDF is three as well: read the
+ * document's properties, check it is not all scans, convert.
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -26,6 +27,7 @@ import {
   SCRATCH_OUTPUT,
   type DocumentConverter,
   type EngineCall,
+  type OfficeFormat,
   type JobSandbox,
   type OcrEngine,
   type PdfStructureTool,
@@ -123,6 +125,35 @@ async function ocrPdf(engines: Engines, job: ClaimedJob, call: EngineCall): Prom
   return COMPLETED;
 }
 
+/**
+ * Convert a PDF to an office format, carrying the document's own properties across (FR-205,
+ * FR-800).
+ *
+ * The properties are read first, so a document the structure engine cannot open, because
+ * it is encrypted or damaged, fails before anything is converted. The document is then
+ * refused if every page is a scan. The output would be slides of pictures with nothing to
+ * edit, which looks right and is useless (OI-04). A document with some scanned pages is
+ * converted, and those pages become pictures, as they would in any editor.
+ *
+ * No provenance step follows: the office package the converter returns already names no
+ * software and carries exactly these properties (see `DocumentConverter.convert`).
+ */
+async function pdfToOffice(engines: Engines, job: ClaimedJob, to: OfficeFormat, call: EngineCall): Promise<Ending> {
+  const document = new Uint8Array(await readFile(path.join(job.scratch, SCRATCH_INPUT)));
+  const properties = await engines.structure.information({ document }, call);
+  if (properties.status !== 'completed') return properties;
+  const scanned = await engines.structure.scannedPages({ document }, call);
+  if (scanned.status !== 'completed') return scanned;
+  const { pageCount, pages, unreadable } = scanned.value;
+  if (pageCount > 0 && pages.length + unreadable === pageCount) {
+    return { status: 'failed', error: createError('UnsupportedFormat', { detected: 'pdf', accepted: job.operation.accepts, feature: 'scanned-document' }) };
+  }
+  const converted = await engines.converter.convert({ document, conversion: { from: 'pdf', to }, properties: properties.value }, call);
+  if (converted.status !== 'completed') return converted;
+  await writeFile(path.join(job.scratch, SCRATCH_OUTPUT), converted.value, { mode: 0o600 });
+  return COMPLETED;
+}
+
 function execute(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
   const { execution } = job.operation;
   switch (execution.kind) {
@@ -132,6 +163,8 @@ function execute(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<E
       return officeToPdf(engines, job, call);
     case 'ocr-pdf':
       return ocrPdf(engines, job, call);
+    case 'pdf-to-office':
+      return pdfToOffice(engines, job, execution.to, call);
     default: {
       // A kind added to `Execution` without a case here does not compile. At runtime,
       // `runJob` records the throw as `Internal`.

@@ -70,6 +70,8 @@ export const ERROR_BRANCH_FIXTURES: readonly ToolError[] = Object.freeze([
   // FR-208: what OCR PDF refuses.
   createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'no-scanned-pages' }),
   createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'unreadable-scan' }),
+  // FR-205: what a conversion from PDF to an office format refuses.
+  createError('UnsupportedFormat', { detected: 'pdf', accepted: ['pdf'], feature: 'scanned-document' }),
   // Single accepted format: exercises the list formatter's one-item path.
   createError('UnsupportedFormat', { detected: 'zip', accepted: ['pdf'] }),
   // Under two minutes: seconds rather than minutes.
