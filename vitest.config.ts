@@ -40,6 +40,8 @@ const CONTAINER_SUITES = [
   'packages/engines/src/qpdf/scan.container.test.ts',
   'packages/engines/src/libreoffice/libreoffice.test.ts',
   'packages/engines/src/tesseract/tesseract.test.ts',
+  'packages/engines/src/pdfium/pdfium.test.ts',
+  'packages/engines/src/docling/docling.test.ts',
   'packages/engines/src/chromium/chromium.test.ts',
   'apps/api/src/main/workers.test.ts',
   'apps/api/src/services/jobs/conversions.container.test.ts',
