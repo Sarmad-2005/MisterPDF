@@ -342,6 +342,9 @@ export class FakeOcrEngine implements OcrEngine {
   textLayer(request: TextLayerRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
     return answer(call, this.options, textLayerRefusal(request, this.languages), () => {
       this.layersRequested.push(request);
+      // Page by page, as the real engine reports it.
+      const total = request.pages.length;
+      for (let done = 1; done <= total; done += 1) call.onProgress?.({ done, total });
       return { status: 'completed', value: onePagePdf(`text layer for ${request.pages.length} pages`) };
     });
   }

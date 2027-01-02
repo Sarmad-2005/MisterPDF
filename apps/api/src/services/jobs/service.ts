@@ -64,6 +64,11 @@ export interface JobView {
   /** Queued jobs ahead of this one (FR-224). */
   readonly position?: number;
   readonly error?: ToolError;
+  /**
+   * How far a running job has got, where its work is page by page (FR-208): pages finished
+   * and pages in all. Counts only, so it says nothing about the document but its length.
+   */
+  readonly progress?: { readonly unit: 'page'; readonly done: number; readonly total: number };
 }
 
 export interface Submission {
@@ -242,6 +247,9 @@ export class JobService {
       id,
       status,
       ...(status === 'queued' ? { position: this.store.positionOf(id) } : {}),
+      ...(status === 'running' && job.progressDone !== null && job.progressTotal !== null
+        ? { progress: { unit: 'page' as const, done: job.progressDone, total: job.progressTotal } }
+        : {}),
       ...(error === undefined ? {} : { error }),
     };
   }
@@ -278,6 +286,18 @@ export class JobService {
     }
     const now = this.now();
     return this.store.finish(id, worker, { status: 'completed', now, purgeAt: now + this.settings.retentionMs });
+  }
+
+  /**
+   * How far a running job has got, from the worker holding it: `done` of `total` pages
+   * (FR-208). Whole numbers with `done` no more than `total` are recorded and anything else
+   * is not, so a status answer never carries a count that cannot be true. False when the
+   * count was refused or the worker no longer holds the job.
+   */
+  progress(id: string, worker: string, progress: { readonly done: number; readonly total: number }): boolean {
+    const { done, total } = progress;
+    if (!Number.isSafeInteger(done) || !Number.isSafeInteger(total) || total < 1 || done < 0 || done > total) return false;
+    return this.store.recordProgress(id, worker, done, total);
   }
 
   /** The job failed. Its files are deleted now: there is nothing in them anyone may fetch. */

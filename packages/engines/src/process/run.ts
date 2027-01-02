@@ -60,6 +60,13 @@ export interface RunRequest {
    * then the protocol and is not retained.
    */
   readonly protocolOverStdio?: boolean;
+  /**
+   * Handed standard error as it arrives, decoded, in whatever pieces it arrives in, for a
+   * program that reports its progress there. For the adapter that started it and nothing
+   * else: what a program prints can quote its input, so it is parsed for counts and never
+   * passed on.
+   */
+  readonly onStderr?: (text: string) => void;
 }
 
 /** Why a program could not be started. */
@@ -151,6 +158,11 @@ export function start(request: RunRequest): RunningProcess {
   const overStdio = request.protocolOverStdio === true;
   const stdout = overStdio ? () => '' : retain(child.stdout);
   const stderr = retain(child.stderr);
+  if (request.onStderr !== undefined) {
+    const listener = request.onStderr;
+    const decoder = new TextDecoder();
+    child.stderr?.on('data', (chunk: Buffer) => listener(decoder.decode(chunk, { stream: true })));
+  }
   const pipes = child.stdio as readonly unknown[];
   const toChild = overStdio
     ? child.stdin

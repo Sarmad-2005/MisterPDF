@@ -71,9 +71,13 @@ of conversion (FR-801, FR-802). PDF to Word and PDF to Excel are not offered: se
 
 ```
 POST /v1/operations/:op      multipart, one part named "file"  →  202 { job, downloadUrl }
-GET  /v1/jobs/:id            → 200 { job: { status, position?, error? } }
+GET  /v1/jobs/:id            → 200 { job: { status, position?, progress?, error? } }
 GET  /v1/downloads/:token    → 200 the output, once; 409 while not ready; 404 after
 ```
+
+A running job that works page by page (OCR PDF) carries `progress: { unit: "page", done,
+total }`, updated as each page is recognised (FR-208). Counts only; it is absent for every
+other job, and once the job has ended.
 
 A failed job's `error` is the same payload every refusal carries — `{ code, message,
 retryable, detail }` (CI-08) — so a client matches on one stable code whichever way the

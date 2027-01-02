@@ -289,6 +289,24 @@ export function describeOcrEngineContract(
       const outcome = await make().recognize({ image: page(), format: 'png', languages: ['english'] }, cancelled());
       expect(outcome).toEqual({ status: 'aborted' });
     });
+
+    it('reports each page of a text layer as it is finished, in order, and all of them by the end (FR-208)', async () => {
+      const engine = make();
+      const [language = 'english'] = engine.languages;
+      const reported: { done: number; total: number }[] = [];
+      let resolved = false;
+      const outcome = await engine.textLayer(
+        { pages: [1, 2, 3].map(() => ({ image: page(), format: 'png' as const, dotsPerInch: 300 })), languages: [language] },
+        { signal: new AbortController().signal, onProgress: (progress) => {
+          expect(resolved).toBe(false);
+          reported.push({ ...progress });
+        } },
+      );
+      resolved = true;
+      expect(outcome.status).toBe('completed');
+      expect(reported.map(({ total }) => total)).toEqual(reported.map(() => 3));
+      expect(reported.map(({ done }) => done)).toEqual([1, 2, 3]);
+    }, timeout);
   });
 }
 

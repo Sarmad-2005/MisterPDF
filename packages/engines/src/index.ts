@@ -13,6 +13,7 @@ export type {
   Engine,
   EngineAvailability,
   EngineCall,
+  EngineProgress,
   EngineDescription,
   EngineOutcome,
   FailureMode,

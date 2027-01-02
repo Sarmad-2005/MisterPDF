@@ -31,14 +31,31 @@ export type EngineOutcome<T> =
   | { readonly status: 'failed'; readonly error: ToolError };
 
 /**
+ * How far a call that works page by page has got: `done` of `total` pages finished.
+ * Counts and nothing else, so what it carries can be shown to a user or stored beside a job
+ * without anything read out of the document travelling with it (SEC-11).
+ */
+export interface EngineProgress {
+  readonly done: number;
+  readonly total: number;
+}
+
+/**
  * What every call takes besides its request.
  *
- * Only cancellation. Deadlines are the adapter's, set when it is constructed from
- * configuration (INV-4), because a caller choosing its own deadline per call is a caller
- * able to choose none.
+ * Cancellation, and where to report progress. Deadlines are the adapter's, set when it is
+ * constructed from configuration (INV-4), because a caller choosing its own deadline per call
+ * is a caller able to choose none.
  */
 export interface EngineCall {
   readonly signal: AbortSignal;
+  /**
+   * Told as each page is finished, by the adapters whose work is page by page and slow
+   * enough for it to matter (FR-208's recognition). Optional on both sides: an adapter that
+   * cannot tell reports nothing, and a caller that does not ask is told nothing. Never called
+   * after the call has resolved.
+   */
+  readonly onProgress?: (progress: EngineProgress) => void;
 }
 
 /**

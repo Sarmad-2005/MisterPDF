@@ -280,6 +280,8 @@ export const en: StringCatalogue = Object.freeze({
   'job.stage.queued.one': 'Waiting to start. 1 file is ahead of yours.',
   'job.stage.queued.other': 'Waiting to start. {position} files are ahead of yours.',
   'job.stage.download': 'Downloading the result',
+  // Under the tool's own sentence for the stage, while a page-by-page job reports its count.
+  'job.stage.pages': '{completed} of {total} pages done',
   // Not "your files are unchanged": the upload has happened. What is true is that nothing
   // more will come of it, and that the server deletes it on its own schedule (FR-226).
   'job.cancelled': 'Stopped. Your uploaded file will be deleted from our server shortly.',

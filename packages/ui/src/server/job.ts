@@ -47,7 +47,8 @@ export type JobFetch = (
 export type JobStage =
   | { readonly stage: 'upload' }
   | { readonly stage: 'queued'; readonly position: number }
-  | { readonly stage: 'convert' }
+  /** `pages` while the server reports how many are finished (FR-208's recognition). */
+  | { readonly stage: 'convert'; readonly pages?: { readonly done: number; readonly total: number } }
   | { readonly stage: 'download' };
 
 export type JobOutcome =
@@ -138,6 +139,19 @@ async function bodyOf(response: JobResponse): Promise<Readonly<Record<string, un
   }
 }
 
+/**
+ * A running job's page count, from a status answer, if it carries one that can be true: whole
+ * numbers, at least one page, no more finished than there are. Anything else is read as no
+ * count, and the stage shows without one.
+ */
+function pagesOf(progress: unknown): { readonly done: number; readonly total: number } | undefined {
+  if (typeof progress !== 'object' || progress === null) return undefined;
+  const { unit, done, total } = progress as { readonly unit?: unknown; readonly done?: unknown; readonly total?: unknown };
+  if (unit !== 'page' || typeof done !== 'number' || typeof total !== 'number') return undefined;
+  if (!Number.isSafeInteger(done) || !Number.isSafeInteger(total) || total < 1 || done < 0 || done > total) return undefined;
+  return { done, total };
+}
+
 /** Run one job to its end. Never throws. */
 export async function runServerJob(request: ServerJobRequest): Promise<JobOutcome> {
   const now = request.now ?? Date.now;
@@ -191,7 +205,7 @@ export async function runServerJob(request: ServerJobRequest): Promise<JobOutcom
         misses = 0;
         if (polled.status !== OK) throw failed(await refusalOf(polled));
         const view = (await bodyOf(polled))?.['job'] as
-          | { readonly status?: unknown; readonly position?: unknown; readonly error?: unknown }
+          | { readonly status?: unknown; readonly position?: unknown; readonly error?: unknown; readonly progress?: unknown }
           | undefined;
         const status = view?.status;
         if (status === 'completed') break;
@@ -200,7 +214,8 @@ export async function runServerJob(request: ServerJobRequest): Promise<JobOutcom
           const position = view?.position;
           request.onStage({ stage: 'queued', position: typeof position === 'number' && position >= 0 ? position : 0 });
         } else if (status === 'running') {
-          request.onStage({ stage: 'convert' });
+          const pages = pagesOf(view?.progress);
+          request.onStage(pages === undefined ? { stage: 'convert' } : { stage: 'convert', pages });
         } else {
           // `downloaded` or `expired`: this page did not download it, so the job was swept or
           // its link was used elsewhere. Either way there is nothing left to collect.

@@ -103,6 +103,36 @@ const REPORT_STEM = 'report'; // config-exempt: file name inside the private wor
 const LAYER_STEM = 'layer'; // config-exempt: file name inside the private workspace
 const PAGE_LIST = 'pages.txt'; // config-exempt: file name inside the private workspace
 
+/**
+ * Progress from what the program prints as it works through a page list: `Page N : <name>`
+ * on standard error as it starts each page, counting from zero. So when page N starts, N are
+ * finished. Only the number is read; the rest of the line names a file in the workspace, and
+ * nothing the program prints is passed on. Reports each count once, in order, and nothing
+ * once closed, so a line that arrives as the call resolves is not reported after it.
+ */
+export function pageCounter(total: number, call: EngineCall): { readonly read: (text: string) => void; readonly close: () => void } {
+  let pending = '';
+  let reported = 0;
+  let open = true;
+  return {
+    read(text) {
+      if (!open || call.onProgress === undefined) return;
+      const lines = (pending + text).split('\n');
+      pending = lines.pop() ?? '';
+      for (const line of lines) {
+        const started = /^Page (\d+) : /.exec(line);
+        const done = started?.[1] === undefined ? undefined : Number(started[1]);
+        if (done === undefined || done <= reported || done > total) continue;
+        reported = done;
+        call.onProgress({ done, total });
+      }
+    },
+    close() {
+      open = false;
+    },
+  };
+}
+
 /** The middle of the pages' resolutions: one figure is all a single run takes. */
 function typicalResolution(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
@@ -236,6 +266,8 @@ export class TesseractOcrEngine implements OcrEngine {
         }
         await writeFile(path.join(directory, PAGE_LIST), `${names.join('\n')}\n`);
 
+        const total = request.pages.length;
+        const pages = pageCounter(total, call);
         const result = await launch(this.settings.launcher, {
           executable: this.settings.executable,
           args: [
@@ -255,7 +287,9 @@ export class TesseractOcrEngine implements OcrEngine {
           timeoutMs: this.settings.timeoutMs,
           signal: call.signal,
           env: this.environment,
+          onStderr: pages.read,
         });
+        pages.close();
 
         const ending = processEnding(result, 'ocr', this.settings.timeoutMs);
         if (ending !== undefined) return ending;
@@ -266,7 +300,9 @@ export class TesseractOcrEngine implements OcrEngine {
           return engineFailure('ocr', result.exitCode);
         }
         try {
-          return completed(new Uint8Array(await readFile(path.join(directory, `${LAYER_STEM}.pdf`))));
+          const layer = new Uint8Array(await readFile(path.join(directory, `${LAYER_STEM}.pdf`)));
+          call.onProgress?.({ done: total, total });
+          return completed(layer);
         } catch {
           return engineFailure('ocr', result.exitCode);
         }

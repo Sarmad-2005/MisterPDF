@@ -610,6 +610,33 @@ describe('OCR PDF (FR-208)', () => {
     expect(output).toEqual(Buffer.concat([pdf(), Buffer.from(overlay?.layer ?? [])]));
   });
 
+  it('shows how many scanned pages are recognised in the job\u2019s status while it runs, page by page', async () => {
+    const structure = new FakePdfStructureTool({ scanned: { pageCount: 3, pages: [scan(1), scan(2), scan(3)], undecoded: [], unreadable: 0 } });
+    const fake = new FakeOcrEngine();
+    const seen: unknown[] = [];
+    let jobId = '';
+    // The fake recogniser, with a look at the job's status after each page it reports.
+    const ocr: typeof fake = Object.create(fake) as typeof fake;
+    ocr.textLayer = (request, call) =>
+      fake.textLayer(request, {
+        ...call,
+        onProgress: (progress) => {
+          call.onProgress?.(progress);
+          const status = service?.jobs.status(jobId);
+          seen.push(status?.ok === true ? status.value.progress : undefined);
+        },
+      });
+    service = testService({ now: Date.now });
+    const submitted = await submit(service.jobs, 'ocr-pdf', pdf());
+    if (!submitted.ok) throw new Error('refused');
+    const job = service.jobs.claim('worker-a');
+    if (job === undefined) throw new Error('nothing to claim');
+    jobId = job.id;
+    await runJob(service.jobs, fakeEngines({ structure, ocr }), 'worker-a', job, DEADLINE_MS);
+    expect(seen).toEqual([1, 2, 3].map((done) => ({ unit: 'page', done, total: 3 })));
+    expect(service.jobs.status(job.id)).toMatchObject({ ok: true, value: { status: 'completed' } });
+  });
+
   it('keeps the document’s own metadata: nothing new was made, so there is no provenance to remove', async () => {
     const structure = new FakePdfStructureTool();
     const { status } = await convert('ocr-pdf', pdf(), fakeEngines({ structure }));

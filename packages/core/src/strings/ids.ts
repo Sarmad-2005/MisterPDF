@@ -246,6 +246,7 @@ export type UiStringId =
   | 'job.stage.queued.one'
   | 'job.stage.queued.other'
   | 'job.stage.download'
+  | 'job.stage.pages'
   | 'job.cancelled'
   // The overlay positioner (FR-107 to FR-110). Four tools put something onto a page and all
   // four ask where, with the same controls: a picture of the page, nine points to anchor to,

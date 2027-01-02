@@ -10,7 +10,7 @@
 import { asFileName, createError, en, toApiPayload, toolUiStringId, type ToolError } from '@misterpdf/core';
 import { describe, expect, it } from 'vitest';
 
-import { jobStageText } from './JobProgress.js';
+import { jobPagesText, jobStageText } from './JobProgress.js';
 import { runServerJob, type JobFetch, type JobResponse, type JobStage, type ServerJobRequest } from './job.js';
 import { outputNameFor } from './useServerJob.js';
 
@@ -97,6 +97,32 @@ describe('runServerJob', () => {
       `GET ${STATUS}`,
       `GET ${DOWNLOAD}`,
     ]);
+  });
+
+  it('passes on the page count a running job reports, page by page (FR-208)', async () => {
+    const counted = (done: number) => job('running', { progress: { unit: 'page', done, total: 3 } });
+    const { fetch } = server([job('running'), counted(1), counted(2), counted(3), job('completed')]);
+    const { outcome, stages } = run(fetch, { operation: 'ocr-pdf' });
+    expect((await outcome).status).toBe('completed');
+    expect(stages.filter((stage) => stage.stage === 'convert')).toEqual([
+      { stage: 'convert' },
+      { stage: 'convert', pages: { done: 1, total: 3 } },
+      { stage: 'convert', pages: { done: 2, total: 3 } },
+      { stage: 'convert', pages: { done: 3, total: 3 } },
+    ]);
+  });
+
+  it.each([
+    ['a unit it does not know', { unit: 'sheet', done: 1, total: 3 }],
+    ['more pages done than there are', { unit: 'page', done: 4, total: 3 }],
+    ['no pages at all', { unit: 'page', done: 0, total: 0 }],
+    ['a count that is not a whole number', { unit: 'page', done: 1.5, total: 3 }],
+    ['a count that is not a number', { unit: 'page', done: '1', total: 3 }],
+  ])('shows the stage without a count for %s, rather than one that cannot be true', async (_, progress) => {
+    const { fetch } = server([job('running', { progress }), job('completed')]);
+    const { outcome, stages } = run(fetch);
+    expect((await outcome).status).toBe('completed');
+    expect(stages.filter((stage) => stage.stage === 'convert')).toEqual([{ stage: 'convert' }]);
   });
 
   it('sends the file under a placeholder name, never the visitor\u2019s own (INV-6)', async () => {
@@ -217,6 +243,13 @@ describe('what the visitor reads and what they save', () => {
     expect(jobStageText('excel-to-pdf', { stage: 'convert' }).id).toBe(
       toolUiStringId('excel-to-pdf', 'progress.stage.process'),
     );
+  });
+
+  it('says how many pages are done while the server counts them, and nothing while it does not', () => {
+    expect(jobPagesText({ stage: 'convert', pages: { done: 2, total: 9 } })).toEqual({ id: 'job.stage.pages', params: { completed: 2, total: 9 } });
+    expect(jobPagesText({ stage: 'convert' })).toBeUndefined();
+    expect(jobPagesText({ stage: 'queued', position: 1 })).toBeUndefined();
+    expect(en['job.stage.pages']).toContain('{completed}');
   });
 
   it('names the PDF after the document, with the right extension taken off', () => {

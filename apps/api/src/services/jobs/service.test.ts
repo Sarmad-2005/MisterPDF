@@ -8,6 +8,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -285,5 +286,60 @@ describe('claiming (DC-07)', () => {
     }
     expect(claimed).toHaveLength(20);
     expect(new Set(claimed)).toEqual(ids);
+  });
+});
+
+describe('progress (FR-208)', () => {
+  it('shows a running job\u2019s page count in its status, and drops it once the job has ended', async () => {
+    service = testService();
+    const { jobs } = service;
+    const { job } = await submitted(jobs);
+    const claimed = jobs.claim('worker-a');
+    if (claimed === undefined) throw new Error('nothing to claim');
+    expect(jobs.status(job.id)).toEqual({ ok: true, value: { id: job.id, status: 'running' } });
+    expect(jobs.progress(job.id, 'worker-a', { done: 2, total: 5 })).toBe(true);
+    expect(jobs.status(job.id)).toEqual({ ok: true, value: { id: job.id, status: 'running', progress: { unit: 'page', done: 2, total: 5 } } });
+    await jobs.fail(job.id, 'worker-a', { kind: 'Internal', detail: {} });
+    const ended = jobs.status(job.id);
+    expect(ended).toMatchObject({ ok: true, value: { status: 'failed' } });
+    expect(ended.ok ? ended.value.progress : 'no status').toBeUndefined();
+    expect(jobs.progress(job.id, 'worker-a', { done: 3, total: 5 })).toBe(false);
+  });
+
+  it('takes a count only from the worker holding the job', async () => {
+    service = testService();
+    const { job } = await submitted(service.jobs);
+    service.jobs.claim('worker-a');
+    expect(service.jobs.progress(job.id, 'worker-b', { done: 1, total: 5 })).toBe(false);
+    expect(service.jobs.status(job.id)).toEqual({ ok: true, value: { id: job.id, status: 'running' } });
+  });
+
+  it.each([
+    ['more pages done than there are', { done: 6, total: 5 }],
+    ['no pages', { done: 0, total: 0 }],
+    ['a negative count', { done: -1, total: 5 }],
+    ['a fraction', { done: 1.5, total: 5 }],
+  ])('refuses a count that cannot be true: %s', async (_, progress) => {
+    service = testService();
+    const { job } = await submitted(service.jobs);
+    service.jobs.claim('worker-a');
+    expect(service.jobs.progress(job.id, 'worker-a', progress)).toBe(false);
+    expect(service.jobs.status(job.id)).toEqual({ ok: true, value: { id: job.id, status: 'running' } });
+  });
+
+  it('adds the progress columns to a store an earlier version created, and keeps its jobs', async () => {
+    service = testService();
+    const { job } = await submitted(service.jobs);
+    service.jobs.close();
+    // Take the columns away, as a file written before they existed would be.
+    const old = new DatabaseSync(service.storeFile);
+    old.exec('alter table jobs drop column progress_done');
+    old.exec('alter table jobs drop column progress_total');
+    old.close();
+    const reopened = service.another();
+    expect(reopened.status(job.id)).toMatchObject({ ok: true, value: { status: 'queued' } });
+    reopened.claim('worker-a');
+    expect(reopened.progress(job.id, 'worker-a', { done: 1, total: 2 })).toBe(true);
+    expect(reopened.status(job.id)).toMatchObject({ ok: true, value: { progress: { unit: 'page', done: 1, total: 2 } } });
   });
 });

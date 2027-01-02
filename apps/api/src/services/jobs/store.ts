@@ -40,6 +40,9 @@ export interface JobRecord {
   readonly errorDetail: string | null;
   readonly purgeAt: number;
   readonly purgedAt: number | null;
+  /** Pages finished and pages in all, while a page-by-page job runs (FR-208). Counts only. */
+  readonly progressDone: number | null;
+  readonly progressTotal: number | null;
 }
 
 interface Row {
@@ -63,7 +66,9 @@ const SCHEMA = `
     downloaded_at integer,
     purge_at integer not null,
     purged_at integer,
-    sequence integer not null
+    sequence integer not null,
+    progress_done integer,
+    progress_total integer
   );
   create index if not exists jobs_queue on jobs (status, sequence);
   create index if not exists jobs_purge on jobs (purged_at, purge_at);
@@ -93,7 +98,20 @@ const record = (row: Row): JobRecord => ({
   errorDetail: row['error_detail'] === null ? null : String(row['error_detail']),
   purgeAt: Number(row['purge_at']),
   purgedAt: row['purged_at'] === null ? null : Number(row['purged_at']),
+  progressDone: row['progress_done'] === null || row['progress_done'] === undefined ? null : Number(row['progress_done']),
+  progressTotal: row['progress_total'] === null || row['progress_total'] === undefined ? null : Number(row['progress_total']),
 });
+
+/**
+ * Columns added after the table was first created, for a file an earlier version made.
+ * `create table if not exists` leaves an existing table as it was, so each is added here if
+ * missing. Only ever added, never removed or retyped: an older process still running against
+ * the same file ignores a column it does not know.
+ */
+const ADDED_COLUMNS: readonly (readonly [name: string, type: string])[] = [
+  ['progress_done', 'integer'],
+  ['progress_total', 'integer'],
+];
 
 export class JobStore {
   private readonly db: DatabaseSync;
@@ -104,7 +122,13 @@ export class JobStore {
     this.db.exec(`pragma busy_timeout = ${BUSY_TIMEOUT_MS}`);
     this.db.exec('pragma journal_mode = wal');
     this.db.exec('pragma synchronous = normal');
-    this.immediate(() => this.db.exec(SCHEMA));
+    this.immediate(() => {
+      this.db.exec(SCHEMA);
+      const present = new Set((this.db.prepare('pragma table_info(jobs)').all() as Row[]).map((column) => String(column['name'])));
+      for (const [name, type] of ADDED_COLUMNS) {
+        if (!present.has(name)) this.db.exec(`alter table jobs add column ${name} ${type}`);
+      }
+    });
   }
 
   /** Idempotent: a second close is a no-op. */
@@ -178,7 +202,8 @@ export class JobStore {
     return this.immediate(() => {
       const row = this.db
         .prepare(
-          `update jobs set status = 'running', claimed_by = ?, attempts = attempts + 1, lease_expires_at = ?
+          `update jobs set status = 'running', claimed_by = ?, attempts = attempts + 1, lease_expires_at = ?,
+             progress_done = null, progress_total = null
            where id = (select id from jobs where status = 'queued' and purge_at > ? order by sequence limit 1)
              and status = 'queued'
            returning *`,
@@ -186,6 +211,15 @@ export class JobStore {
         .get(worker, leaseExpiresAt, now) as Row | undefined;
       return row === undefined ? undefined : record(row);
     });
+  }
+
+  /** Record how far a running job has got, if `worker` still holds it. False otherwise. */
+  recordProgress(id: string, worker: string, done: number, total: number): boolean {
+    return (
+      this.db
+        .prepare(`update jobs set progress_done = ?, progress_total = ? where id = ? and status = 'running' and claimed_by = ?`)
+        .run(done, total, id, worker).changes === 1
+    );
   }
 
   /** Record a finished job, if `worker` still holds it. False when the lease was taken from it. */

@@ -17,6 +17,11 @@ export interface JobView {
   readonly status: 'queued' | 'running' | 'completed' | 'downloaded' | 'failed' | 'expired';
   readonly position?: number;
   readonly error?: ToolError;
+  /**
+   * How far a running job has got, where its work is page by page (FR-208): pages finished
+   * and pages in all. Counts only, so it says nothing about the document but its length.
+   */
+  readonly progress?: { readonly unit: 'page'; readonly done: number; readonly total: number };
 }
 
 export interface JobsPort {

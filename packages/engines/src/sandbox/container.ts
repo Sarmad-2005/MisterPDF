@@ -194,6 +194,8 @@ export class ContainerLauncher implements Launcher {
       signal: request.signal,
       ...(request.stdin === undefined ? {} : { stdin: request.stdin }),
       ...(request.protocolPipes === true ? { protocolOverStdio: true } : {}),
+      // The runtime's client relays the program's standard error as its own.
+      ...(request.onStderr === undefined ? {} : { onStderr: request.onStderr }),
     });
     // Whatever happened, the container is gone before `done` resolves. How it ended is read
     // first, because removal erases it.

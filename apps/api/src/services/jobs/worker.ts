@@ -34,6 +34,7 @@ import {
   workbookOf,
   type DocumentConverter,
   type EngineCall,
+  type EngineProgress,
   type OfficeFormat,
   type JobSandbox,
   type LayoutReader,
@@ -65,6 +66,9 @@ export interface Engines {
 type Ending = { readonly status: 'completed' } | { readonly status: 'failed'; readonly error: ToolError } | { readonly status: 'aborted' };
 
 const COMPLETED: Ending = { status: 'completed' };
+
+/** Where a job step reports how far it has got, for the job's status (FR-208). */
+type Report = (progress: EngineProgress) => void;
 
 export interface WorkerSettings {
   /** This process's name in the store, so a lease records who holds it. Random per start. */
@@ -144,7 +148,7 @@ async function scanPictures(
  * the input's own metadata is what the output carries, and removing it would take the user's
  * title away. The text layer is drawn into the pages rather than described in the metadata.
  */
-async function ocrPdf(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
+async function ocrPdf(engines: Engines, job: ClaimedJob, call: EngineCall, report: Report): Promise<Ending> {
   const document = new Uint8Array(await readFile(path.join(job.scratch, SCRATCH_INPUT)));
   const scanned = await engines.structure.scannedPages({ document }, call);
   if (scanned.status !== 'completed') return scanned;
@@ -155,12 +159,14 @@ async function ocrPdf(engines: Engines, job: ClaimedJob, call: EngineCall): Prom
     const feature = scanned.value.unreadable > 0 ? 'unreadable-scan' : 'no-scanned-pages';
     return { status: 'failed', error: createError('UnsupportedFormat', { detected: 'pdf', accepted: job.operation.accepts, feature }) };
   }
+  // Recognition is where an OCR job's time goes, a few seconds a page, so it is the step
+  // whose progress the user is shown page by page (FR-208).
   const layer = await engines.ocr.textLayer(
     {
       pages: pages.map(({ image, format, dotsPerInch }) => ({ image, format, dotsPerInch })),
       languages: engines.ocrLanguages,
     },
-    call,
+    { ...call, onProgress: report },
   );
   if (layer.status !== 'completed') return layer;
   const searchable = await engines.structure.overlayTextLayer(
@@ -278,7 +284,7 @@ async function pdfToSpreadsheet(engines: Engines, job: ClaimedJob, call: EngineC
   return COMPLETED;
 }
 
-function execute(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
+function execute(engines: Engines, job: ClaimedJob, call: EngineCall, report: Report): Promise<Ending> {
   const { execution } = job.operation;
   switch (execution.kind) {
     case 'program':
@@ -286,7 +292,7 @@ function execute(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<E
     case 'office-to-pdf':
       return officeToPdf(engines, job, call);
     case 'ocr-pdf':
-      return ocrPdf(engines, job, call);
+      return ocrPdf(engines, job, call, report);
     case 'pdf-to-office':
       return pdfToOffice(engines, job, execution.to, call);
     case 'pdf-to-spreadsheet':
@@ -315,7 +321,17 @@ export async function runJob(
   const deadline = new AbortController();
   const timer = setTimeout(() => deadline.abort(), deadlineMs);
   try {
-    const outcome = await execute(engines, job, { signal: deadline.signal });
+    // Recorded only while this worker holds the job and its clock has not run out; a count
+    // that could not be recorded is dropped, never retried, since the next one supersedes it.
+    const report: Report = (progress) => {
+      if (deadline.signal.aborted) return;
+      try {
+        jobs.progress(job.id, worker, progress);
+      } catch {
+        // The store was busy: the job goes on, and its status shows the last count it took.
+      }
+    };
+    const outcome = await execute(engines, job, { signal: deadline.signal }, report);
     if (outcome.status === 'completed') await jobs.complete(job.id, worker);
     else if (outcome.status === 'failed') await jobs.fail(job.id, worker, outcome.error);
     else if (deadline.signal.aborted) await jobs.fail(job.id, worker, createError('Timeout', { limitMs: deadlineMs }));
