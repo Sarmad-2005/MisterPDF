@@ -251,3 +251,26 @@ describe('PR-03, FR-501: pdf-lib is in the workers and nowhere a page loads', ()
     }
   });
 });
+
+/**
+ * FR-116, FR-117: the structure engine starts in a browser, not only in Node.
+ *
+ * qpdf-wasm's ES entry hands its factory over on `globalThis.exports.Module`, which only
+ * works when the Emscripten glue runs as a classic script. Bundled, the glue runs as CommonJS
+ * in a scope of its own, the handoff never happens, and the entry falls through to a global
+ * `createModule` that does not exist: every Protect PDF and Unlock PDF run in a built site
+ * failed with a `ReferenceError`, shown as an engine failure. The suites run the engine in
+ * Node, which takes a different branch of the same entry, so they could not see it; only a
+ * built chunk shows which path a browser takes. `engine.ts` now imports the glue directly.
+ */
+describe('FR-116, FR-117: the structure engine is loaded the way a browser can run it', () => {
+  it('ships no chunk that expects the glue to hand its factory over on the global scope', () => {
+    const relying = builtChunks().filter((name) => chunkText(name).includes('globalThis.exports.Module'));
+    expect(relying).toEqual([]);
+  });
+
+  it('still ships the engine to the workers that reach it, so the check above has something to read', () => {
+    const carrying = builtChunks().filter((name) => name.includes('.worker-') && ENGINE_BINARY.test(chunkText(name)));
+    expect(carrying.length).toBeGreaterThan(0);
+  });
+});

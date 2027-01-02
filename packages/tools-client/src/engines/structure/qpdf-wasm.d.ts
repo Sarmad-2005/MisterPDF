@@ -87,6 +87,17 @@ declare module '@jspawn/qpdf-wasm' {
   export default function createQpdfModule(options: QpdfModuleOptions): Promise<QpdfModule>;
 }
 
+/**
+ * The Emscripten glue itself, which is what `engine.ts` imports: a CommonJS module whose
+ * `module.exports` is the same factory the package's ES entry hands out, reached without the
+ * entry's global-scope handoff that a bundler breaks.
+ */
+declare module '@jspawn/qpdf-wasm/qpdf.js' {
+  import type { QpdfModule, QpdfModuleOptions } from '@jspawn/qpdf-wasm';
+
+  export default function createQpdfModule(options: QpdfModuleOptions): Promise<QpdfModule>;
+}
+
 declare module '@jspawn/qpdf-wasm/qpdf.wasm?url' {
   /**
    * The engine binary's URL, emitted as a build asset.
