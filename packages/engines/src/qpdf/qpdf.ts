@@ -107,6 +107,7 @@ const EXIT_WARNINGS = 3; // config-exempt: qpdf exit status — succeeded, with 
 
 const INPUT = 'document.pdf'; // config-exempt: file name inside the private workspace
 const OUTPUT = 'result.pdf'; // config-exempt: file name inside the private workspace
+const REWRITTEN = 'rewritten.pdf'; // config-exempt: file name inside the private workspace
 const ARGUMENTS = 'arguments'; // config-exempt: file name inside the private workspace
 const PATCH = 'patch.json'; // config-exempt: file name inside the private workspace
 const LAYOUT = 'layout.json'; // config-exempt: file name inside the private workspace
@@ -240,8 +241,40 @@ export class QpdfStructureTool implements PdfStructureTool {
     );
   }
 
+  /**
+   * qpdf rebuilds a damaged cross-reference table whenever it reads a file, so a rewrite is
+   * the repair. One case needs a second run: when the file had no trailer left to find, qpdf
+   * reconstructs one holding only `/Root`, and its writer fills in `/Size` only where the
+   * trailer already had one. The file it writes then reads as damaged in its turn, so the
+   * trailer is read back and, lacking `/Size`, given one for the writer to set correctly.
+   */
   repair(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
-    return this.transform(request.document, [INPUT, OUTPUT], false, call);
+    return guarded('pdf-structure', call, () =>
+      withWorkspace(this.settings.workRoot, async (directory) => {
+        await writeFile(path.join(directory, INPUT), request.document);
+        const rewritten = await this.qpdf(directory, [INPUT, REWRITTEN], call);
+        if (rewritten.ending !== undefined) return rewritten.ending;
+        if (rewritten.result.exitCode !== EXIT_SUCCESS && rewritten.result.exitCode !== EXIT_WARNINGS) return this.failure(rewritten.result);
+
+        const read = await this.qpdf(directory, [`--json=${JSON_VERSION}`, '--json-key=qpdf', '--json-object=trailer', REWRITTEN], call);
+        if (read.ending !== undefined) return read.ending;
+        const dump = read.result.exitCode === EXIT_SUCCESS || read.result.exitCode === EXIT_WARNINGS ? sectionOf(read.result.stdout) : undefined;
+        const trailer = dump === undefined ? undefined : valueOf(dump.objects, 'trailer');
+        if (dump === undefined || trailer === undefined) return engineFailure('pdf-structure', read.result.exitCode);
+        if ('/Size' in trailer) return completed(new Uint8Array(await readFile(path.join(directory, REWRITTEN))));
+
+        // Any number: the writer replaces it with the real count.
+        await writeFile(path.join(directory, PATCH), JSON.stringify({ qpdf: [dump.header, { trailer: { value: { ...trailer, '/Size': 1 } } }] }));
+        const patched = await this.qpdf(directory, [REWRITTEN, `--update-from-json=${PATCH}`, OUTPUT], call);
+        if (patched.ending !== undefined) return patched.ending;
+        if (patched.result.exitCode !== EXIT_SUCCESS && patched.result.exitCode !== EXIT_WARNINGS) return this.failure(patched.result);
+        try {
+          return completed(new Uint8Array(await readFile(path.join(directory, OUTPUT))));
+        } catch {
+          return engineFailure('pdf-structure', patched.result.exitCode);
+        }
+      }),
+    );
   }
 
   linearize(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {

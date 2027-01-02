@@ -23,6 +23,9 @@
  * - `pdf-to-word`: the same reading and scan check, then the layout engine reflows the
  *   document into HTML and the office conversion engine imports that as a Word document,
  *   with those properties (FR-201, FR-800).
+ * - `repair-pdf`: the PDF structure engine rebuilds the document's cross-reference table and
+ *   trailer and writes back every object it can read (FR-210). Nothing new is made, so the
+ *   document's own metadata is what the output carries, as with OCR.
  */
 
 import type { FormatId } from '@misterpdf/core';
@@ -34,7 +37,8 @@ export type Execution =
   | { readonly kind: 'ocr-pdf' }
   | { readonly kind: 'pdf-to-office'; readonly to: OfficeFormat }
   | { readonly kind: 'pdf-to-spreadsheet' }
-  | { readonly kind: 'pdf-to-word' };
+  | { readonly kind: 'pdf-to-word' }
+  | { readonly kind: 'repair-pdf' };
 
 export interface Operation {
   readonly id: string;
@@ -83,6 +87,8 @@ const ALL: readonly Operation[] = [
   // FR-201. Not `pdf-to-office`: OI-04 found the office engine's own Word output is a page of
   // positioned text boxes, so the layout engine reflows the document first.
   { id: 'pdf-to-word', accepts: ['pdf'], execution: { kind: 'pdf-to-word' }, outputFormat: () => 'docx' },
+  // FR-210. Inspection lets a damaged PDF through for exactly this: it asks for the header only.
+  { id: 'repair-pdf', accepts: ['pdf'], execution: { kind: 'repair-pdf' }, outputFormat: toPdf },
 ];
 
 export const OPERATIONS: ReadonlyMap<string, Operation> = new Map(ALL.map((operation) => [operation.id, operation]));

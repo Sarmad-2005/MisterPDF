@@ -93,6 +93,9 @@ export const TOOL_IDS = [
   // FR-201. The same layout model reflows the PDF, and LibreOffice imports the result as a Word
   // document; OI-04 found LibreOffice's own PDF import gives text boxes, not an editable document.
   'pdf-to-word',
+  // FR-210. qpdf rebuilds the cross-reference table on the server, as it does for the browser
+  // tier's structure operations; a damaged file is the one input no browser tool can open.
+  'repair-pdf',
 ] as const;
 
 /** A tool the product ships. */

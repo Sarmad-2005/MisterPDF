@@ -4,6 +4,7 @@
  */
 
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -11,9 +12,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { engineHosts } from '../testing/hosts.js';
 import { describePdfStructureContract, valueOf } from '../testing/contracts.js';
+import { DAMAGE_PAGE_WORDS, DAMAGE_TITLE, damagedPdf, type Damage } from '../testing/damage.js';
 import { onePagePdf, stampedPdf, TRUNCATED_PDF } from '../testing/fixtures.js';
 import { metadataGraph } from '../testing/graph.js';
 import { ALL_PERMISSIONS } from '../capabilities/pdf-structure-tool.js';
+import { launch } from '../process/launcher.js';
+import { withWorkspace } from '../process/workspace.js';
 import { classifyQpdfFailure, QpdfStructureTool } from './qpdf.js';
 
 describe('classifyQpdfFailure', () => {
@@ -59,6 +63,65 @@ for (const host of await engineHosts('pdf-structure')) {
     it('reports a document damaged past recovery as corrupt', async () => {
       const outcome = await tool().repair({ document: TRUNCATED_PDF }, { signal: new AbortController().signal });
       expect(outcome.status === 'failed' ? outcome.error.kind : outcome.status).toBe('CorruptDocument');
+    });
+
+    describe('repair (FR-210)', () => {
+      const call = (): { signal: AbortSignal } => ({ signal: new AbortController().signal });
+
+      /** What a reader makes of a repaired file: whether it reads clean, and which pages' words it holds. */
+      const examined = (document: Uint8Array) =>
+        withWorkspace(workRoot, async (directory) => {
+          await writeFile(path.join(directory, 'document.pdf'), document);
+          const run = (args: readonly string[]) =>
+            launch(host.launcher(workRoot), { executable: host.executable ?? '', args, cwd: directory, timeoutMs: TIMEOUT_MS, signal: call().signal });
+          const check = await run(['--check', 'document.pdf']);
+          const pages = await run(['--show-npages', 'document.pdf']);
+          const expanded = await run(['--qdf', '--object-streams=disable', 'document.pdf', 'expanded.pdf']);
+          const body = expanded.exitCode === 0 ? (await readFile(path.join(directory, 'expanded.pdf'))).toString('latin1') : '';
+          return {
+            clean: check.exitCode === 0,
+            pages: Number(pages.stdout.trim()),
+            words: DAMAGE_PAGE_WORDS.filter((word) => body.includes(`(${word}) Tj`)),
+          };
+        });
+
+      it('starts from files a reader does not open cleanly', async () => {
+        for (const damage of ['stale-offsets', 'shifted', 'no-trailer', 'truncated'] as const) {
+          expect((await examined(damagedPdf(damage))).clean, damage).toBe(false);
+        }
+      }, TIMEOUT_MS);
+
+      it.each<[Damage, number]>([
+        ['sound', 3],
+        ['stale-offsets', 3],
+        ['shifted', 3],
+        ['no-trailer', 3],
+        ['truncated', 1],
+      ])('rebuilds a %s file into one that reads clean, with every page that survived (%d)', async (damage, survivors) => {
+        const repaired = valueOf(await tool().repair({ document: damagedPdf(damage) }, call()));
+        expect(await examined(repaired)).toEqual({ clean: true, pages: survivors, words: DAMAGE_PAGE_WORDS.slice(0, survivors) });
+      }, TIMEOUT_MS);
+
+      it('keeps the document\u2019s own title where its trailer survived, and adds nothing of its own (FR-800 to FR-802)', async () => {
+        for (const damage of ['sound', 'stale-offsets', 'shifted'] as const) {
+          const after = await metadataGraph(host.launcher(workRoot), host.executable ?? '', workRoot, valueOf(await tool().repair({ document: damagedPdf(damage) }, call())));
+          expect(after.info, damage).toEqual({ '/Title': `u:${DAMAGE_TITLE}` });
+          expect(after.catalogHasMetadata, damage).toBe(false);
+        }
+      }, TIMEOUT_MS);
+
+      it('calls a file with nothing to rebuild corrupt, rather than return an empty document', async () => {
+        const outcome = await tool().repair({ document: damagedPdf('unrecoverable') }, call());
+        expect(outcome.status === 'failed' ? outcome.error.kind : outcome.status).toBe('CorruptDocument');
+      }, TIMEOUT_MS);
+
+      it('asks for the password of an encrypted file, as every other operation does', async () => {
+        const locked = valueOf(
+          await tool().encrypt({ document: stampedPdf(), openPassword: 'open sesame', permissionsPassword: 'owner', permissions: ALL_PERMISSIONS }, call()),
+        );
+        const outcome = await tool().repair({ document: locked }, call());
+        expect(outcome.status === 'failed' ? outcome.error.kind : outcome.status).toBe('PasswordRequired');
+      }, TIMEOUT_MS);
     });
 
     describe('removeProvenance (FR-800 to FR-802)', () => {

@@ -502,6 +502,83 @@ describe('PDF to Excel (FR-203)', () => {
   });
 });
 
+describe('Repair PDF (FR-210)', () => {
+  /** Submit, claim and run one job, with the service's own upload cap; its end, output and format. */
+  async function repaired(bytes: Uint8Array, engines: Engines, maxUploadBytes = 1_000_000) {
+    service = testService({ now: Date.now, maxUploadBytes });
+    const submitted = await submit(service.jobs, 'repair-pdf', bytes);
+    if (!submitted.ok) return { refused: submitted.error, status: undefined, output: undefined, format: undefined };
+    const job = service.jobs.claim('worker-a');
+    if (job === undefined) throw new Error('nothing to claim');
+    await runJob(service.jobs, engines, 'worker-a', job, DEADLINE_MS);
+    const status = service.jobs.status(job.id);
+    const download = await service.jobs.openDownload(submitted.value.downloadToken);
+    if (!download.ok || download.value.kind !== 'ready') return { refused: undefined, status, output: undefined, format: undefined };
+    const output = await readFile(download.value.file);
+    const { format } = download.value;
+    await download.value.release();
+    return { refused: undefined, status, output, format };
+  }
+
+  it('hands the document to the structure engine and delivers what it rebuilt, with no provenance step (FR-800)', async () => {
+    const structure = new FakePdfStructureTool();
+    const input = pdf();
+    const { status, output, format } = await repaired(input, fakeEngines({ structure }));
+    expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    expect(structure.repaired).toHaveLength(1);
+    expect(structure.provenanceRemovedFrom).toEqual([]);
+    expect(format).toBe('pdf');
+    expect(output?.equals(Buffer.from(input))).toBe(true);
+  });
+
+  it('accepts a damaged PDF at upload, since inspection needs only its header', async () => {
+    const damaged = Buffer.concat([Buffer.from(pdf()).subarray(0, 120), Buffer.from('\u0000cut short', 'latin1')]);
+    const { refused, status } = await repaired(damaged, fakeEngines({ structure: new FakePdfStructureTool() }));
+    expect(refused).toBeUndefined();
+    expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
+  });
+
+  it('refuses a password-protected PDF as needing its password', async () => {
+    const encrypted = pdf('4 0 obj << /Filter /Standard /V 5 /R 6 >> endobj\n% /Encrypt 4 0 R');
+    const { status, output } = await repaired(encrypted, fakeEngines({ structure: new FakePdfStructureTool() }));
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: createError('PasswordRequired', {}) }) });
+    expect(output).toBeUndefined();
+  });
+
+  it('fails a file with nothing to rebuild as corrupt, and delivers nothing', async () => {
+    const failure = createError('CorruptDocument', { stage: 'cross-reference-table' });
+    const { status, output } = await repaired(pdf(), fakeEngines({ structure: new FakePdfStructureTool({ failWith: failure }) }));
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: failure }) });
+    expect(output).toBeUndefined();
+  });
+
+  it('records the structure engine\u2019s failure as the job\u2019s', async () => {
+    const failure = createError('EngineFailure', { capability: 'pdf-structure', exitCode: 1 });
+    const { status, output } = await repaired(pdf(), fakeEngines({ structure: new FakePdfStructureTool({ failWith: failure }) }));
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: failure }) });
+    expect(output).toBeUndefined();
+  });
+
+  it('repairs a PDF exactly at the upload cap, and refuses one a byte over it (FR-221)', async () => {
+    const cap = 200_000;
+    const atCap = pdfDocument([{ text: ['at the cap'] }], { exactBytes: cap });
+    expect(atCap.length).toBe(cap);
+    expect((await repaired(atCap, fakeEngines({ structure: new FakePdfStructureTool() }), cap)).status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    const over = pdfDocument([{ text: ['over the cap'] }], { exactBytes: cap + 1 });
+    expect((await repaired(over, fakeEngines({ structure: new FakePdfStructureTool() }), cap)).refused).toEqual(
+      createError('FileTooLarge', { limitBytes: cap, actualBytes: cap + 1 }),
+    );
+  });
+
+  it('refuses anything but a PDF at upload', async () => {
+    service = testService({ now: Date.now });
+    expect(await submit(service.jobs, 'repair-pdf', docx())).toMatchObject({
+      ok: false,
+      error: { kind: 'UnsupportedFormat', detail: { detected: 'docx', accepted: ['pdf'] } },
+    });
+  });
+});
+
 describe('OCR PDF (FR-208)', () => {
   const PICTURE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
   const scan = (pageNumber: number, rotate: 0 | 90 | 180 | 270 = 0) =>

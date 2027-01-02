@@ -1519,6 +1519,37 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-word.faq.3.answer':
     'Headers and footers that repeat on every page, and page numbers, are left out on purpose. Everything else on the page should be there, but the structure is recognised rather than read from the file, and a recognition can be wrong, most often in layouts with columns or side panels. Compare the two before you send the document on.',
 
+  // FR-210. What a rebuild can and cannot do is said before the upload: a file cut short has
+  // lost what came after the cut, and nothing brings that back.
+  'tool.repair-pdf.title': 'Repair a damaged PDF online, free | MisterPDF',
+  'tool.repair-pdf.meta-description':
+    'Fix a PDF that will not open or shows errors: rebuild its internal index and recover every page that can be read. Free, no sign-up, and your file is deleted after.',
+  'tool.repair-pdf.heading': 'Repair PDF',
+  'tool.repair-pdf.summary':
+    'Rebuild a damaged PDF so it opens again, with every page that can still be read.',
+  'tool.repair-pdf.action': 'Repair PDF',
+  'tool.repair-pdf.steps.heading': 'How to repair a PDF',
+  'tool.repair-pdf.steps.1': 'Choose the damaged PDF, or drag it onto the page.',
+  'tool.repair-pdf.steps.2':
+    'Press Repair PDF. Your file is uploaded and rebuilt on our server.',
+  'tool.repair-pdf.steps.3': 'Download the repaired PDF. The copy on our server is deleted as you do.',
+  'tool.repair-pdf.about.heading': 'About repairing a PDF',
+  'tool.repair-pdf.about.body':
+    'A PDF ends with an index that tells a reader where each page and picture is stored. When a file is cut short, or a program writes that index wrongly, readers refuse the file or show an error, even though most of it is intact. This tool reads the whole file, finds every part that is still whole, and writes a new index for them. A file whose index was only wrong comes back complete, with its title and other details. A file that was cut short comes back with the pages that were saved before the cut; what came after it is not in the file, and cannot be recovered.',
+  'tool.repair-pdf.privacy.heading': 'What happens to your file',
+  'tool.repair-pdf.privacy.body':
+    'A damaged file is one a browser cannot safely open, so this tool uploads it. It is read in a sealed space with no internet access, and deleted as soon as you download the result. If you never download it, an automatic sweep deletes it anyway. We never keep a copy.',
+  'tool.repair-pdf.faq.heading': 'Questions',
+  'tool.repair-pdf.faq.1.question': 'How large a PDF can I repair?',
+  'tool.repair-pdf.faq.1.answer':
+    'Up to {uploadLimit}.',
+  'tool.repair-pdf.faq.2.question': 'Why are some pages missing from the repaired file?',
+  'tool.repair-pdf.faq.2.answer':
+    'Because they were not in the damaged file. A download that stopped early saves only the start of the document. If you can, download the original again and repair that instead.',
+  'tool.repair-pdf.faq.3.question': 'Can it open a PDF that needs a password?',
+  'tool.repair-pdf.faq.3.answer':
+    'Not yet. Unlock it first with Unlock PDF, then repair the unlocked copy.',
+
   // FR-203. The SRS marks this the weakest conversion of the set, and the copy says so: a PDF
   // does not record its tables, so they are recognised, and recognition can miss. The route
   // sets that expectation before the upload rather than after a disappointing download.
@@ -1807,6 +1838,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-word.ui.result.heading': 'Your Word document is ready. Read it through',
   'tool.pdf-to-word.ui.result.summary.one': 'Converted {count} PDF to Word.',
   'tool.pdf-to-word.ui.result.summary.other': 'Converted {count} PDFs to Word.',
+  'tool.repair-pdf.ui.selection.heading': 'PDF to repair',
+  'tool.repair-pdf.ui.progress.stage.process': 'Finding every part of the file that is still whole',
+  'tool.repair-pdf.ui.progress.stage.assemble': 'Writing the repaired PDF',
+  'tool.repair-pdf.ui.result.heading': 'Your repaired PDF is ready',
+  'tool.repair-pdf.ui.result.summary.one': 'Repaired {count} PDF.',
+  'tool.repair-pdf.ui.result.summary.other': 'Repaired {count} PDFs.',
   'tool.pdf-to-excel.ui.selection.heading': 'PDF to convert',
   'tool.pdf-to-excel.ui.progress.stage.process': 'Finding the tables on each page',
   'tool.pdf-to-excel.ui.progress.stage.assemble': 'Building the spreadsheet',

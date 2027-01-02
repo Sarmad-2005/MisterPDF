@@ -46,6 +46,7 @@ deadline whatever state it is in, plus anything no record accounts for (FR-225, 
 | `ocr-pdf` | pdf | FR-208. Scans qpdf does not decode (fax, JBIG2, JPEG 2000) are drawn by PDFium and read like the rest |
 | `pdf-to-word` | pdf | FR-201. Docling, in the layout image, reflows the PDF as HTML, and LibreOffice imports that as `.docx`; LibreOffice never opens the PDF. Refused as `scanned-document` and as `too-many-pages` past `ENGINE_LAYOUT_REFLOW_MAX_PAGES` |
 | `pdf-to-powerpoint` | pdf | FR-205. A PDF whose every page is a scan is refused as `scanned-document` |
+| `repair-pdf` | pdf | FR-210. qpdf rebuilds the cross-reference table and trailer and writes back every object it can read; where it had to invent the trailer, a second run gives it the `/Size` qpdf's writer leaves out. The document's own metadata is kept. Nothing to rebuild is `CorruptDocument` |
 | `pdf-to-excel` | pdf | FR-203. Docling, in the layout image (`ENGINE_LAYOUT_IMAGE`), recognises the tables, and the workbook is written in `packages/engines`. Refused as `scanned-document`, as `too-many-pages` past `ENGINE_LAYOUT_MAX_PAGES`, and as `no-tables` when none is found |
 | `echo` | any document | Returns its input unchanged; proves the pipeline |
 

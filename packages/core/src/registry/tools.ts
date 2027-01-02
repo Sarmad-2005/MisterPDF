@@ -644,6 +644,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-210: a damaged PDF in, the same document rebuilt out: a new cross-reference table and
+  // trailer, and every page that can still be read. What the damage destroyed is not invented
+  // back, and the route says so.
+  Object.freeze({
+    id: 'repair-pdf',
+    path: '/repair-pdf',
+    category: 'optimise',
+    tier: 'server',
+    acceptedFormats: Object.freeze<FormatId[]>(['pdf']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

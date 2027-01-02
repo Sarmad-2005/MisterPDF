@@ -16,3 +16,5 @@ export type { DocumentReading, RenderedPage, ScanPage } from './scans.js';
 export { decodePng, PAGE_PIXELS, readDocument, renderPage, scanPdf, toBilevel } from './scans.js';
 export type { TablePage } from './tables.js';
 export { tablePdf } from './tables.js';
+export type { Damage } from './damage.js';
+export { DAMAGE_PAGE_WORDS, DAMAGE_TITLE, damagedPdf } from './damage.js';

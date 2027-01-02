@@ -1,6 +1,6 @@
 /**
  * The conversions against the real engines, each engine program in a container of its
- * own (FR-201 to FR-206, FR-208, FR-227) — through the same job pipeline a request takes.
+ * own (FR-201 to FR-206, FR-208, FR-210, FR-227) — through the same job pipeline a request takes.
  *
  * The metadata evidence FR-800 to FR-802 ask for is read from each output's object graph,
  * by qpdf, never from its bytes. LibreOffice stamps every PDF it writes with its name, its
@@ -22,6 +22,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createError } from '@misterpdf/core';
 import { ALL_PERMISSIONS, DoclingLayoutEngine, LibreOfficeConverter, PdfiumRasterizer, QpdfStructureTool, TesseractOcrEngine } from '@misterpdf/engines';
 import {
+  DAMAGE_TITLE,
+  damagedPdf,
   decodePng,
   DESCRIBING_PARTS,
   engineHosts,
@@ -755,5 +757,94 @@ describe.skipIf(!laidOut)('PDF to Word through the job pipeline, each engine in 
     const { error, parts } = await converted(atCap);
     expect(error).toBeUndefined();
     expect(bodyText(parts)).toContain('second page');
+  }, JOB_MS);
+});
+
+describe.skipIf(structure?.executable === undefined)('Repair PDF through the job pipeline, the structure engine in a container', () => {
+  /** The product's default upload cap, `API_MAX_UPLOAD_MB=25` (FR-221). */
+  const CAP_BYTES = 25 * 1_000_000; // config-exempt: the default cap, restated for a test of it
+  const DECOMPRESSED_BYTES = 250 * 1_000_000; // config-exempt: the default allowance, restated for a test at the cap
+  let workRoot = '';
+  let service: TestService;
+  let engines: Engines;
+  let structureTool: QpdfStructureTool;
+
+  beforeAll(() => {
+    workRoot = mkdtempSync(path.join(tmpdir(), 'api-repair-'));
+    service = testService({
+      now: Date.now,
+      jobTimeoutMs: JOB_MS,
+      maxUploadBytes: CAP_BYTES,
+      decompression: { maxBytes: DECOMPRESSED_BYTES, maxArchiveDepth: 3, maxArchiveEntries: 1_000, maxPdfNesting: 100 },
+    });
+    structureTool = new QpdfStructureTool({ workRoot, timeoutMs: JOB_MS, launcher: structure?.launcher(workRoot) ?? fail(), executable: structure?.executable ?? '' });
+    engines = fakeEngines({ structure: structureTool });
+  });
+  afterAll(() => {
+    service.dispose();
+    rmSync(workRoot, { recursive: true, force: true });
+  });
+
+  function fail(): never {
+    throw new Error('no container host');
+  }
+
+  async function repaired(bytes: Uint8Array) {
+    const submitted = await service.jobs.submit({ operation: 'repair-pdf', client: CLIENT, content: pieces(bytes) });
+    if (!submitted.ok) return { error: submitted.error, output: undefined };
+    const job = service.jobs.claim('worker-a');
+    if (job === undefined) throw new Error('nothing to claim');
+    await runJob(service.jobs, engines, 'worker-a', job, JOB_MS);
+    const ended = service.jobs.status(job.id);
+    const download = await service.jobs.openDownload(submitted.value.downloadToken);
+    if (!download.ok || download.value.kind !== 'ready') {
+      return { error: ended.ok && ended.value.status === 'failed' ? ended.value.error : undefined, output: undefined };
+    }
+    expect(download.value.format).toBe('pdf');
+    const output = new Uint8Array(readFileSync(download.value.file));
+    await download.value.release();
+    return { error: undefined, output };
+  }
+
+  const read = (document: Uint8Array) => readDocument(structure?.launcher(workRoot) ?? fail(), structure?.executable ?? '', workRoot, document);
+
+  it.each([
+    ['stale cross-reference offsets', 'stale-offsets', 3],
+    ['every object moved', 'shifted', 3],
+    ['no cross-reference table or trailer', 'no-trailer', 3],
+    ['the end cut off', 'truncated', 1],
+  ] as const)('repairs a PDF with %s, keeping every page that survived', async (_, damage, pages) => {
+    const { error, output } = await repaired(damagedPdf(damage));
+    expect(error).toBeUndefined();
+    expect((await read(output ?? fail())).pageCount).toBe(pages);
+  }, JOB_MS);
+
+  it('keeps the document\u2019s own title when its trailer survived (FR-800)', async () => {
+    const { output } = await repaired(damagedPdf('stale-offsets'));
+    expect((await read(output ?? fail())).info).toEqual({ '/Title': `u:${DAMAGE_TITLE}` });
+  }, JOB_MS);
+
+  it('fails a PDF with nothing left to rebuild as corrupt', async () => {
+    const { error, output } = await repaired(damagedPdf('unrecoverable'));
+    expect(error?.kind).toBe('CorruptDocument');
+    expect(output).toBeUndefined();
+  }, JOB_MS);
+
+  it('refuses a password-protected PDF as needing its password', async () => {
+    const locked = await structureTool.encrypt(
+      { document: pdfDocument([{ text: ['private'] }]), openPassword: 'open sesame', permissionsPassword: 'owner', permissions: ALL_PERMISSIONS },
+      { signal: new AbortController().signal },
+    );
+    if (locked.status !== 'completed') throw new Error(JSON.stringify(locked));
+    const { error } = await repaired(locked.value);
+    expect(error).toEqual(createError('PasswordRequired', {}));
+  }, JOB_MS);
+
+  it('repairs a PDF exactly at the 25 MB upload cap (FR-221, PR-09)', async () => {
+    const atCap = pdfDocument([{ text: ['at the cap'] }, { text: ['second page'] }], { exactBytes: CAP_BYTES });
+    expect(atCap.length).toBe(CAP_BYTES);
+    const { error, output } = await repaired(atCap);
+    expect(error).toBeUndefined();
+    expect((await read(output ?? fail())).pageCount).toBe(2);
   }, JOB_MS);
 });

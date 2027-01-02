@@ -216,9 +216,13 @@ export class FakePdfStructureTool implements PdfStructureTool {
     });
   }
 
+  /** Each document it was asked to repair, so a suite can show the step happened, and on what. */
+  readonly repaired: Uint8Array[] = [];
+
+  /** Returns the document unchanged, refusing what qpdf refuses: no header, or encrypted. */
   repair(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
-    const refusal = startsWithPdfHeader(request.document) ? undefined : corruptHeader();
-    return answer(call, this.options, refusal, () => ({ status: 'completed', value: request.document }));
+    this.repaired.push(request.document);
+    return answer(call, this.options, this.unlockedPdf(request.document), () => ({ status: 'completed', value: request.document }));
   }
 
   linearize(request: StructureRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {

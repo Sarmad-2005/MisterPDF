@@ -18,7 +18,8 @@
  * document's properties, check it is not all scans, convert. PDF to Excel is the same three,
  * with the layout engine recognising the tables in place of the converter, and the workbook
  * written here rather than by an engine (FR-203). PDF to Word is four: properties, the scan
- * check, the layout engine's reflow, and the converter's import of it (FR-201).
+ * check, the layout engine's reflow, and the converter's import of it (FR-201). Repair is one:
+ * the structure engine's rebuild (FR-210).
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -172,6 +173,20 @@ async function ocrPdf(engines: Engines, job: ClaimedJob, call: EngineCall): Prom
 }
 
 /**
+ * Rebuild a damaged PDF: its cross-reference table and trailer, and every object that can
+ * still be read (FR-210). Like OCR, no provenance step follows: nothing new is made, and the
+ * document's own title and dates are what it should keep. A file with nothing left to
+ * rebuild fails as corrupt, rather than coming back as an empty document.
+ */
+async function repairPdf(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
+  const document = new Uint8Array(await readFile(path.join(job.scratch, SCRATCH_INPUT)));
+  const repaired = await engines.structure.repair({ document }, call);
+  if (repaired.status !== 'completed') return repaired;
+  await writeFile(path.join(job.scratch, SCRATCH_OUTPUT), repaired.value, { mode: 0o600 });
+  return COMPLETED;
+}
+
+/**
  * Convert a PDF to an office format, carrying the document's own properties across (FR-205,
  * FR-800).
  *
@@ -278,6 +293,8 @@ function execute(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<E
       return pdfToSpreadsheet(engines, job, call);
     case 'pdf-to-word':
       return pdfToWord(engines, job, call);
+    case 'repair-pdf':
+      return repairPdf(engines, job, call);
     default: {
       // A kind added to `Execution` without a case here does not compile. At runtime,
       // `runJob` records the throw as `Internal`.
