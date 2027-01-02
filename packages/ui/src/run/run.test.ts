@@ -21,6 +21,7 @@ import {
   type HostMessage,
   type ToolProgress,
   type ToolRunDeadlines,
+  type AnalyticsEvent,
   type ToolRunEvent,
   type WorkerHostPort,
   type WorkerMessage,
@@ -299,16 +300,41 @@ describe('a run that fails', () => {
  * cannot report.
  */
 describe('analytics', () => {
-  const eventsFrom = async (
-    over: Partial<Parameters<typeof runTool>[0]> = {},
-  ): Promise<ToolRunEvent[]> => {
-    const events: ToolRunEvent[] = [];
+  const allFrom = async (over: Partial<Parameters<typeof runTool>[0]> = {}): Promise<AnalyticsEvent[]> => {
+    const events: AnalyticsEvent[] = [];
     await runTool(request({ analytics: (event) => events.push(event), ...over }));
     return events;
   };
 
-  it('reports one event for one run', async () => {
-    expect(await eventsFrom()).toHaveLength(1);
+  /** The outcome events only: the start event is asserted on its own below. */
+  const eventsFrom = async (over: Partial<Parameters<typeof runTool>[0]> = {}): Promise<ToolRunEvent[]> =>
+    (await allFrom(over)).filter((event): event is ToolRunEvent => event.type === 'tool-run');
+
+  it('reports a start and an outcome for one run (FR-700)', async () => {
+    expect((await allFrom()).map((event) => event.type)).toEqual(['tool-started', 'tool-run']);
+  });
+
+  it('reports the start before the files are read, so a run that never ends is still counted', async () => {
+    const events: AnalyticsEvent[] = [];
+    let readsBeforeStart = -1;
+    let reads = 0;
+    await runTool(
+      request({
+        files: [acceptedOf('a.pdf', () => (reads += 1))],
+        analytics: (event) => {
+          if (event.type === 'tool-started') readsBeforeStart = reads;
+          events.push(event);
+        },
+      }),
+    );
+    expect(readsBeforeStart).toBe(0);
+    expect(events[0]).toEqual({
+      type: 'tool-started',
+      tool: 'merge-pdf',
+      tier: 'client',
+      inputCount: 1,
+      inputSizeBand: 'under-1mb',
+    });
   });
 
   it('reports what the run did, and nothing about the documents', async () => {
@@ -321,10 +347,14 @@ describe('analytics', () => {
     });
 
     expect(event).toEqual({
+      type: 'tool-run',
       tool: 'merge-pdf',
+      tier: 'client',
       outcome: 'completed',
       inputCount: 2,
       outputCount: 1,
+      // FR-702: a band, never the byte count.
+      inputSizeBand: 'under-1mb',
       durationMs: 800,
     });
     expect(JSON.stringify(event)).not.toContain('patient-record');

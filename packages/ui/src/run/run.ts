@@ -44,6 +44,7 @@ import {
   failureFieldsOf,
   noAnalytics,
   report,
+  sizeBandOf,
   type RegisteredToolId,
   type ToolAnalytics,
   type ToolProgress,
@@ -118,13 +119,29 @@ export async function runTool<TOptions>(
 ): Promise<ToolRunOutcome> {
   const { analytics = noAnalytics, files, now = () => Date.now(), onProgress, signal } = request;
   const startedAt = now();
+  // FR-702: the selection's combined size, as a band. The sizes intake already measured, so
+  // this costs an addition and reads nothing.
+  const inputSizeBand = sizeBandOf(files.reduce((total, file) => total + file.sizeBytes, 0));
+
+  // FR-700's "started", before anything can fail: a tab the browser kills for memory sends
+  // this and nothing else, and that difference is the count worth having.
+  report(analytics, {
+    type: 'tool-started',
+    tool: request.tool,
+    tier: 'client',
+    inputCount: files.length,
+    inputSizeBand,
+  });
 
   const finish = (outcome: ToolRunOutcome): ToolRunOutcome => {
     onProgress(undefined);
     report(analytics, {
+      type: 'tool-run',
       tool: request.tool,
+      tier: 'client',
       outcome: outcome.status,
       inputCount: files.length,
+      inputSizeBand,
       outputCount: outcome.status === 'completed' ? outcome.output.documents.length : 0,
       // Measured where the user experiences it — from before the files are read, not from
       // when the worker replies.

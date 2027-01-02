@@ -1,133 +1,252 @@
 /**
- * The analytics hook — FR-700, FR-703, FR-720, FR-721, INV-6.
+ * Analytics events — FR-700 to FR-707, FR-710, FR-715, FR-720, FR-721, FR-723, INV-6.
  *
- * What a tool run reports about itself, and the one seam P20 connects a collector to. The
- * classification half of this already existed — `toAnalyticsClass` and `toAnalyticsEvent`
- * in `errors/`, which say what *sort* of thing a failure was (FR-703) — and had no
- * counterpart for a run that succeeded, and nowhere to send either. This is that
- * counterpart and that seam.
- *
- * It is deliberately the whole of the hook. There is no transport, no queue, no consent
- * gate and no identifier: FR-722 to FR-724 are a collector's problem, and a collector that
- * does not exist yet should not have its decisions made for it here. What this fixes is the
- * shape of the event, which is the part that is hard to change later because every tool
- * will have been emitting it.
+ * What the product reports about itself, and the seam a collector is connected to. P7 fixed
+ * the shape of a tool run's event; P20 adds the rest of the product analytics and connects
+ * a collector (`packages/ui/src/analytics`) and an ingestion service (`apps/api`).
  *
  * ## FR-720 and INV-6, as a type rather than a promise
  *
  * Analytics shall not record file names, file content, document metadata or any text
- * extracted from a document. `ToolRunEvent` is built from numbers and enumerated string
- * literals for the same reason `ErrorDetail` is — there is nowhere for a file name to sit —
- * and `events.test.ts` runs the event type through `ContainsForbidden`, which is the same
- * check `createError` applies to an error detail. A field typed `string` added to this
- * interface stops the build.
+ * extracted from a document. Every event below is built from numbers and the enumerated
+ * literals in `vocabulary.ts`, for the same reason `ErrorDetail` is: there is nowhere for a
+ * file name to sit. Two checks hold that in place, exactly as they do for errors:
  *
- * Note what is *not* excluded: counts and durations. How many documents a run took and how
- * long it ran are facts about the operation, not about the document — FR-712 needs them to
- * compare revenue against cost per operation, and no part of a user's file can be
- * reconstructed from "four documents in 1,800ms".
+ *   - `events.test.ts` runs every member of `AnalyticsEvent` through `ContainsForbidden`,
+ *     so a field typed `string`, `unknown` or anything carrying bytes stops the build.
+ *   - `report` takes its argument through `Safe<E>`, so a pre-built variable carrying an
+ *     extra `content` or `name` property — which TypeScript's excess-property check would
+ *     let through, since it only fires on literals — does not compile either.
+ *
+ * Note what is *not* excluded: counts, durations and size bands. How many documents a run
+ * took and how long it ran are facts about the operation rather than the document, and
+ * FR-712 needs them to divide revenue by operations.
  *
  * ## FR-721: collection shall not block or delay any processing operation
  *
- * `report` wraps the sink so that a collector which throws, or has not been configured,
- * cannot fail a run that worked. That is a requirement rather than defensiveness: the user
- * merged their files, and a measurement problem is ours.
+ * `report` is synchronous and swallows whatever the sink does. A sink that wants to batch
+ * or send does it on its own side, later; a hook that returned a promise would be a hook
+ * somebody awaited, and the first one that did would put a network round trip in front of
+ * a result.
  *
- * Nothing here is asynchronous for the same reason. A sink that wants to batch or defer
- * does it on its own side; a hook that returned a promise would be a hook callers could
- * await, and the first one that did would put a network round trip in front of a result.
+ * ## FR-723: essential and non-essential
+ *
+ * `ESSENTIAL_EVENT_TYPES` is the strictly necessary measurement a collector may send before
+ * consent: per-tool counts of runs and how they ended, with no identifier, no device
+ * context and nothing that links one run to another. It is what LOG-01 requires of the
+ * service anyway. Everything else — where a visit came from, which tools it went on to, how
+ * fast its pages painted, whether it converted — describes a visit rather than an
+ * operation, and waits for consent where consent is required.
  */
 
 import type { ToolError } from '../errors/create.js';
+import type { Safe } from '../errors/forbidden.js';
+import type { QuotaScope } from '../errors/kinds.js';
 import { ERROR_TAXONOMY, type AnalyticsFailureClass, type ApiErrorCode } from '../errors/taxonomy.js';
 import type { RegisteredToolId } from '../registry/ids.js';
+import type { ToolTier } from '../registry/tools.js';
+import type {
+  FunnelStep,
+  QuotaTier,
+  RouteId,
+  SizeBand,
+  TrafficChannel,
+  WebVitalMetric,
+} from './vocabulary.js';
 
 /**
  * How a run ended.
  *
- * The three outcomes of `ToolRunOutcome`, by alias rather than by copy, so the two cannot
- * drift. Cancellation is one of them and is not a failure: a run the user stopped is a run
- * that did what it was told, and counting it as a failure would put it in the taxonomy that
- * drives prioritisation (FR-703) alongside the documents that actually could not be read.
- * It is worth counting separately, though — a tool people habitually cancel is a tool that
- * is too slow or is doing the wrong thing.
+ * Cancellation is one of the three and is not a failure: a run the user stopped did what it
+ * was told, and counting it as a failure would put it in the taxonomy that drives
+ * prioritisation (FR-703) alongside documents that could not be read. It is counted
+ * separately — a tool people habitually cancel is too slow or doing the wrong thing.
  */
 export type ToolRunOutcomeKind = 'completed' | 'aborted' | 'failed';
 
 /**
- * What one tool run reports.
+ * A run began — FR-700's "started".
  *
- * Every field is a number or an enumerated literal. See the heading for why, and
- * `events.test.ts` for the check that keeps it that way.
+ * Its own event rather than inferred from the outcomes, because the runs that never report
+ * an outcome are the ones worth knowing about: a tab the browser killed for memory on a
+ * mid-range phone (HW-02) sends a start and nothing else, and started minus ended is how
+ * many of those there were.
  */
-export interface ToolRunEvent {
+export interface ToolStartedEvent {
+  readonly type: 'tool-started';
   /**
-   * Which tool — `RegisteredToolId`, not the open `ToolId` a tool module declares.
-   *
-   * The narrower of the two on purpose, and the type checker insisted. `ToolId` is a bare
-   * `string`, so a field holding one is a field a file name fits in, and
-   * `ContainsForbidden` resolves to `true` for the whole event — which is the FR-720 guard
-   * working rather than an inconvenience. It is also the right set: this counts the tools
-   * the product ships, and a throwaway module declared in a test has nothing to report.
+   * `RegisteredToolId`, not the open `ToolId` a tool module declares: `ToolId` is a bare
+   * `string`, so a field holding one is a field a file name fits in.
    */
   readonly tool: RegisteredToolId;
+  readonly tier: ToolTier;
+  readonly inputCount: number;
+  /** FR-702: the combined input size, as a band. */
+  readonly inputSizeBand: SizeBand;
+}
+
+/** A run ended — FR-700, FR-701, FR-702, FR-703. */
+export interface ToolRunEvent {
+  readonly type: 'tool-run';
+  readonly tool: RegisteredToolId;
+  readonly tier: ToolTier;
   readonly outcome: ToolRunOutcomeKind;
   /** Documents in. Not their names, their sizes or anything about them. */
   readonly inputCount: number;
   /** Documents out. Zero for a run that did not finish. */
   readonly outputCount: number;
+  readonly inputSizeBand: SizeBand;
   /**
-   * Wall-clock milliseconds from the start of the run to its outcome, reading included.
-   *
-   * The figure PR-06 is written against, measured where the user experiences it rather than
-   * where it is convenient to measure — which is why it starts before the files are read
-   * and not when the worker replies.
+   * Wall-clock milliseconds from the start of the run to its outcome, reading included —
+   * measured where the user experiences it, which is what PR-06 is written against.
    */
   readonly durationMs: number;
-  /**
-   * The failure taxonomy class, for a run that failed — FR-703.
-   *
-   * "What sort of thing went wrong", which is the question analytics answers; the kind
-   * itself is more detail than prioritisation needs. Absent on any other outcome.
-   */
+  /** The failure taxonomy class, for a failed run (FR-703). */
   readonly failureClass?: AnalyticsFailureClass;
   /**
-   * The stable API code of the failure, for a run that failed.
-   *
-   * Carried alongside the class because the class deliberately groups kinds — `user_input`
-   * covers an invalid range, an unsupported format and an oversized file — and the code is
-   * what distinguishes them when a spike in one class needs explaining. Stable by CI-06, so
-   * a series built on it survives.
+   * The stable API code, for a failed run: the class groups kinds, and the code is what
+   * tells an invalid range from an oversized file when a spike in `user_input` needs
+   * explaining. Stable by CI-06, so a series built on it survives.
    */
   readonly failureCode?: ApiErrorCode;
 }
+
+/** A visit began — FR-705. Sent once per browser session, where consent allows. */
+export interface SessionStartEvent {
+  readonly type: 'session-start';
+  readonly channel: TrafficChannel;
+  readonly landing: RouteId;
+}
+
+/**
+ * The visitor moved from one tool's route to another's in the same session — FR-706.
+ *
+ * A pair rather than a session identifier and a sequence: "merge, then compress" is what
+ * FR-706 asks for, and a pair answers it without anything on the server that could put a
+ * visit back together.
+ */
+export interface ToolNavigationEvent {
+  readonly type: 'tool-navigation';
+  readonly from: RegisteredToolId;
+  readonly to: RegisteredToolId;
+}
+
+/**
+ * A Core Web Vital from a real page load — FR-707.
+ *
+ * Milliseconds for the timings; a unitless score for CLS. Segmented by device class through
+ * the batch's context rather than by a field here, so that the segmentation is withheld with
+ * the rest of the context where consent is not given.
+ */
+export interface WebVitalEvent {
+  readonly type: 'web-vital';
+  readonly route: RouteId;
+  readonly metric: WebVitalMetric;
+  readonly value: number;
+}
+
+/**
+ * A step of the conversion funnel — FR-710, FR-711.
+ *
+ * `firstRoute` is the first route of the session the step happened in, which is FR-711's
+ * attribution. For `tool-used` the browser knows it. For the server's steps, the service
+ * that records a registration is handed it by the page that submitted the registration.
+ */
+export interface FunnelEvent {
+  readonly type: 'funnel';
+  readonly step: FunnelStep;
+  readonly firstRoute: RouteId;
+}
+
+/** An allowance ran out — FR-715. Recorded by the service that refused the request. */
+export interface QuotaExhaustedEvent {
+  readonly type: 'quota-exhausted';
+  readonly tier: QuotaTier;
+  readonly scope: QuotaScope;
+}
+
+/** Everything analytics records about the product's use. */
+export type AnalyticsEvent =
+  | ToolStartedEvent
+  | ToolRunEvent
+  | SessionStartEvent
+  | ToolNavigationEvent
+  | WebVitalEvent
+  | FunnelEvent
+  | QuotaExhaustedEvent;
+
+export type AnalyticsEventType = AnalyticsEvent['type'];
+
+/** Every event type, in one list, so the decoder and the store read the same one. */
+export const ANALYTICS_EVENT_TYPES = [
+  'tool-started',
+  'tool-run',
+  'session-start',
+  'tool-navigation',
+  'web-vital',
+  'funnel',
+  'quota-exhausted',
+] as const satisfies readonly AnalyticsEventType[];
+
+/**
+ * The strictly necessary measurement — FR-723. See the heading.
+ *
+ * Sent without consent, and *without the context*: no device class, no browser family, no
+ * connection class. A run counted without them is a run nobody can be singled out from.
+ */
+export const ESSENTIAL_EVENT_TYPES: ReadonlySet<AnalyticsEventType> = new Set<AnalyticsEventType>([
+  'tool-started',
+  'tool-run',
+]);
+
+export function isEssential(event: AnalyticsEvent): boolean {
+  return ESSENTIAL_EVENT_TYPES.has(event.type);
+}
+
+/**
+ * The events a browser may send. The others are facts only the server knows.
+ *
+ * A browser is not trusted to say a payment happened, so `quota-exhausted` — recorded by the
+ * service that refused — and the funnel's server steps are refused at ingestion however
+ * well-formed they are.
+ */
+export const BROWSER_EVENT_TYPES: ReadonlySet<AnalyticsEventType> = new Set<AnalyticsEventType>([
+  'tool-started',
+  'tool-run',
+  'session-start',
+  'tool-navigation',
+  'web-vital',
+  'funnel',
+]);
+
+/** The funnel step a browser can observe. The rest are recorded server-side. */
+export const BROWSER_FUNNEL_STEPS: ReadonlySet<FunnelStep> = new Set<FunnelStep>(['tool-used']);
 
 /**
  * Where events go.
  *
  * A function, not an interface with methods, because there is one thing to report and a
- * second method would be a second thing for a tool to think about. P20 supplies one; until
- * then every caller gets `noAnalytics` and nothing is collected, which is the right default
- * for a product whose claim is that nothing leaves the device.
+ * second method would be a second thing for a caller to think about.
  */
-export type ToolAnalytics = (event: ToolRunEvent) => void;
+export type ToolAnalytics = (event: AnalyticsEvent) => void;
 
 /**
  * The default sink: nothing is collected.
  *
- * Not `undefined`, so that a caller has one shape to hold and no branch to write. A hook
- * that is optional at every call site is a hook that is forgotten at one of them.
+ * Not `undefined`, so a caller has one shape to hold and no branch to write. Tests use it;
+ * the islands are handed the collector, and `useToolRun` requires one so that no island can
+ * forget to pass it.
  */
 export const noAnalytics: ToolAnalytics = () => {
-  // Deliberately empty. See above.
+  // Deliberately empty.
 };
 
 /**
  * The analytics fields describing a failure.
  *
- * Split out because the mapping from a `ToolError` to what analytics records is the
- * taxonomy's business and not the caller's, and because a caller assembling these by hand
- * is a caller that can put the kind in where the class belongs.
+ * The mapping from a `ToolError` to what analytics records is the taxonomy's business and
+ * not the caller's, and a caller assembling these by hand can put the kind where the class
+ * belongs.
  */
 export function failureFieldsOf(
   error: ToolError,
@@ -139,15 +258,19 @@ export function failureFieldsOf(
 /**
  * Report an event, and never let reporting break the thing it is reporting on — FR-721.
  *
- * The one call site a tool runner needs. A sink that throws is swallowed: a user whose
- * merge succeeded does not get an error because a measurement did not.
+ * `E & Safe<E>` is FR-720's guard at the call site, the same device `createError` uses: if
+ * the value passed carries a file name, file content, document metadata, a wide `string` or
+ * an `unknown` at any depth — including in a property the event type does not declare —
+ * the argument's type is `never` and the call does not compile.
+ *
+ * A sink that throws is swallowed: a user whose merge succeeded does not get an error
+ * because a measurement did not. Nothing is logged about it either; the only thing such a
+ * log line could carry is the sink's own message.
  */
-export function report(analytics: ToolAnalytics, event: ToolRunEvent): void {
+export function report<E extends AnalyticsEvent>(analytics: ToolAnalytics, event: E & Safe<E>): void {
   try {
     analytics(event);
   } catch {
-    // FR-721. Nothing is logged about it either: a log line here would be written on the
-    // failure path of the thing that watches failure paths, and the only information it
-    // could carry is the sink's own message.
+    // FR-721.
   }
 }
