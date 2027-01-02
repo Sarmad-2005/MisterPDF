@@ -68,6 +68,10 @@ export type { WorkbookRequest } from './office/workbook.js';
 export { workbookOf } from './office/workbook.js';
 
 export type { HtmlRenderer, RenderPageSize, RenderRequest, RenderSource } from './capabilities/html-renderer.js';
+// SEC-06's rule on an address, for a submission to be refused before it is queued. The same
+// rule the renderer applies to every request a page makes.
+export type { AddressRefusal } from './capabilities/address-policy.js';
+export { allowlistOf, refusalFor } from './capabilities/address-policy.js';
 
 export type { JobSandbox, SandboxJob, SandboxProgram } from './capabilities/job-sandbox.js';
 export { ECHO_PROGRAM, SCRATCH_INPUT, SCRATCH_OUTPUT } from './capabilities/job-sandbox.js';

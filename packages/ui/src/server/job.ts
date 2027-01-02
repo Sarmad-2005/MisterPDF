@@ -14,6 +14,9 @@
  * (INV-6), and a name that is never sent cannot end up in a proxy's log. The output name is
  * derived here from the original name, which never left.
  *
+ * Or, for HTML to PDF, a web address instead of a file (FR-207): the address alone, as the
+ * JSON body the API reads, and the server fetches the page.
+ *
  * ## Whose URLs are followed
  *
  * The server answers an upload with the status URL and the download URL. Each is followed
@@ -40,8 +43,18 @@ export interface JobResponse {
 /** The part of `fetch` this uses. */
 export type JobFetch = (
   url: string,
-  init: { readonly method: 'GET' | 'POST'; readonly body?: FormData; readonly signal: AbortSignal },
+  init: {
+    readonly method: 'GET' | 'POST';
+    readonly body?: FormData | string;
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly signal: AbortSignal;
+  },
 ) => Promise<JobResponse>;
+
+/** What a job is given: a file, or for an operation that renders one, a web address (FR-207). */
+export type ServerJobInput =
+  | { readonly kind: 'file'; readonly file: Blob }
+  | { readonly kind: 'address'; readonly url: string };
 
 /** Where a job has got to, for the progress the interface shows (UI-04, FR-224). */
 export type JobStage =
@@ -62,7 +75,7 @@ export interface ServerJobRequest {
   readonly apiOrigin: string;
   /** The operation, which is the tool's registry id. */
   readonly operation: string;
-  readonly file: Blob;
+  readonly input: ServerJobInput;
   readonly pollIntervalMs: number;
   /** How long to wait for the job, queue included, before giving up on it. */
   readonly waitMs: number;
@@ -152,6 +165,20 @@ function pagesOf(progress: unknown): { readonly done: number; readonly total: nu
   return { done, total };
 }
 
+/** The request body an input travels in: a one-part form for a file, JSON for an address. */
+function submission(input: ServerJobInput): {
+  readonly method: 'POST';
+  readonly body: FormData | string;
+  readonly headers?: Readonly<Record<string, string>>;
+} {
+  if (input.kind === 'address') {
+    return { method: 'POST', body: JSON.stringify({ url: input.url }), headers: { 'content-type': 'application/json' } };
+  }
+  const form = new FormData();
+  form.append(FILE_PART, input.file, SENT_NAME);
+  return { method: 'POST', body: form };
+}
+
 /** Run one job to its end. Never throws. */
 export async function runServerJob(request: ServerJobRequest): Promise<JobOutcome> {
   const now = request.now ?? Date.now;
@@ -164,7 +191,11 @@ export async function runServerJob(request: ServerJobRequest): Promise<JobOutcom
   /** A request that fails only by being aborted or by the network, each said as such. */
   async function send(
     url: string,
-    init: { readonly method: 'GET' | 'POST'; readonly body?: FormData },
+    init: {
+      readonly method: 'GET' | 'POST';
+      readonly body?: FormData | string;
+      readonly headers?: Readonly<Record<string, string>>;
+    },
     phase: 'upload' | 'status-poll' | 'download',
   ): Promise<JobResponse> {
     try {
@@ -178,9 +209,7 @@ export async function runServerJob(request: ServerJobRequest): Promise<JobOutcom
   try {
     // 1. Upload. The answer is the job and the two URLs, or a refusal with its reason.
     request.onStage({ stage: 'upload' });
-    const form = new FormData();
-    form.append(FILE_PART, request.file, SENT_NAME);
-    const submitted = await send(`${request.apiOrigin}/v1/operations/${request.operation}`, { method: 'POST', body: form }, 'upload');
+    const submitted = await send(`${request.apiOrigin}/v1/operations/${request.operation}`, submission(request.input), 'upload');
     if (submitted.status !== ACCEPTED) throw failed(await refusalOf(submitted));
     const answer = await bodyOf(submitted);
     const job = answer?.['job'] as { readonly statusUrl?: unknown } | undefined;

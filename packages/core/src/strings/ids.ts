@@ -248,6 +248,17 @@ export type UiStringId =
   | 'job.stage.download'
   | 'job.stage.pages'
   | 'job.cancelled'
+  // The other ways the upload island takes an input, where a tool's mount offers them
+  // (FR-207): markup pasted in, or a web address. They name the input, never the operation.
+  | 'upload.mode.heading'
+  | 'upload.mode.file'
+  | 'upload.mode.markup'
+  | 'upload.mode.address'
+  | 'upload.markup.label'
+  | 'upload.markup.hint.none'
+  | 'upload.markup.hint.sites'
+  | 'upload.address.label'
+  | 'upload.address.hint'
   // The overlay positioner (FR-107 to FR-110). Four tools put something onto a page and all
   // four ask where, with the same controls: a picture of the page, nine points to anchor to,
   // two offsets, and the three ways a mark is drawn. Every word here describes the control

@@ -658,6 +658,20 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = Object.freeze([
     outputShape: 'one-document',
     structuredDataType: 'WebApplication',
   }),
+  // FR-207: HTML in — a file, pasted markup, or the address of a page — and a PDF out. The
+  // route offers an address only on a deployment whose allowlist names a site (SEC-06), and
+  // says which; the file is what the registry knows about, since an address is not a format.
+  Object.freeze({
+    id: 'html-to-pdf',
+    path: '/html-to-pdf',
+    category: 'convert',
+    tier: 'server',
+    acceptedFormats: Object.freeze<FormatId[]>(['html']),
+    minimumDocuments: 1,
+    maximumDocuments: 1,
+    outputShape: 'one-document',
+    structuredDataType: 'WebApplication',
+  }),
 ]);
 
 /**

@@ -8,6 +8,7 @@ import path from 'node:path';
 
 import { apiConfig, type ApiConfig } from '@misterpdf/config/api';
 import {
+  ChromiumHtmlRenderer,
   ContainerJobSandbox,
   ContainerLauncher,
   DoclingLayoutEngine,
@@ -34,6 +35,7 @@ export function jobService(): JobService {
     retentionMs: config.retentionMs,
     conversionsPerIpPerDay: config.conversionsPerIpPerDay,
     decompression: config.decompression,
+    renderAllowedHosts: config.engines.htmlRenderAllowedHosts,
   });
 }
 
@@ -93,6 +95,13 @@ export function engines(): Engines {
       executable: config.engines.layoutBinary,
       maxPages: { tables: config.engines.layoutMaxPages, reflow: config.engines.reflowMaxPages },
       threads: Math.ceil(config.engines.layoutCpuMillis / MILLIS_PER_CORE),
+    }),
+    renderer: new ChromiumHtmlRenderer({
+      ...common,
+      executable: config.engines.htmlRenderBinary,
+      allowedHosts: config.engines.htmlRenderAllowedHosts,
+      maxFetchBytes: config.engines.htmlRenderMaxFetchBytes,
+      maxRequests: config.engines.htmlRenderMaxRequests,
     }),
     ocrLanguages: config.engines.ocrLanguages,
   };

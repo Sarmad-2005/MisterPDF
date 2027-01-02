@@ -26,11 +26,11 @@
  * record accounts for.
  */
 
-import { mkdir, open, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { createError, type ErrorKind, type FormatId, type ToolError } from '@misterpdf/core';
-import { SCRATCH_INPUT, SCRATCH_OUTPUT, type JobSandbox } from '@misterpdf/engines';
+import { SCRATCH_INPUT, SCRATCH_OUTPUT, allowlistOf, refusalFor, type JobSandbox } from '@misterpdf/engines';
 
 import { inspectUpload, type DecompressionLimits } from '../../intake/inspect.js';
 import { digest, isDownloadToken, isJobId, newDownloadToken, newJobId } from './identifiers.js';
@@ -48,6 +48,13 @@ export interface JobServiceSettings {
   /** FR-228: the default. An operator setting in the store overrides it at runtime. */
   readonly conversionsPerIpPerDay: number;
   readonly decompression: DecompressionLimits;
+  /**
+   * The hosts an address may name (`ENGINE_HTML_RENDER_ALLOWED_HOSTS`, SEC-06), so an address
+   * the renderer would refuse is refused at submission rather than after a wait in the queue.
+   * The renderer checks again, on every request the page makes: this is the early answer,
+   * not the guard.
+   */
+  readonly renderAllowedHosts: readonly string[];
   /** The clock. The suites move it; nothing else does. */
   readonly now?: () => number;
 }
@@ -77,15 +84,36 @@ export interface Submission {
   readonly downloadToken: string;
 }
 
-export interface SubmitRequest {
+interface SubmitBase {
   readonly operation: string;
   /** Who is asking, already reduced to the unit the quota counts (FR-228). */
   readonly client: string;
+}
+
+/** A file to convert. */
+export interface UploadSubmission extends SubmitBase {
   /** The file's bytes as they arrive. Iterated once; abandoned when the cap is reached. */
   readonly content: AsyncIterable<Uint8Array>;
   /** What the request said its body would be, if it said. Only used to state a refused size. */
   readonly declaredBytes?: number;
+  readonly address?: never;
 }
+
+/** A web address to render, for an operation that takes one (FR-207). */
+export interface AddressSubmission extends SubmitBase {
+  readonly address: string;
+  readonly content?: never;
+}
+
+export type SubmitRequest = UploadSubmission | AddressSubmission;
+
+/**
+ * Where an address job's address is kept: in the job's own directory, beside where an upload
+ * would be, so it is deleted with the job by every path that deletes a job's files (FR-225,
+ * FR-226) — and never in the job store, which outlives the files. A job has exactly one of
+ * this and `SCRATCH_INPUT`.
+ */
+export const SCRATCH_ADDRESS = 'address.txt'; // config-exempt: a file name inside the job's directory, not a tunable
 
 export interface ClaimedJob {
   readonly id: string;
@@ -166,7 +194,7 @@ export class JobService {
     }
 
     const cap = this.settings.maxUploadBytes;
-    if (request.declaredBytes !== undefined && request.declaredBytes > cap) {
+    if (request.content !== undefined && request.declaredBytes !== undefined && request.declaredBytes > cap) {
       this.store.refundQuota(client, day);
       return refused(createError('FileTooLarge', { limitBytes: cap, actualBytes: request.declaredBytes }));
     }
@@ -179,7 +207,10 @@ export class JobService {
     const lifetime = this.settings.jobTimeoutMs + this.settings.jobLeaseGraceMs + this.settings.retentionMs;
     this.store.insertReceiving({ id, operation: operation.id, downloadHash: digest(token), createdAt: now, purgeAt: now + lifetime });
 
-    const outcome = await this.receive(id, request, cap, operation);
+    const outcome =
+      request.address === undefined
+        ? await this.receive(id, request, cap, operation)
+        : await this.receiveAddress(id, request.address, operation);
     if (!outcome.ok) {
       await this.discard(id);
       this.store.refundQuota(client, day);
@@ -192,8 +223,25 @@ export class JobService {
     return ok({ job: this.view(id), downloadToken: token });
   }
 
+  /**
+   * Keep an address for an operation that renders one, once SEC-06's rule on the address
+   * itself allows it. What it resolves to, and everything the page asks for, is the
+   * renderer's to check when it runs: a name's answer now says nothing about its answer then.
+   */
+  private async receiveAddress(id: string, address: string, operation: Operation): Promise<Result<FormatId>> {
+    if (operation.takesAddress !== true) return refused(createError('InvalidInput', { expectation: 'file-selection' }));
+    if (refusalFor(address, allowlistOf(this.settings.renderAllowedHosts)) !== undefined) {
+      return refused(createError('InvalidInput', { expectation: 'web-address' }));
+    }
+    const scratch = this.scratchOf(id);
+    await mkdir(this.jobsDir, { recursive: true, mode: 0o700 });
+    await mkdir(scratch, { mode: 0o700 });
+    await writeFile(path.join(scratch, SCRATCH_ADDRESS), address, { mode: 0o600, flag: 'wx' });
+    return ok('html');
+  }
+
   /** Write the upload under the cap, then inspect it. The format, or why it was refused. */
-  private async receive(id: string, request: SubmitRequest, cap: number, operation: Operation): Promise<Result<FormatId>> {
+  private async receive(id: string, request: UploadSubmission, cap: number, operation: Operation): Promise<Result<FormatId>> {
     const scratch = this.scratchOf(id);
     await mkdir(this.jobsDir, { recursive: true, mode: 0o700 });
     await mkdir(scratch, { mode: 0o700 });

@@ -25,12 +25,18 @@ export interface JobView {
 }
 
 export interface JobsPort {
-  submit(request: {
-    readonly operation: string;
-    readonly client: string;
-    readonly content: AsyncIterable<Uint8Array>;
-    readonly declaredBytes?: number;
-  }): Promise<Result<{ readonly job: JobView; readonly downloadToken: string }>>;
+  /** A file, or for an operation that renders one, a web address (FR-207). */
+  submit(
+    request:
+      | {
+          readonly operation: string;
+          readonly client: string;
+          readonly content: AsyncIterable<Uint8Array>;
+          readonly declaredBytes?: number;
+          readonly address?: never;
+        }
+      | { readonly operation: string; readonly client: string; readonly address: string; readonly content?: never },
+  ): Promise<Result<{ readonly job: JobView; readonly downloadToken: string }>>;
 
   status(id: string): Result<JobView>;
 

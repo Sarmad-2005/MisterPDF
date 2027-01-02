@@ -19,7 +19,8 @@
  * with the layout engine recognising the tables in place of the converter, and the workbook
  * written here rather than by an engine (FR-203). PDF to Word is four: properties, the scan
  * check, the layout engine's reflow, and the converter's import of it (FR-201). Repair is one:
- * the structure engine's rebuild (FR-210).
+ * the structure engine's rebuild (FR-210). HTML to PDF is two: the render, whose requests
+ * the renderer checks one by one under the same deadline, and the provenance removal (FR-207).
  */
 
 import { readFile, writeFile } from 'node:fs/promises';
@@ -35,6 +36,8 @@ import {
   type DocumentConverter,
   type EngineCall,
   type EngineProgress,
+  type HtmlRenderer,
+  type RenderSource,
   type OfficeFormat,
   type JobSandbox,
   type LayoutReader,
@@ -46,7 +49,7 @@ import {
   type ScannedPage,
 } from '@misterpdf/engines';
 
-import type { ClaimedJob, JobService } from './service.js';
+import { SCRATCH_ADDRESS, type ClaimedJob, type JobService } from './service.js';
 
 /** The engines a worker runs jobs with. On a server, every one starts its programs in containers. */
 export interface Engines {
@@ -58,6 +61,8 @@ export interface Engines {
   readonly rasterizer: PageRasterizer;
   /** Recognises a document's tables and reflows it, for PDF to Excel and PDF to Word (FR-203, FR-201). */
   readonly layout: LayoutReader;
+  /** Renders pasted markup or a web page, fetching only what SEC-06 allows (FR-207). */
+  readonly renderer: HtmlRenderer;
   /** What every scanned page is recognised in (`ENGINE_OCR_LANGUAGES`, FR-208). */
   readonly ocrLanguages: readonly RecognitionLanguage[];
 }
@@ -284,6 +289,35 @@ async function pdfToSpreadsheet(engines: Engines, job: ClaimedJob, call: EngineC
   return COMPLETED;
 }
 
+/**
+ * HTML to PDF: the job's address, or its markup, printed by the renderer; then what the
+ * browser wrote about itself removed (FR-207, FR-801). The address was checked at submission
+ * and is checked again, with everything the page asks for, by the renderer.
+ */
+async function htmlToPdf(engines: Engines, job: ClaimedJob, call: EngineCall): Promise<Ending> {
+  const source = await renderSourceOf(job);
+  const rendered = await engines.renderer.render(
+    { source, pageSize: 'a4', orientation: 'portrait', backgrounds: true },
+    call,
+  );
+  if (rendered.status !== 'completed') return rendered;
+  const clean = await engines.structure.removeProvenance({ document: rendered.value }, call);
+  if (clean.status !== 'completed') return clean;
+  await writeFile(path.join(job.scratch, SCRATCH_OUTPUT), clean.value, { mode: 0o600 });
+  return COMPLETED;
+}
+
+/** The address the job was given, if it was given one; otherwise its upload, as markup. */
+async function renderSourceOf(job: ClaimedJob): Promise<RenderSource> {
+  try {
+    return { kind: 'address', url: await readFile(path.join(job.scratch, SCRATCH_ADDRESS), 'utf8') };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  const markup = await readFile(path.join(job.scratch, SCRATCH_INPUT));
+  return { kind: 'markup', html: new TextDecoder('utf-8').decode(markup) };
+}
+
 function execute(engines: Engines, job: ClaimedJob, call: EngineCall, report: Report): Promise<Ending> {
   const { execution } = job.operation;
   switch (execution.kind) {
@@ -301,6 +335,8 @@ function execute(engines: Engines, job: ClaimedJob, call: EngineCall, report: Re
       return pdfToWord(engines, job, call);
     case 'repair-pdf':
       return repairPdf(engines, job, call);
+    case 'html-to-pdf':
+      return htmlToPdf(engines, job, call);
     default: {
       // A kind added to `Execution` without a case here does not compile. At runtime,
       // `runJob` records the throw as `Internal`.

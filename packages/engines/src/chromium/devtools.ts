@@ -4,7 +4,7 @@
  * The protocol is JSON messages, each terminated by a NUL byte, written to the browser on
  * file descriptor 3 and read from it on file descriptor 4 when it is started with
  * `--remote-debugging-pipe`. That is the whole transport. It is written here rather than
- * taken from an automation library because the adapter needs six commands and two events,
+ * taken from an automation library because the adapter needs a handful of commands and three events,
  * and because a pipe, unlike the usual debugging port, is not something any other process
  * on the host can connect to: a renderer handling hostile markup should not be steerable
  * by whatever else shares its machine.
@@ -39,12 +39,19 @@ interface Waiter {
   readonly reject: (error: Error) => void;
 }
 
+interface Listener {
+  readonly method: string;
+  readonly sessionId: string | undefined;
+  readonly handle: (params: Params) => void;
+}
+
 const MESSAGE_END = 0;
 
 export class DevToolsPipe {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private waiters: Waiter[] = [];
+  private listeners: Listener[] = [];
   private buffered: Buffer = Buffer.alloc(0);
   private closed = false;
 
@@ -80,6 +87,19 @@ export class DevToolsPipe {
     });
   }
 
+  /**
+   * Call `handle` for every event with this name in this session, until the returned
+   * function is called or the pipe closes. For events that recur — a paused request — where
+   * `next` would miss whichever arrived between one wait and the next.
+   */
+  on(method: string, sessionId: string | undefined, handle: (params: Params) => void): () => void {
+    const listener: Listener = { method, sessionId, handle };
+    if (!this.closed) this.listeners.push(listener);
+    return () => {
+      this.listeners = this.listeners.filter((candidate) => candidate !== listener);
+    };
+  }
+
   private receive(chunk: Buffer): void {
     this.buffered = Buffer.concat([this.buffered, chunk]);
     let end = this.buffered.indexOf(MESSAGE_END);
@@ -112,6 +132,11 @@ export class DevToolsPipe {
     );
     this.waiters = this.waiters.filter((waiter) => !matching.includes(waiter));
     for (const waiter of matching) waiter.resolve(message.params ?? {});
+    for (const listener of this.listeners) {
+      if (listener.method === message.method && listener.sessionId === message.sessionId) {
+        listener.handle(message.params ?? {});
+      }
+    }
   }
 
   private close(): void {
@@ -121,5 +146,6 @@ export class DevToolsPipe {
     this.pending.clear();
     for (const waiter of this.waiters) waiter.reject(new Error('devtools-pipe-closed'));
     this.waiters = [];
+    this.listeners = [];
   }
 }

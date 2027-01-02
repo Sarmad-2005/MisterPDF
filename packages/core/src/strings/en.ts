@@ -285,6 +285,18 @@ export const en: StringCatalogue = Object.freeze({
   // Not "your files are unchanged": the upload has happened. What is true is that nothing
   // more will come of it, and that the server deletes it on its own schedule (FR-226).
   'job.cancelled': 'Stopped. Your uploaded file will be deleted from our server shortly.',
+  // Said plainly, because it decides what the PDF looks like: a page's pictures, styles and
+  // fonts are fetched only from the sites listed, and never from anywhere else (SEC-06).
+  'upload.mode.heading': 'What to convert',
+  'upload.mode.file': 'A file',
+  'upload.mode.markup': 'Pasted HTML',
+  'upload.mode.address': 'A web address',
+  'upload.markup.label': 'Paste or type the HTML',
+  'upload.markup.hint.none': 'Pictures, styles and fonts it links to on the web are left out.',
+  'upload.markup.hint.sites':
+    'Pictures, styles and fonts it links to are included only from {sites}. Anything else is left out.',
+  'upload.address.label': 'Address of the page',
+  'upload.address.hint': 'Pages can be converted from {sites}.',
 
   // Results (UI-05). The heading and the sentence about what came out are per tool; these
   // are the controls.
@@ -1552,6 +1564,35 @@ export const en: StringCatalogue = Object.freeze({
   'tool.repair-pdf.faq.3.answer':
     'Not yet. Unlock it first with Unlock PDF, then repair the unlocked copy.',
 
+  // FR-207. Which sites a page may come from is the operator's list, and the copy says that a
+  // page's links elsewhere are left out rather than promising a faithful copy of any page.
+  'tool.html-to-pdf.title': 'HTML to PDF: convert a web page or HTML online, free | MisterPDF',
+  'tool.html-to-pdf.meta-description':
+    'Turn HTML into a PDF: paste it, upload an HTML file, or give the address of a page. Free, no sign-up, and nothing is kept after.',
+  'tool.html-to-pdf.heading': 'HTML to PDF',
+  'tool.html-to-pdf.summary': 'Turn HTML, or a web page, into a PDF you can keep, print or send.',
+  'tool.html-to-pdf.action': 'Convert to PDF',
+  'tool.html-to-pdf.steps.heading': 'How to turn HTML into a PDF',
+  'tool.html-to-pdf.steps.1': 'Paste the HTML, choose an HTML file, or enter the address of the page.',
+  'tool.html-to-pdf.steps.2':
+    'Press Convert to PDF. The page is drawn on our server, the way a browser would print it.',
+  'tool.html-to-pdf.steps.3': 'Download the PDF. What you sent is deleted from our server as you do.',
+  'tool.html-to-pdf.about.heading': 'About converting HTML to PDF',
+  'tool.html-to-pdf.about.body':
+    'A browser on our server opens the page and prints it to A4, with its colours and background pictures, as you would from your own browser. A page that sets its own paper size keeps it. Pictures, styles and fonts the page links to are fetched only from the sites this tool lists, and never from private networks; anything else is left out, so a page that relies on other sites may look plainer than it does on screen.',
+  'tool.html-to-pdf.privacy.heading': 'What happens to what you send',
+  'tool.html-to-pdf.privacy.body':
+    'Drawing a page needs a full browser, so this tool sends your HTML, or the address, to our server. It is drawn in a sealed space with no internet access of its own, and deleted as soon as you download the PDF. If you never download it, an automatic sweep deletes it anyway. We never keep a copy.',
+  'tool.html-to-pdf.faq.heading': 'Questions',
+  'tool.html-to-pdf.faq.1.question': 'Which web pages can I convert by address?',
+  'tool.html-to-pdf.faq.1.answer':
+    'Pages on the sites listed beside the address box. Other sites, and addresses inside private networks, are refused. To convert a page from anywhere else, save it from your browser as an HTML file and upload that.',
+  'tool.html-to-pdf.faq.2.question': 'Why are some pictures missing from my PDF?',
+  'tool.html-to-pdf.faq.2.answer':
+    'Because they are on a site this tool does not fetch from. Pictures written into the HTML itself, as data, are always kept.',
+  'tool.html-to-pdf.faq.3.question': 'How much HTML can I convert?',
+  'tool.html-to-pdf.faq.3.answer': 'Up to {uploadLimit}, pasted or as a file.',
+
   // FR-203. The SRS marks this the weakest conversion of the set, and the copy says so: a PDF
   // does not record its tables, so they are recognised, and recognition can miss. The route
   // sets that expectation before the upload rather than after a disappointing download.
@@ -1840,6 +1881,12 @@ export const en: StringCatalogue = Object.freeze({
   'tool.pdf-to-word.ui.result.heading': 'Your Word document is ready. Read it through',
   'tool.pdf-to-word.ui.result.summary.one': 'Converted {count} PDF to Word.',
   'tool.pdf-to-word.ui.result.summary.other': 'Converted {count} PDFs to Word.',
+  'tool.html-to-pdf.ui.selection.heading': 'HTML to convert',
+  'tool.html-to-pdf.ui.progress.stage.process': 'Drawing the page',
+  'tool.html-to-pdf.ui.progress.stage.assemble': 'Writing the PDF',
+  'tool.html-to-pdf.ui.result.heading': 'Your PDF is ready',
+  'tool.html-to-pdf.ui.result.summary.one': 'Made {count} PDF.',
+  'tool.html-to-pdf.ui.result.summary.other': 'Made {count} PDFs.',
   'tool.repair-pdf.ui.selection.heading': 'PDF to repair',
   'tool.repair-pdf.ui.progress.stage.process': 'Finding every part of the file that is still whole',
   'tool.repair-pdf.ui.progress.stage.assemble': 'Writing the repaired PDF',

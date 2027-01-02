@@ -34,7 +34,7 @@
  * genuinely runtime-configurable. The client deadlines are not in that list.
  */
 
-import { requiredOrigin, requiredPositiveInteger } from './read.js';
+import { hostList, requiredOrigin, requiredPositiveInteger } from './read.js';
 
 /** Bytes in a megabyte, as the file-size limits are expressed. Decimal, matching how a
  * user reads "25MB" and how FR-221 and HW-02 are written. */
@@ -158,6 +158,14 @@ export interface ServerJobConfig {
    * job limit (FR-223) by as much waiting as the operator is prepared to ask of a visitor.
    */
   readonly waitMs: number;
+  /**
+   * The hosts HTML to PDF may render an address from (FR-207, SEC-06), so the route offers
+   * an address only where the API would take one, and names which sites it can render.
+   * Set it equal to `ENGINE_HTML_RENDER_ALLOWED_HOSTS`. Not a guard: the API refuses every
+   * address its own list does not allow, whatever this says, and a wider list here only
+   * moves the refusal to the server.
+   */
+  readonly renderAllowedHosts: readonly string[];
 }
 
 /** Configuration the browser tier obeys. */
@@ -245,6 +253,7 @@ function readWebConfig(): WebConfig {
       maxUploadBytes: requiredPositiveInteger('WEB_SERVER_MAX_UPLOAD_MB', BOUNDS.uploadMb) * BYTES_PER_MB,
       pollIntervalMs: requiredPositiveInteger('WEB_JOB_POLL_INTERVAL_MS', BOUNDS.pollMs),
       waitMs: requiredPositiveInteger('WEB_JOB_WAIT_TIMEOUT_MS', BOUNDS.jobWaitMs),
+      renderAllowedHosts: hostList('WEB_HTML_RENDER_ALLOWED_HOSTS'),
     }),
   });
 }

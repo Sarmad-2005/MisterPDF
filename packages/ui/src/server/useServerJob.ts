@@ -14,6 +14,7 @@ import {
   derivedName,
   extensionFor,
   stemOf,
+  type FileName,
   type FormatId,
   type OutputDocument,
   type RegisteredToolId,
@@ -21,7 +22,7 @@ import {
 } from '@misterpdf/core';
 
 import type { ReadableFile, UploadFile } from '../intake/accept.js';
-import { runServerJob, type JobFetch, type JobStage } from './job.js';
+import { runServerJob, type JobFetch, type JobStage, type ServerJobInput } from './job.js';
 
 /** The numbers a server-tier route is given, from configuration by way of the route. */
 export interface ServerJobSettings {
@@ -51,6 +52,11 @@ export interface ServerJob {
   readonly output: readonly OutputDocument[] | undefined;
   /** Start a run. Ignored unless the run is in `choosing`. */
   readonly start: (file: UploadFile<Blob & ReadableFile>) => void;
+  /**
+   * Start a run on a web address rather than a file, for an operation that renders one
+   * (FR-207). `name` is what the result is called; nothing about it is sent.
+   */
+  readonly startAddress: (url: string, name: FileName) => void;
   /** Stop waiting. The server deletes what it was sent on its own schedule (FR-226). */
   readonly cancel: () => void;
   readonly reset: () => void;
@@ -91,8 +97,8 @@ export function useServerJob(options: UseServerJobOptions): ServerJob {
     setCancelled(false);
   }, []);
 
-  const start = useCallback(
-    (file: UploadFile<Blob & ReadableFile>): void => {
+  const begin = useCallback(
+    (input: ServerJobInput, outputName: FileName): void => {
       setPhase((current) => {
         if (current !== 'choosing') return current;
         const abort = new AbortController();
@@ -105,7 +111,7 @@ export function useServerJob(options: UseServerJobOptions): ServerJob {
           fetch: options.fetch ?? platformFetch,
           apiOrigin: options.settings.apiOrigin,
           operation: options.tool,
-          file: file.file,
+          input,
           pollIntervalMs: options.settings.pollIntervalMs,
           waitMs: options.settings.waitMs,
           signal: abort.signal,
@@ -117,13 +123,7 @@ export function useServerJob(options: UseServerJobOptions): ServerJob {
           setStage(undefined);
           switch (outcome.status) {
             case 'completed':
-              setOutput([
-                {
-                  suggestedName: outputNameFor(file.name, options.acceptedFormats, options.outputFormat),
-                  bytes: asFileContent(outcome.bytes),
-                  format: options.outputFormat,
-                },
-              ]);
+              setOutput([{ suggestedName: outputName, bytes: asFileContent(outcome.bytes), format: options.outputFormat }]);
               setPhase('done');
               return;
             case 'aborted':
@@ -143,6 +143,17 @@ export function useServerJob(options: UseServerJobOptions): ServerJob {
     [options],
   );
 
+  const start = useCallback(
+    (file: UploadFile<Blob & ReadableFile>): void =>
+      begin({ kind: 'file', file: file.file }, outputNameFor(file.name, options.acceptedFormats, options.outputFormat)),
+    [begin, options],
+  );
+
+  const startAddress = useCallback(
+    (url: string, name: FileName): void => begin({ kind: 'address', url }, name),
+    [begin],
+  );
+
   const cancel = useCallback((): void => {
     controller.current?.abort();
   }, []);
@@ -155,6 +166,7 @@ export function useServerJob(options: UseServerJobOptions): ServerJob {
     cancelled,
     output,
     start,
+    startAddress,
     cancel,
     reset,
     clearOutcome,

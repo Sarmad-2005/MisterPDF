@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { requiredChoiceList, requiredOrigin, requiredPositiveInteger } from './read.js';
+import { hostList, requiredChoiceList, requiredOrigin, requiredPositiveInteger } from './read.js';
 
 const BOUNDS = { min: 1_000, max: 60_000 };
 const NAME = 'MISTERPDF_TEST_VARIABLE';
@@ -178,5 +178,36 @@ describe('requiredChoiceList', () => {
   it('rejects a list missing a language the requirement fixes', () => {
     set('eng');
     expect(read).toThrow(/must include urd/);
+  });
+});
+
+describe('hostList (SEC-06)', () => {
+  it('reads an absent or empty list as no hosts at all', () => {
+    set(undefined);
+    expect(hostList(NAME)).toEqual([]);
+    set('  ');
+    expect(hostList(NAME)).toEqual([]);
+  });
+
+  it('reads names and addresses, lower case, without a trailing dot or a repeat', () => {
+    set('Example.com., cdn.example.com,example.com,93.184.216.34,[2606:4700::1111]'); // config-exempt: SEC-06 test case, an allowlist entry the reader is asserted to accept
+    expect(hostList(NAME)).toEqual(['example.com', 'cdn.example.com', '93.184.216.34', '[2606:4700::1111]']); // config-exempt: SEC-06 test case, an allowlist entry the reader is asserted to accept
+  });
+
+  it.each([
+    ['a wildcard', '*.example.com', /wildcards are not allowed/],
+    ['a scheme', 'https://example.com', /no scheme, port or path/],
+    ['a port', 'example.com:8080', /no scheme, port or path/],
+    ['a path', 'example.com/reports', /no scheme, port or path/],
+    ['an empty entry', 'example.com,,other.example', /none empty/],
+    ['a space inside a name', 'exa mple.com', /no scheme, port or path/],
+  ])('refuses %s', (_case, value, message) => {
+    set(value);
+    expect(() => hostList(NAME)).toThrow(message);
+  });
+
+  it('does not quote the value it refused', () => {
+    set('https://secret.example');
+    expect(() => hostList(NAME)).toThrow(/^(?!.*secret)/);
   });
 });

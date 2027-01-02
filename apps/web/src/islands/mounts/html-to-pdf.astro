@@ -1,0 +1,38 @@
+---
+/**
+ * HTML to PDF's island, mounted — FR-207, FR-200, SEC-06, INV-5, D-15.
+ *
+ * A server-tier tool: the shared upload island, told which operation this is by the registry
+ * entry, how large an upload may be and where the API is by configuration, and that what
+ * comes back is a PDF. No worker, no engine and no output bound — the server produces one
+ * document per job.
+ *
+ * Two more ways in than the other server tools, because HTML need not arrive as a file:
+ * pasted into a box, and — only where the deployment names sites it renders from — the
+ * address of a page on one of them (SEC-06). The server checks the address, and every request
+ * the page makes, against its own list whatever this one says.
+ */
+import type { WebConfig } from '@misterpdf/config';
+import type { ToolRegistryEntry } from '@misterpdf/core';
+
+import { UploadTool } from '../UploadTool';
+
+interface Props {
+  readonly tool: ToolRegistryEntry;
+  readonly web: WebConfig;
+}
+
+const { tool, web } = Astro.props;
+---
+
+<UploadTool
+  client:load
+  toolId={tool.id}
+  acceptedFormats={tool.acceptedFormats}
+  maximumDocuments={tool.maximumDocuments}
+  outputFormat="pdf"
+  pasteMarkup
+  addressHosts={web.server.renderAllowedHosts}
+  maxUploadBytes={web.server.maxUploadBytes}
+  server={{ apiOrigin: web.server.apiOrigin, pollIntervalMs: web.server.pollIntervalMs, waitMs: web.server.waitMs }}
+/>

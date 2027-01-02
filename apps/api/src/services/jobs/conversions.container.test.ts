@@ -14,13 +14,23 @@
  */
 
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createError } from '@misterpdf/core';
-import { ALL_PERMISSIONS, DoclingLayoutEngine, LibreOfficeConverter, PdfiumRasterizer, QpdfStructureTool, TesseractOcrEngine } from '@misterpdf/engines';
+import {
+  ALL_PERMISSIONS,
+  ChromiumHtmlRenderer,
+  DoclingLayoutEngine,
+  LibreOfficeConverter,
+  PdfiumRasterizer,
+  QpdfStructureTool,
+  TesseractOcrEngine,
+} from '@misterpdf/engines';
 import {
   DAMAGE_TITLE,
   damagedPdf,
@@ -45,6 +55,7 @@ const structure = (await engineHosts('pdf-structure')).find((host) => host.name 
 const ocr = (await engineHosts('ocr')).find((host) => host.name === 'container');
 const raster = (await engineHosts('rasterize')).find((host) => host.name === 'container');
 const layout = (await engineHosts('layout-analysis')).find((host) => host.name === 'container');
+const browser = (await engineHosts('html-render')).find((host) => host.name === 'container');
 const available = office?.executable !== undefined && structure?.executable !== undefined;
 const recognisable = available && ocr?.executable !== undefined && raster?.executable !== undefined;
 const laidOut = available && layout?.executable !== undefined;
@@ -848,3 +859,152 @@ describe.skipIf(structure?.executable === undefined)('Repair PDF through the job
     expect((await read(output ?? fail())).pageCount).toBe(2);
   }, JOB_MS);
 });
+
+/*
+ * SEC-06 through the whole pipeline: submission, queue, worker, a real browser in a
+ * container, the egress guard, the structure engine. The test server stands in for the
+ * public internet and for the metadata service at once — every connection the guard allows
+ * is routed to it, whatever address it was checked against — so a request the guard wrongly
+ * allowed arrives there and is counted, rather than failing somewhere out of sight.
+ */
+const LOOPBACK = '127.0.0.1'; // config-exempt: SEC-06 test, where the test server listens
+const METADATA = '169.254.169.254'; // config-exempt: SEC-06 test, the cloud metadata address the guard must refuse
+const PUBLIC = '93.184.216.34'; // config-exempt: SEC-06 test, a public answer the test route sends to a local server
+
+describe.skipIf(browser?.executable === undefined || structure?.executable === undefined)(
+  'HTML to PDF through the job pipeline, the browser and the structure engine in containers (FR-207, SEC-06)',
+  () => {
+    const ALLOWED = ['public.example', 'internal.example', LOOPBACK, '10.0.0.1', '192.168.1.1', METADATA]; // config-exempt: SEC-06 test, an allowlist naming private addresses that must still be refused
+    const NAMES: Readonly<Record<string, readonly string[]>> = {
+      'public.example': [PUBLIC],
+      'internal.example': ['10.0.0.1'], // config-exempt: SEC-06 test, a private answer the guard must refuse
+    };
+    const PAGES: Readonly<Record<string, { status: number; headers: Record<string, string>; body: string }>> = {
+      '/report': {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+        body: '<!doctype html><title>Report</title><h1>quarterly figures</h1>',
+      },
+      '/redirect-to-metadata': { status: 302, headers: { location: `http://${METADATA}/latest/meta-data/` }, body: '' },
+    };
+
+    let workRoot = '';
+    let service: TestService;
+    let engines: Engines;
+    let server: Server;
+    let port = 0;
+    let paths: string[] = [];
+
+    beforeAll(async () => {
+      workRoot = mkdtempSync(path.join(tmpdir(), 'api-html-'));
+      server = createServer((request, response) => {
+        const requested = request.url ?? '';
+        paths.push(requested);
+        const page = PAGES[requested];
+        response.writeHead(page?.status ?? 404, page?.headers ?? {});
+        response.end(page?.body ?? '');
+      });
+      await new Promise<void>((resolve) => server.listen(0, LOOPBACK, resolve));
+      port = (server.address() as AddressInfo).port;
+      service = testService({ now: Date.now, jobTimeoutMs: JOB_MS, renderAllowedHosts: ALLOWED });
+      const common = { workRoot, timeoutMs: JOB_MS };
+      engines = fakeEngines({
+        structure: new QpdfStructureTool({ ...common, launcher: structure?.launcher(workRoot) ?? fail(), executable: structure?.executable ?? '' }),
+        renderer: new ChromiumHtmlRenderer({
+          ...common,
+          launcher: browser?.launcher(workRoot) ?? fail(),
+          executable: browser?.executable ?? '',
+          allowedHosts: ALLOWED,
+          maxFetchBytes: 20 * 1_000_000,
+          maxRequests: 200,
+          resolve: (host) => {
+            const found = NAMES[host];
+            return found === undefined ? Promise.reject(new Error('not-found')) : Promise.resolve(found);
+          },
+          route: () => ({ address: LOOPBACK, port }),
+        }),
+      });
+    });
+    afterAll(async () => {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      service.dispose();
+      rmSync(workRoot, { recursive: true, force: true });
+    });
+
+    function fail(): never {
+      throw new Error('no container host');
+    }
+
+    /** What the page asked for; the browser also asks every site for its icon. */
+    const pagePaths = (): string[] => paths.filter((requested) => requested !== '/favicon.ico');
+
+    type Submitted = { readonly address: string } | { readonly markup: string };
+
+    async function rendered(input: Submitted) {
+      paths = [];
+      const submitted = await service.jobs.submit(
+        'address' in input
+          ? { operation: 'html-to-pdf', client: CLIENT, address: input.address }
+          : { operation: 'html-to-pdf', client: CLIENT, content: pieces(Buffer.from(input.markup)) },
+      );
+      if (!submitted.ok) return { refused: submitted.error, error: undefined, output: undefined };
+      const job = service.jobs.claim('worker-a');
+      if (job === undefined) throw new Error('nothing to claim');
+      await runJob(service.jobs, engines, 'worker-a', job, JOB_MS);
+      const ended = service.jobs.status(job.id);
+      const download = await service.jobs.openDownload(submitted.value.downloadToken);
+      if (!download.ok || download.value.kind !== 'ready') {
+        return { refused: undefined, error: ended.ok && ended.value.status === 'failed' ? ended.value.error : undefined, output: undefined };
+      }
+      const output = new Uint8Array(readFileSync(download.value.file));
+      await download.value.release();
+      return { refused: undefined, error: undefined, output };
+    }
+
+    const refusedAddress = createError('InvalidInput', { expectation: 'web-address' });
+    const graph = (document: Uint8Array) =>
+      metadataGraph(structure?.launcher(workRoot) ?? fail(), structure?.executable ?? '', workRoot, document);
+
+    it('renders pasted markup to a PDF that says nothing about the browser (FR-801, FR-802)', async () => {
+      const { error, output } = await rendered({ markup: '<!doctype html><h1>pasted markup</h1>' });
+      expect(error).toBeUndefined();
+      expect(Buffer.from(output ?? fail()).subarray(0, 5).toString()).toBe('%PDF-');
+      const found = await graph(output ?? fail());
+      for (const entry of ['/Producer', '/Creator', '/CreationDate', '/ModDate']) expect(found.info ?? {}).not.toHaveProperty(entry);
+      expect(found.anyXmpStream).toBe(false);
+    }, JOB_MS);
+
+    it('renders an allowlisted public address, fetched through the guard', async () => {
+      const { error, output } = await rendered({ address: 'http://public.example/report' }); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      expect(error).toBeUndefined();
+      expect(Buffer.from(output ?? fail()).subarray(0, 5).toString()).toBe('%PDF-');
+      expect(pagePaths()).toEqual(['/report']);
+    }, JOB_MS);
+
+    it.each([
+      ['127.0.0.1', `http://${LOOPBACK}/`], // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      ['10.0.0.1', 'http://10.0.0.1/'], // config-exempt: SEC-06 test, a private address that must be refused
+      ['192.168.1.1', 'http://192.168.1.1/'], // config-exempt: SEC-06 test, a private address that must be refused
+      ['169.254.169.254', `http://${METADATA}/latest/meta-data/`], // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    ])('refuses %s at submission, though allowlisted, and nothing is queued or fetched', async (_case, address) => {
+      const { refused } = await rendered({ address });
+      expect(refused).toEqual(refusedAddress);
+      expect(service.jobs.claim('worker-a')).toBeUndefined();
+      expect(paths).toEqual([]);
+    }, JOB_MS);
+
+    it('fails the job of a public URL that 302-redirects to 169.254.169.254, which is never asked', async () => {
+      const { error, output } = await rendered({ address: 'http://public.example/redirect-to-metadata' }); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      expect(error).toEqual(refusedAddress);
+      expect(output).toBeUndefined();
+      expect(pagePaths()).toEqual(['/redirect-to-metadata']);
+    }, JOB_MS);
+
+    it('fails the job of a DNS name that resolves to a private address, and fetches nothing', async () => {
+      const { error, output } = await rendered({ address: 'http://internal.example/' }); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      expect(error).toEqual(refusedAddress);
+      expect(output).toBeUndefined();
+      expect(paths).toEqual([]);
+    }, JOB_MS);
+  },
+);

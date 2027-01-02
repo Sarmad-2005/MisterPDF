@@ -500,6 +500,8 @@ export class FakeLayoutReader implements LayoutReader {
 export class FakeHtmlRenderer implements HtmlRenderer {
   readonly capability = 'html-render' as const;
   private readonly allowlist: ReadonlySet<string>;
+  /** Every request it was handed, refused ones included, so a suite can see what it was asked. */
+  readonly requests: RenderRequest[] = [];
 
   constructor(private readonly options: FakeHtmlRendererOptions = {}) {
     this.allowlist = allowlistOf(options.allowedHosts ?? []);
@@ -510,6 +512,7 @@ export class FakeHtmlRenderer implements HtmlRenderer {
   }
 
   render(request: RenderRequest, call: EngineCall): Promise<EngineOutcome<Uint8Array>> {
+    this.requests.push(request);
     const refusal =
       request.source.kind === 'address' && refusalFor(request.source.url, this.allowlist) !== undefined
         ? createError('InvalidInput', { expectation: 'web-address' })

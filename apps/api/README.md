@@ -48,6 +48,7 @@ deadline whatever state it is in, plus anything no record accounts for (FR-225, 
 | `pdf-to-powerpoint` | pdf | FR-205. A PDF whose every page is a scan is refused as `scanned-document` |
 | `repair-pdf` | pdf | FR-210. qpdf rebuilds the cross-reference table and trailer and writes back every object it can read; where it had to invent the trailer, a second run gives it the `/Size` qpdf's writer leaves out. The document's own metadata is kept. Nothing to rebuild is `CorruptDocument` |
 | `pdf-to-excel` | pdf | FR-203. Docling, in the layout image (`ENGINE_LAYOUT_IMAGE`), recognises the tables, and the workbook is written in `packages/engines`. Refused as `scanned-document`, as `too-many-pages` past `ENGINE_LAYOUT_MAX_PAGES`, and as `no-tables` when none is found |
+| `html-to-pdf` | html, txt; or an address | FR-207. Chromium prints pasted markup, or the page at an address, and qpdf removes what the browser wrote about itself. Content cannot tell a fragment of markup from other text, so text is read as markup. See [HTML to PDF and SEC-06](#html-to-pdf-and-sec-06) |
 | `echo` | any document | Returns its input unchanged; proves the pipeline |
 
 A conversion is two engine calls, both within the job's 120 seconds (FR-223), each engine
@@ -64,13 +65,41 @@ converts it, and the adapter rewrites the office package it wrote. The core prop
 become exactly what the PDF said, because LibreOffice's PDF import drops them (FR-800).
 Its name, version and platform come out of the extended properties, its name comes out of
 the theme, and every ZIP entry's timestamp is set to the 1980 epoch instead of the moment
-of conversion (FR-801, FR-802). PDF to Word and PDF to Excel are not offered: see
-[OI-04](../../docs/OI-04-findings.md).
+of conversion (FR-801, FR-802). PDF to Word and PDF to Excel take the layout engine's
+reading of the PDF instead of LibreOffice's PDF import: see [OI-04](../../docs/OI-04-findings.md).
+
+### HTML to PDF and SEC-06
+
+An HTML-to-PDF tool that fetches what it is told to will be pointed at internal services and
+the cloud metadata address. So the renderer fetches by **allowlist**, never by blocklist:
+
+- `ENGINE_HTML_RENDER_ALLOWED_HOSTS` names the hosts, exactly. No wildcards, and empty — the
+  default — means nothing at all is fetched: markup still renders, without what it links to,
+  and no address is accepted.
+- An address is refused at submission, as `invalid_input` with `web-address`, unless it is
+  `http` or `https` with no credentials, its host is on the list, and the host is not a
+  private, loopback, link-local or otherwise non-public address — allowlisted or not.
+- The browser runs in a job container with no network, its own network stack pointed at
+  nothing. Every request a page makes — the page, everything it names, every redirect — is
+  paused over the DevTools pipe and handed to the egress guard
+  (`packages/engines/src/chromium/egress.ts`) outside the container. The guard checks the
+  address again, resolves the name itself, refuses it if any answer is non-public, and
+  connects to the address it checked, so a name cannot answer differently when the browser
+  connects (DNS rebinding). A redirect is passed back to the browser, whose next request is
+  checked like the first — a public page that redirects to `169.254.169.254` fails the job as
+  `invalid_input` with `web-address`, and the metadata address is never asked.
+- `GET` and `HEAD` only. No cookie or credential travels either way. What one render fetches
+  is bounded by `ENGINE_HTML_RENDER_MAX_FETCH_MB`, after decompression, and
+  `ENGINE_HTML_RENDER_MAX_REQUESTS`.
+
+The address is kept in the job's own directory, never in the job store, and is deleted with
+the job's files.
 
 ## HTTP
 
 ```
 POST /v1/operations/:op      multipart, one part named "file"  →  202 { job, downloadUrl }
+                             or, for html-to-pdf, JSON { "url": ... }
 GET  /v1/jobs/:id            → 200 { job: { status, position?, progress?, error? } }
 GET  /v1/downloads/:token    → 200 the output, once; 409 while not ready; 404 after
 ```
@@ -91,7 +120,7 @@ preflight from it gets `204`; any other origin gets no CORS headers, and the bro
 the answer from the page. Never `*`: a download link is a credential (FR-230). Programmatic
 callers send no `Origin` and are unaffected.
 
-The server-tier routes in `apps/web` (Word, Excel and PowerPoint to PDF) call these three
+The server-tier routes in `apps/web` call these three
 endpoints through `runServerJob` in `packages/ui`. Each route's id is the operation it
 submits to, and `services/jobs/operations.test.ts` fails if a registry entry and its
 operation disagree about the formats they accept.

@@ -65,6 +65,7 @@ interface EngineBinaries {
   readonly ocr: string;
   readonly rasterize: string;
   readonly layout: string;
+  readonly htmlRender: string;
   /** The image the layout program is in, where it has one of its own; else the sandbox's. */
   readonly layoutImage?: string;
 }
@@ -87,6 +88,9 @@ function standInEngines(directory: string): EngineBinaries {
     ocr: program('tesseract', 'tesseract 5.5.0 eng urd'),
     rasterize: program('misterpdf-pages', 'pypdfium2 5.16.1 (pdfium 8216)'),
     layout: program('misterpdf-layout', 'docling 2.159.2 (docling-core 2.110.0)'),
+    // Answers its version, and then cannot start outside a container: the worker reports that
+    // and runs every other operation, which is what these suites run.
+    htmlRender: program('chromium', 'Chromium 131.0.6778.85 built on Debian'),
   };
 }
 
@@ -132,6 +136,11 @@ function workerEnvironment(where: Deployment, runtime: string, image: string, bi
     ENGINE_LAYOUT_CPU_MILLIS: '1000',
     ENGINE_LAYOUT_MAX_PAGES: '15',
     ENGINE_LAYOUT_REFLOW_MAX_PAGES: '60',
+    ENGINE_HTML_RENDER: 'chromium',
+    ENGINE_HTML_RENDER_BINARY: binaries.htmlRender,
+    ENGINE_HTML_RENDER_ALLOWED_HOSTS: '',
+    ENGINE_HTML_RENDER_MAX_FETCH_MB: '20',
+    ENGINE_HTML_RENDER_MAX_REQUESTS: '200',
   };
 }
 
@@ -143,6 +152,7 @@ const settings = (where: Deployment): JobServiceSettings => ({
   retentionMs: 30 * 60_000,
   conversionsPerIpPerDay: 1_000,
   decompression: { maxBytes: 250_000_000, maxArchiveDepth: 3, maxArchiveEntries: 10_000, maxPdfNesting: 100 },
+  renderAllowedHosts: [],
 });
 
 function startWorkerProcess(where: Deployment, runtime: string, image: string, binaries: EngineBinaries): RunningProcess {
@@ -213,6 +223,7 @@ const structure = (await engineHosts('pdf-structure')).find((host) => host.name 
 const ocr = (await engineHosts('ocr')).find((host) => host.name === 'container');
 const rasterize = (await engineHosts('rasterize')).find((host) => host.name === 'container');
 const layout = (await engineHosts('layout-analysis')).find((host) => host.name === 'container');
+const htmlRender = (await engineHosts('html-render')).find((host) => host.name === 'container');
 const runtimeDir = mkdtempSync(path.join(tmpdir(), 'api-workers-runtime-'));
 roots.push(runtimeDir);
 const runtime = await usableSandboxRuntime(runtimeDir);
@@ -222,6 +233,7 @@ const realEngines =
   ocr?.executable === undefined ||
   rasterize?.executable === undefined ||
   layout?.executable === undefined ||
+  htmlRender?.executable === undefined ||
   runtime === undefined
     ? undefined
     : {
@@ -230,6 +242,7 @@ const realEngines =
         ocr: ocr.executable,
         rasterize: rasterize.executable,
         layout: layout.executable,
+        htmlRender: htmlRender.executable,
         layoutImage: TEST_LAYOUT_IMAGE,
       };
 

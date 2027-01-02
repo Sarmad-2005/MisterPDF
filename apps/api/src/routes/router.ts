@@ -1,7 +1,8 @@
 /**
  * The server tier's HTTP surface — CI-02, CI-06, FR-222, FR-230.
  *
- *   POST /v1/operations/:operation   a multipart upload with one part named `file`;
+ *   POST /v1/operations/:operation   a multipart upload with one part named `file`, or for an
+ *                                    operation that renders one, `{"url": ...}` as JSON;
  *                                    202 with the job, its status URL and its download URL
  *   GET  /v1/jobs/:id                the job's status (CI-04), with its queue position
  *   GET  /v1/downloads/:token        the output, once; then 404 for ever
@@ -15,6 +16,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { createError, en, mediaTypeFor, toApiPayload } from '@misterpdf/core';
 
+import { addressIn, isAddressBody } from './address.js';
 import { chunksOf } from './body.js';
 import { clientUnit } from './client-address.js';
 import type { JobsPort, JobView } from './jobs-port.js';
@@ -77,8 +79,10 @@ export function createRouter(jobs: JobsPort, settings: RouterSettings) {
 
   async function submit(request: IncomingMessage, response: ServerResponse, operation: string): Promise<void> {
     closeAfter(request, response);
-    const boundary = boundaryOf(request.headers['content-type']);
-    if (boundary === undefined) {
+    const contentType = request.headers['content-type'];
+    const addressed = isAddressBody(contentType);
+    const boundary = addressed ? undefined : boundaryOf(contentType);
+    if (!addressed && boundary === undefined) {
       refusal(response, createError('InvalidInput', { expectation: 'file-selection' }));
       return;
     }
@@ -87,13 +91,23 @@ export function createRouter(jobs: JobsPort, settings: RouterSettings) {
       refusal(response, createError('Internal', {}));
       return;
     }
-    const length = Number(request.headers['content-length']);
-    const result = await jobs.submit({
-      operation,
-      client,
-      content: filePart(chunksOf(request), boundary),
-      ...(Number.isSafeInteger(length) && length > 0 ? { declaredBytes: length } : {}),
-    });
+    let result: Awaited<ReturnType<JobsPort['submit']>>;
+    if (addressed) {
+      const address = await addressIn(chunksOf(request));
+      if (address === undefined) {
+        refusal(response, createError('InvalidInput', { expectation: 'web-address' }));
+        return;
+      }
+      result = await jobs.submit({ operation, client, address });
+    } else {
+      const length = Number(request.headers['content-length']);
+      result = await jobs.submit({
+        operation,
+        client,
+        content: filePart(chunksOf(request), boundary ?? ''),
+        ...(Number.isSafeInteger(length) && length > 0 ? { declaredBytes: length } : {}),
+      });
+    }
     if (!result.ok) {
       refusal(response, result.error);
       return;

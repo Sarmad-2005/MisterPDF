@@ -14,7 +14,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createError, en, toApiPayload } from '@misterpdf/core';
-import { FakeDocumentConverter } from '@misterpdf/engines/fakes';
+import { FakeDocumentConverter, FakeHtmlRenderer } from '@misterpdf/engines/fakes';
 
 import { startWorker, type Engines, type RunningWorker } from '../services/jobs/worker.js';
 import { docx, pdf } from '../testing/documents.js';
@@ -35,11 +35,12 @@ interface Running {
 let running: Running | undefined;
 
 async function serve(
-  options: { work?: boolean; maxUploadBytes?: number; quota?: number; engines?: Engines } = {},
+  options: { work?: boolean; maxUploadBytes?: number; quota?: number; engines?: Engines; renderAllowedHosts?: readonly string[] } = {},
 ): Promise<Running> {
   const service = testService({
     maxUploadBytes: options.maxUploadBytes ?? 1_000_000,
     conversionsPerIpPerDay: options.quota ?? 20,
+    renderAllowedHosts: options.renderAllowedHosts ?? [],
     now: Date.now,
   });
   const route = createRouter(service.jobs, { publicOrigin: PUBLIC_ORIGIN, trustedProxyHops: 0, allowedOrigins: [SITE_ORIGIN] });
@@ -80,6 +81,10 @@ async function until<T>(read: () => Promise<T>, done: (value: T) => boolean): Pr
   }
   throw new Error('timed out waiting');
 }
+
+/** The published error payload of a refused request (CI-08). */
+const refusal = async (response: Response) =>
+  ((await response.json()) as { error: { code: string; message: string; detail: Record<string, unknown> } }).error;
 
 describe('the echo pipeline over HTTP', () => {
   it('accepts, queues, completes, and downloads exactly once (FR-222, FR-230)', async () => {
@@ -123,9 +128,6 @@ describe('the echo pipeline over HTTP', () => {
 });
 
 describe('refusals, each with a stable code and a plain message (CI-08, UI-10)', () => {
-  const refusal = async (response: Response) =>
-    ((await response.json()) as { error: { code: string; message: string; detail: Record<string, unknown> } }).error;
-
   it('refuses an upload over the cap with 413 and the limit stated (FR-221)', async () => {
     const server = await serve({ maxUploadBytes: 50_000 });
     const response = await fetch(`${server.base}/v1/operations/echo`, { method: 'POST', body: form(new Uint8Array(200_000)) });
@@ -175,6 +177,85 @@ describe('refusals, each with a stable code and a plain message (CI-08, UI-10)',
     const server = await serve();
     expect((await fetch(`${server.base}/v1/operations/teleport`, { method: 'POST', body: form(pdf()) })).status).toBe(400);
     expect((await fetch(`${server.base}/v1/jobs/${'A'.repeat(22)}`)).status).toBe(404);
+  });
+});
+
+describe('an address to render, over HTTP (FR-207, SEC-06)', () => {
+  const asJson = (body: unknown): RequestInit => ({
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  it('accepts an allowlisted address as JSON, renders it, and delivers a PDF', async () => {
+    const renderer = new FakeHtmlRenderer({ allowedHosts: ['public.example'] });
+    const server = await serve({ renderAllowedHosts: ['public.example'], engines: fakeEngines({ renderer }) });
+    const response = await fetch(`${server.base}/v1/operations/html-to-pdf`, asJson({ url: 'https://public.example/report' })); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    expect(response.status).toBe(202);
+    const submitted = (await response.json()) as { job: { statusUrl: string }; downloadUrl: string };
+    await until(
+      async () => (await (await fetch(local(server, submitted.job.statusUrl))).json()) as { job: { status: string } },
+      (body) => body.job.status === 'completed',
+    );
+    const download = await fetch(local(server, submitted.downloadUrl));
+    expect(download.headers.get('content-type')).toBe('application/pdf');
+    expect(Buffer.from(await download.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
+    expect(renderer.requests.map((request) => request.source)).toEqual([{ kind: 'address', url: 'https://public.example/report' }]); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    // The address went with the job's files, once the download was delivered (FR-225).
+    const jobs = path.join(server.service.settings.workDir, 'jobs');
+    await until(async () => (existsSync(jobs) ? readdirSync(jobs) : []), (left) => left.length === 0);
+  });
+
+  it.each([
+    ['127.0.0.1', 'http://127.0.0.1/'], // config-exempt: SEC-06 test, a loopback address the API must refuse
+    ['10.0.0.1', 'http://10.0.0.1/'], // config-exempt: SEC-06 test, a private address the API must refuse
+    ['192.168.1.1', 'http://192.168.1.1/'], // config-exempt: SEC-06 test, a private address the API must refuse
+    ['169.254.169.254', 'http://169.254.169.254/latest/meta-data/'], // config-exempt: SEC-06 test, the metadata address the API must refuse
+  ])('refuses %s with 400 and a stable code, even when it is allowlisted (SEC-06)', async (host, url) => {
+    const server = await serve({ work: false, renderAllowedHosts: [host] });
+    const response = await fetch(`${server.base}/v1/operations/html-to-pdf`, asJson({ url }));
+    expect(response.status).toBe(400);
+    expect(await refusal(response)).toMatchObject({ code: 'invalid_input', detail: { expectation: 'web-address' } });
+  });
+
+  it.each([
+    ['a body that is not JSON', 'https://public.example/'], // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    ['a body with anything but the address', { url: 'https://public.example/', pageSize: 'a4' }], // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    ['an address that is not a string', { url: 7 }],
+    ['an empty address', { url: '  ' }],
+    ['an address longer than any URL is', { url: `https://public.example/${'a'.repeat(8_001)}` }], // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+  ])('refuses %s', async (_case, body) => {
+    const server = await serve({ work: false, renderAllowedHosts: ['public.example'] });
+    const response = await fetch(`${server.base}/v1/operations/html-to-pdf`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+    expect(response.status).toBe(400);
+    expect(await refusal(response)).toMatchObject({ code: 'invalid_input', detail: { expectation: 'web-address' } });
+  });
+
+  it('refuses an address sent to an operation that takes a file', async () => {
+    const server = await serve({ work: false, renderAllowedHosts: ['public.example'] });
+    const response = await fetch(`${server.base}/v1/operations/word-to-pdf`, asJson({ url: 'https://public.example/' })); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    expect(response.status).toBe(400);
+    expect(await refusal(response)).toMatchObject({ code: 'invalid_input', detail: { expectation: 'file-selection' } });
+  });
+
+  it('accepts pasted markup as an upload, like any other file', async () => {
+    const renderer = new FakeHtmlRenderer();
+    const server = await serve({ engines: fakeEngines({ renderer }) });
+    const markup = new TextEncoder().encode('<!doctype html><h1>pasted</h1>');
+    const response = await fetch(`${server.base}/v1/operations/html-to-pdf`, {
+      method: 'POST',
+      body: form(markup, 'page.html', 'text/html'),
+    });
+    expect(response.status).toBe(202);
+    await until(
+      () => Promise.resolve(renderer.requests.length),
+      (count) => count === 1,
+    );
+    expect(renderer.requests[0]?.source.kind).toBe('markup');
   });
 });
 

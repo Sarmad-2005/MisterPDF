@@ -5,13 +5,24 @@
  * container, is `conversions.container.test.ts`.
  */
 
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createError } from '@misterpdf/core';
 import type { DocumentConverter, EngineOutcome, W3cDate } from '@misterpdf/engines';
-import { FAKE_REFLOW, FAKE_TABLE, FakeDocumentConverter, FakeLayoutReader, FakeOcrEngine, FakePageRasterizer, FakePdfStructureTool } from '@misterpdf/engines/fakes';
+import {
+  FAKE_REFLOW,
+  FAKE_TABLE,
+  FakeDocumentConverter,
+  FakeHtmlRenderer,
+  FakeLayoutReader,
+  FakeOcrEngine,
+  FakePageRasterizer,
+  FakePdfStructureTool,
+} from '@misterpdf/engines/fakes';
 import { packageParts } from '@misterpdf/engines/testing';
 
 import { docx, pdf, pdfDocument, presentation } from '../../testing/documents.js';
@@ -761,5 +772,140 @@ describe('OCR PDF (FR-208)', () => {
       value: expect.objectContaining({ status: 'failed', error: createError('Timeout', { limitMs: 200 }) }),
     });
     expect(cancelled).toBe(true);
+  });
+});
+
+describe('HTML to PDF (FR-207)', () => {
+  const ALLOWED = ['public.example', '127.0.0.1', '10.0.0.1', '192.168.1.1', '169.254.169.254']; // config-exempt: SEC-06 test, an allowlist naming private addresses the service must still refuse
+
+  /** Submit an address, claim and run its job; its refusal, or its end and output. */
+  async function rendered(address: string, engines: Engines, allowed: readonly string[] = ALLOWED) {
+    service = testService({ now: Date.now, renderAllowedHosts: allowed });
+    const submitted = await service.jobs.submit({ operation: 'html-to-pdf', client: CLIENT, address });
+    if (!submitted.ok) return { refused: submitted.error, status: undefined, output: undefined, job: undefined };
+    const job = service.jobs.claim('worker-a');
+    if (job === undefined) throw new Error('nothing to claim');
+    await runJob(service.jobs, engines, 'worker-a', job, DEADLINE_MS);
+    const status = service.jobs.status(job.id);
+    const download = await service.jobs.openDownload(submitted.value.downloadToken);
+    let output: Buffer | undefined;
+    if (download.ok && download.value.kind === 'ready') {
+      output = await readFile(download.value.file);
+      await download.value.release();
+    }
+    return { refused: undefined, status, output, job };
+  }
+
+  const refusedAddress = createError('InvalidInput', { expectation: 'web-address' });
+
+  it('renders pasted markup, then removes what the browser wrote about itself, and delivers that (FR-801)', async () => {
+    const renderer = new FakeHtmlRenderer();
+    const structure = new FakePdfStructureTool();
+    const markup = Buffer.from('<!doctype html><h1>quarterly figures</h1>');
+    const { status, output } = await convert('html-to-pdf', markup, fakeEngines({ renderer, structure }));
+    expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    expect(renderer.requests.map((request) => request.source)).toEqual([{ kind: 'markup', html: markup.toString() }]);
+    expect(structure.provenanceRemovedFrom).toHaveLength(1);
+    expect(output?.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+
+  it('reads a fragment of markup with no doctype as markup, since content cannot tell it from text', async () => {
+    const renderer = new FakeHtmlRenderer();
+    const { status } = await convert('html-to-pdf', Buffer.from('<p>just a fragment</p>'), fakeEngines({ renderer }));
+    expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    expect(renderer.requests[0]?.source).toEqual({ kind: 'markup', html: '<p>just a fragment</p>' });
+  });
+
+  it('renders an allowlisted address, handing the renderer the address and not a file', async () => {
+    const renderer = new FakeHtmlRenderer({ allowedHosts: ['public.example'] });
+    const { status } = await rendered('https://public.example/report', fakeEngines({ renderer })); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    expect(status).toMatchObject({ ok: true, value: { status: 'completed' } });
+    expect(renderer.requests.map((request) => request.source)).toEqual([{ kind: 'address', url: 'https://public.example/report' }]); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+  });
+
+  it.each([
+    ['127.0.0.1', 'http://127.0.0.1/'], // config-exempt: SEC-06 test, a loopback address the service must refuse
+    ['10.0.0.1', 'http://10.0.0.1/'], // config-exempt: SEC-06 test, a private address the service must refuse
+    ['192.168.1.1', 'http://192.168.1.1/'], // config-exempt: SEC-06 test, a private address the service must refuse
+    ['169.254.169.254', 'http://169.254.169.254/latest/meta-data/'], // config-exempt: SEC-06 test, the metadata address the service must refuse
+  ])('refuses %s at submission, allowlisted or not, and queues nothing (SEC-06)', async (_case, address) => {
+    const renderer = new FakeHtmlRenderer({ allowedHosts: ALLOWED });
+    const { refused } = await rendered(address, fakeEngines({ renderer }));
+    expect(refused).toEqual(refusedAddress);
+    expect(service?.jobs.claim('worker-a')).toBeUndefined();
+    expect(renderer.requests).toEqual([]);
+  });
+
+  it.each([
+    ['a host nobody allowlisted', 'https://elsewhere.example/', ALLOWED], // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    ['any host at all, when the allowlist is empty', 'https://public.example/', []], // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    ['a local file', 'file:///etc/passwd', ALLOWED],
+    ['an address with credentials in it', 'https://user:secret@public.example/', ALLOWED], // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+  ])('refuses %s at submission', async (_case, address, allowed) => {
+    expect((await rendered(address, fakeEngines(), allowed)).refused).toEqual(refusedAddress);
+  });
+
+  it('records the renderer\u2019s refusal of an address as the job\u2019s — a name that resolves privately, or a redirect', async () => {
+    // What only rendering can show: that the page's name resolves to a private address, or
+    // that it redirects to one. The real renderer finds both; `conversions.container.test.ts`
+    // and `chromium.test.ts` show it, against a real browser. Here, that its answer reaches
+    // the job as the user's to correct, with nothing delivered.
+    const renderer = new FakeHtmlRenderer({ allowedHosts: ['public.example'], failWith: refusedAddress });
+    const { status, output } = await rendered('https://public.example/redirects-inside', fakeEngines({ renderer })); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: refusedAddress }) });
+    expect(output).toBeUndefined();
+  });
+
+  it('refuses an address for an operation that takes a file', async () => {
+    service = testService({ now: Date.now, renderAllowedHosts: ALLOWED });
+    expect(await service.jobs.submit({ operation: 'word-to-pdf', client: CLIENT, address: 'https://public.example/' })).toEqual({ // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      ok: false,
+      error: createError('InvalidInput', { expectation: 'file-selection' }),
+    });
+  });
+
+  it('keeps the address in the job\u2019s own directory, never in the job store, and deletes it with the job (INV-6)', async () => {
+    const address = 'https://public.example/private-report-7731'; // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    service = testService({ now: Date.now, renderAllowedHosts: ['public.example'] });
+    const submitted = await service.jobs.submit({ operation: 'html-to-pdf', client: CLIENT, address });
+    if (!submitted.ok) throw new Error('refused');
+    const scratch = path.join(service.settings.workDir, 'jobs', submitted.value.job.id);
+    expect(readFileSync(path.join(scratch, 'address.txt'), 'utf8')).toBe(address);
+    const store = path.dirname(service.storeFile);
+    for (const file of readdirSync(store)) {
+      expect(readFileSync(path.join(store, file)).includes(Buffer.from('private-report-7731'))).toBe(false);
+    }
+    const job = service.jobs.claim('worker-a');
+    if (job === undefined) throw new Error('nothing to claim');
+    await runJob(service.jobs, fakeEngines({ renderer: new FakeHtmlRenderer({ allowedHosts: ['public.example'] }) }), 'worker-a', job, DEADLINE_MS);
+    const download = await service.jobs.openDownload(submitted.value.downloadToken);
+    if (!download.ok || download.value.kind !== 'ready') throw new Error('no download');
+    await download.value.release();
+    expect(existsSync(scratch)).toBe(false);
+  });
+
+  it('fails the job rather than deliver a PDF whose provenance could not be removed', async () => {
+    const failure = createError('CorruptDocument', { stage: 'cross-reference-table' });
+    const { status, output } = await convert(
+      'html-to-pdf',
+      Buffer.from('<!doctype html><p>x</p>'),
+      fakeEngines({ structure: new FakePdfStructureTool({ failWith: failure }) }),
+    );
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: failure }) });
+    expect(output).toBeUndefined();
+  });
+
+  it('records the renderer\u2019s failure as the job\u2019s', async () => {
+    const failure = createError('NetworkFailure', { phase: 'request' });
+    const { status } = await rendered('https://public.example/', fakeEngines({ renderer: new FakeHtmlRenderer({ allowedHosts: ['public.example'], failWith: failure }) })); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    expect(status).toEqual({ ok: true, value: expect.objectContaining({ status: 'failed', error: failure }) });
+  });
+
+  it('refuses anything but markup at upload', async () => {
+    service = testService({ now: Date.now });
+    expect(await submit(service.jobs, 'html-to-pdf', pdf())).toMatchObject({
+      ok: false,
+      error: { kind: 'UnsupportedFormat', detail: { detected: 'pdf', accepted: ['html'] } },
+    });
   });
 });

@@ -277,3 +277,38 @@ export function requiredToken(name: string): string {
   if (/\s/.test(value)) invalid(name, 'must not contain whitespace');
   return value;
 }
+
+/** One DNS label: letters, digits and inner hyphens, at most 63 characters (RFC 1035). */
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const DOTTED_QUAD = /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])$/;
+const IPV6 = /^[0-9a-f]*:[0-9a-f:.]*$/;
+
+/**
+ * A list of hosts, by exact name, separated by commas — an allowlist (SEC-06). May be
+ * empty, and empty is the safe answer: nothing is allowed.
+ *
+ * Each entry is a host and nothing more: a name, a dotted-quad address or a bracketed IPv6
+ * one. A wildcard is refused rather than read, because an allowlist that can say "anything
+ * under example.com" is a list that permits whatever somebody later puts under it; an
+ * operator who wants `cdn.example.com` names it. So is a scheme, a port or a path, which an
+ * operator writing `https://example.com` means well by and which would otherwise match
+ * nothing, silently.
+ */
+export function hostList(name: string): readonly string[] {
+  const value = raw(name);
+  if (value === undefined) return Object.freeze([]);
+  const hosts: string[] = [];
+  for (const entry of value.split(',').map((part) => part.trim().toLowerCase())) {
+    if (entry === '') invalid(name, 'must be host names separated by commas, with none empty');
+    if (entry.includes('*')) invalid(name, 'must name each host exactly; wildcards are not allowed');
+    const host = entry.endsWith('.') ? entry.slice(0, -1) : entry;
+    const bracketed = host.startsWith('[') && host.endsWith(']');
+    const isName = host.length <= 253 && host.split('.').every((label) => LABEL.test(label));
+    const isAddress = DOTTED_QUAD.test(host) || (bracketed && IPV6.test(host.slice(1, -1)));
+    if (!isName && !isAddress) {
+      invalid(name, 'must list host names only, with no scheme, port or path, such as example.com');
+    }
+    if (!hosts.includes(host)) hosts.push(host);
+  }
+  return Object.freeze(hosts);
+}

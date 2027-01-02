@@ -28,6 +28,69 @@ import { ContainerLauncher } from '../sandbox/container.js';
 import { TEST_SANDBOX_ENDPOINT, TEST_SANDBOX_IMAGE, usableSandboxRuntime } from '../testing/sandbox.js';
 import { CONTAINER_CHECK, ChromiumHtmlRenderer, REFUSED_EXIT_CODE, type ChromiumSettings } from './chromium.js';
 
+/** What one render may fetch: small, since every page a test renders is a few hundred bytes. */
+const FETCH_LIMITS = { maxFetchBytes: 4 * 1024 * 1024, maxRequests: 50 } as const;
+
+/*
+ * The SEC-06 cases. The addresses are the ones the guard is asserted to refuse, and the
+ * public one is a name's answer that the test's route sends to a local server: nothing here
+ * connects to any of them.
+ */
+const LOOPBACK = '127.0.0.1'; // config-exempt: SEC-06 test, where the test server listens
+const METADATA = '169.254.169.254'; // config-exempt: SEC-06 test, the cloud metadata address the guard must refuse
+const PUBLIC = '93.184.216.34'; // config-exempt: SEC-06 test, a public answer the test route sends to a local server
+const PRIVATE_LITERALS = [LOOPBACK, '10.0.0.1', '192.168.1.1', METADATA] as const; // config-exempt: SEC-06 test, addresses the guard must refuse
+
+/** What each test name resolves to. */
+const NAMES: Readonly<Record<string, readonly string[]>> = {
+  'public.example': [PUBLIC],
+  'internal.example': ['10.0.0.1'], // config-exempt: SEC-06 test, a private answer the guard must refuse
+  'mixed.example': [PUBLIC, '192.168.1.1'], // config-exempt: SEC-06 test, a private answer the guard must refuse
+};
+
+const ALLOWED_FOR_TEST = ['public.example', 'internal.example', 'mixed.example', 'nowhere.example'] as const;
+
+function answersFrom(names: Readonly<Record<string, readonly string[]>>): (host: string) => Promise<readonly string[]> {
+  return (host) => {
+    const found = names[host];
+    return found === undefined ? Promise.reject(new Error('not-found')) : Promise.resolve(found);
+  };
+}
+
+/** What the test server answers, by path. Anything else is answered `fetched`. */
+const SITE: Readonly<Record<string, { status: number; headers: Record<string, string>; body: string }>> = {
+  '/page': {
+    status: 200,
+    headers: { 'content-type': 'text/html' },
+    body: '<h1>allowed page</h1><img src="http://public.example/image.svg">', // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+  },
+  '/image.svg': {
+    status: 200,
+    headers: { 'content-type': 'image/svg+xml' },
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>', // config-exempt: the SVG namespace, a format constant
+  },
+  '/redirect-to-metadata': {
+    status: 302,
+    headers: { location: `http://${METADATA}/latest/meta-data/` },
+    body: '',
+  },
+  '/reaching-inside': {
+    status: 200,
+    headers: { 'content-type': 'text/html' },
+    body: [
+      '<h1>reaching inside</h1>',
+      `<img src="http://${METADATA}/latest/meta-data/">`,
+      `<img src="http://${LOOPBACK}/admin">`,
+      '<img src="http://internal.example/secret.png">', // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      '<img src="http://public.example/redirect-to-metadata">', // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      `<script>fetch('http://10.0.0.1/').catch(() => {});</script>`, // config-exempt: SEC-06 test, a private address a page script must not reach
+    ].join(''),
+  },
+  '/missing': { status: 404, headers: { 'content-type': 'text/html' }, body: '<h1>not found</h1>' },
+};
+
+const live = (): { signal: AbortSignal } => ({ signal: new AbortController().signal });
+
 /**
  * Whether the installed browser can actually be run here, decided before the suite is
  * collected. Installed is not enough: a CI host can carry a Chromium whose sandbox it does
@@ -45,6 +108,7 @@ async function runnable(host: EngineHost): Promise<boolean> {
       workRoot,
       timeoutMs: 20_000,
       allowedHosts: [],
+      ...FETCH_LIMITS,
     });
     return (await probe.availability({ signal: new AbortController().signal })).available;
   } finally {
@@ -62,6 +126,8 @@ for (const host of (await engineHosts('html-render')).filter((candidate) => cand
     let workRoot: string;
     let server: Server;
     let requestsReceived = 0;
+    /** Every path the server was asked for, in order: what actually left the adapter. */
+    let paths: string[] = [];
     let port = 0;
 
     const renderer = (overrides: Partial<ChromiumSettings> = {}): ChromiumHtmlRenderer =>
@@ -71,14 +137,23 @@ for (const host of (await engineHosts('html-render')).filter((candidate) => cand
         workRoot,
         timeoutMs: ADAPTER_TIMEOUT_MS,
         allowedHosts: [],
+        ...FETCH_LIMITS,
         ...overrides,
       });
 
     beforeAll(async () => {
       workRoot = mkdtempSync(path.join(tmpdir(), 'engines-chromium-'));
-      server = createServer((_request, response) => {
+      server = createServer((request, response) => {
         requestsReceived += 1;
-        response.end('fetched');
+        const requested = request.url ?? '';
+        paths.push(requested);
+        const page = SITE[requested];
+        if (page === undefined) {
+          response.end('fetched');
+          return;
+        }
+        response.writeHead(page.status, page.headers);
+        response.end(page.body);
       });
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve)); // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
       port = (server.address() as AddressInfo).port;
@@ -141,25 +216,119 @@ for (const host of (await engineHosts('html-render')).filter((candidate) => cand
       expect(requestsReceived).toBe(0);
     }, RENDER_TIMEOUT_MS);
 
-    it('fetches nothing from an allowlisted name that resolves to a private address', async () => {
-      requestsReceived = 0;
-      const outcome = await renderer({
-        allowedHosts: ['rebinding.example'],
-        resolve: () => Promise.resolve(['127.0.0.1']), // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
-      }).render(
-        {
-          source: { kind: 'address', url: `http://rebinding.example:${port}/` }, // config-exempt: SEC-06 test, a loopback address the browser is asserted never to reach
-          pageSize: 'a4',
-          orientation: 'portrait',
-          backgrounds: false,
-        },
-        { signal: new AbortController().signal },
+    /**
+     * A renderer for the SEC-06 cases below. Every connection the guard allows goes to the
+     * test server, whatever address it was checked against — so a request the guard wrongly
+     * allowed would arrive, and be counted, rather than fail somewhere out of sight. The
+     * guard's checks are the production ones; only where an allowed connection lands moves.
+     */
+    const guarded = (overrides: Partial<ChromiumSettings> = {}): ChromiumHtmlRenderer =>
+      renderer({
+        allowedHosts: [...ALLOWED_FOR_TEST],
+        resolve: answersFrom(NAMES),
+        route: () => ({ address: LOOPBACK, port }),
+        ...overrides,
+      });
+
+    const address = (url: string): Parameters<ChromiumHtmlRenderer['render']>[0] => ({
+      source: { kind: 'address', url },
+      pageSize: 'a4',
+      orientation: 'portrait',
+      backgrounds: false,
+    });
+
+    /**
+     * What the page itself asked for. The browser also asks every site for its icon, through
+     * the guard like any other request, and that request is not what these tests are about.
+     */
+    const pagePaths = (): string[] => paths.filter((requested) => requested !== '/favicon.ico');
+
+    const refusedAsAddress = {
+      status: 'failed',
+      error: { kind: 'InvalidInput', detail: { expectation: 'web-address' } },
+    } as const;
+
+    it('renders an allowlisted public page, every request made by the guard, not the browser', async () => {
+      paths = [];
+      const outcome = await guarded().render(address('http://public.example/page'), live()); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      expect(outcome.status).toBe('completed');
+      if (outcome.status === 'completed') expect(isPdf(outcome.value)).toBe(true);
+      // The page and the image it names: the browser has no network, so both came through.
+      expect(pagePaths()).toEqual(['/page', '/image.svg']);
+    }, RENDER_TIMEOUT_MS);
+
+    it.each(PRIVATE_LITERALS)(
+      'refuses %s even when it is allowlisted, and sends nothing anywhere (SEC-06)',
+      async (literal) => {
+        paths = [];
+        const outcome = await guarded({ allowedHosts: [...ALLOWED_FOR_TEST, literal] }).render(
+          address(`http://${literal}/latest/meta-data/`),
+          live(),
+        );
+        expect(outcome).toEqual(refusedAsAddress);
+        expect(paths).toEqual([]);
+      },
+      RENDER_TIMEOUT_MS,
+    );
+
+    it('refuses a public page that 302-redirects to 169.254.169.254, and never asks it (SEC-06)', async () => {
+      paths = [];
+      const outcome = await guarded({ allowedHosts: [...ALLOWED_FOR_TEST, METADATA] }).render(
+        address('http://public.example/redirect-to-metadata'), // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+        live(),
       );
-      expect(outcome).toEqual({
+      expect(outcome).toEqual(refusedAsAddress);
+      // The public page was asked, and answered with the redirect. The metadata address,
+      // which the same server would have answered, never was.
+      expect(paths).toEqual(['/redirect-to-metadata']);
+    }, RENDER_TIMEOUT_MS);
+
+    it.each([
+      ['a DNS name that resolves to a private address', 'http://internal.example/'], // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      ['a DNS name with one private address among public ones', 'http://mixed.example/'], // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    ])('refuses %s, and sends nothing anywhere (SEC-06)', async (_case, url) => {
+      paths = [];
+      expect(await guarded().render(address(url), live())).toEqual(refusedAsAddress);
+      expect(paths).toEqual([]);
+    }, RENDER_TIMEOUT_MS);
+
+    it('renders a public page without the resources it names on private addresses (SEC-06)', async () => {
+      paths = [];
+      const outcome = await guarded().render(address('http://public.example/reaching-inside'), live()); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      expect(outcome.status).toBe('completed');
+      // The page, and the one resource it names on a public host — which redirected to the
+      // metadata address, where it stopped. Nothing private was asked for.
+      expect([...pagePaths()].sort()).toEqual(['/reaching-inside', '/redirect-to-metadata']);
+    }, RENDER_TIMEOUT_MS);
+
+    it('checks each request afresh, so a name that answers differently later is refused then', async () => {
+      paths = [];
+      // Public for the page, private for everything after: DNS rebinding between requests.
+      let asked = 0;
+      const rebinding = (): Promise<readonly string[]> => {
+        asked += 1;
+        return Promise.resolve(asked === 1 ? [PUBLIC] : [METADATA]);
+      };
+      const outcome = await guarded({ resolve: rebinding }).render(address('http://public.example/page'), live()); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      expect(outcome.status).toBe('completed');
+      expect(paths).toEqual(['/page']);
+    }, RENDER_TIMEOUT_MS);
+
+    it('fails a page the server answers with an error, rather than printing the error page', async () => {
+      paths = [];
+      expect(await guarded().render(address('http://public.example/missing'), live())).toEqual({ // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
         status: 'failed',
         error: { kind: 'NetworkFailure', detail: { phase: 'request' } },
       });
-      expect(requestsReceived).toBe(0);
+    }, RENDER_TIMEOUT_MS);
+
+    it('fails an allowlisted name that does not resolve as a network failure, not a refusal', async () => {
+      paths = [];
+      expect(await guarded().render(address('http://nowhere.example/'), live())).toEqual({ // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+        status: 'failed',
+        error: { kind: 'NetworkFailure', detail: { phase: 'request' } },
+      });
+      expect(paths).toEqual([]);
     }, RENDER_TIMEOUT_MS);
 
     it('kills a render that overruns its deadline and says so', async () => {
@@ -236,7 +405,7 @@ describe('ChromiumHtmlRenderer outside a container', () => {
   afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
 
   const renderer = (): ChromiumHtmlRenderer =>
-    new ChromiumHtmlRenderer({ launcher: HOST_LAUNCHER, executable: browser, workRoot, timeoutMs: 10_000, allowedHosts: [] });
+    new ChromiumHtmlRenderer({ launcher: HOST_LAUNCHER, executable: browser, workRoot, timeoutMs: 10_000, allowedHosts: [], ...FETCH_LIMITS });
   const call = (): { signal: AbortSignal } => ({ signal: new AbortController().signal });
 
   it('refuses a render, as an engine failure naming the refusal, without starting the browser', async () => {
@@ -360,7 +529,7 @@ describe('ChromiumHtmlRenderer, given a program that claims to be a browser and 
   afterAll(() => rmSync(workRoot, { recursive: true, force: true }));
 
   const impostorRenderer = (): ChromiumHtmlRenderer =>
-    new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: impostor, workRoot, timeoutMs: 10_000, allowedHosts: [] });
+    new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: impostor, workRoot, timeoutMs: 10_000, allowedHosts: [], ...FETCH_LIMITS });
 
   it('reports it as unable to start, not as available', async () => {
     expect(await impostorRenderer().availability({ signal: new AbortController().signal })).toEqual({
@@ -434,9 +603,9 @@ describe('ChromiumHtmlRenderer launch profile', () => {
     workRoots.push(workRoot);
     writeFileSync(record, '');
     const call = { signal: new AbortController().signal };
-    await new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [] }).availability(call);
-    await new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [] }).render(markup, call);
-    const timedOut = await new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: hanging, workRoot, timeoutMs: 2_000, allowedHosts: [] }).render(markup, call);
+    await new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [], ...FETCH_LIMITS }).availability(call);
+    await new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: recorder, workRoot, timeoutMs: 10_000, allowedHosts: [], ...FETCH_LIMITS }).render(markup, call);
+    const timedOut = await new ChromiumHtmlRenderer({ launcher: AS_IF_CONFIRMED, executable: hanging, workRoot, timeoutMs: 2_000, allowedHosts: [], ...FETCH_LIMITS }).render(markup, call);
     expect(timedOut).toEqual({ status: 'failed', error: { kind: 'Timeout', detail: { limitMs: 2_000 } } });
 
     const launches = readFileSync(record, 'utf8').split('\n').filter((line) => line !== '');

@@ -490,6 +490,13 @@ body {
   min-width: 0;
 }
 
+/* Pasted markup: code, so a fixed-width face, and room to see what was pasted. */
+.mp-field__input--code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  min-height: 12rem;
+  resize: vertical;
+}
+
 .mp-field__input:focus-visible {
   outline: 2px solid var(--mp-accent);
   outline-offset: 1px;

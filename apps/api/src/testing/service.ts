@@ -6,7 +6,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { FakeDocumentConverter, FakeJobSandbox, FakeLayoutReader, FakeOcrEngine, FakePageRasterizer, FakePdfStructureTool } from '@misterpdf/engines/fakes';
+import {
+  FakeDocumentConverter,
+  FakeHtmlRenderer,
+  FakeJobSandbox,
+  FakeLayoutReader,
+  FakeOcrEngine,
+  FakePageRasterizer,
+  FakePdfStructureTool,
+} from '@misterpdf/engines/fakes';
 
 import { JobService, type JobServiceSettings } from '../services/jobs/service.js';
 import type { Engines } from '../services/jobs/worker.js';
@@ -38,6 +46,7 @@ export function testService(overrides: Partial<JobServiceSettings> = {}): TestSe
     retentionMs: 30 * MINUTE,
     conversionsPerIpPerDay: 20,
     decompression: { maxBytes: 5_000_000, maxArchiveDepth: 3, maxArchiveEntries: 1_000, maxPdfNesting: 100 },
+    renderAllowedHosts: [],
     now: () => now,
     ...overrides,
   };
@@ -77,6 +86,7 @@ export function fakeEngines(overrides: Partial<Engines> = {}): Engines {
     ocr: new FakeOcrEngine(),
     rasterizer: new FakePageRasterizer(),
     layout: new FakeLayoutReader(),
+    renderer: new FakeHtmlRenderer(),
     ocrLanguages: ['english', 'urdu'],
     ...overrides,
   };

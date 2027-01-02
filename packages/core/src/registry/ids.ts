@@ -96,6 +96,9 @@ export const TOOL_IDS = [
   // FR-210. qpdf rebuilds the cross-reference table on the server, as it does for the browser
   // tier's structure operations; a damaged file is the one input no browser tool can open.
   'repair-pdf',
+  // FR-207. A headless browser prints the page, in a job container with no network; every
+  // request the page makes is fetched, or refused, by an allowlist outside it (SEC-06).
+  'html-to-pdf',
 ] as const;
 
 /** A tool the product ships. */

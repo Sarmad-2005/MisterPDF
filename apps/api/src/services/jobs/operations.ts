@@ -23,6 +23,9 @@
  * - `pdf-to-word`: the same reading and scan check, then the layout engine reflows the
  *   document into HTML and the office conversion engine imports that as a Word document,
  *   with those properties (FR-201, FR-800).
+ * - `html-to-pdf`: the HTML renderer prints pasted markup, or the page at an address, and
+ *   the PDF structure engine removes what the browser wrote about itself (FR-207, FR-801).
+ *   Every request the page makes passes SEC-06's allowlist in the renderer.
  * - `repair-pdf`: the PDF structure engine rebuilds the document's cross-reference table and
  *   trailer and writes back every object it can read (FR-210). Nothing new is made, so the
  *   document's own metadata is what the output carries, as with OCR.
@@ -38,7 +41,8 @@ export type Execution =
   | { readonly kind: 'pdf-to-office'; readonly to: OfficeFormat }
   | { readonly kind: 'pdf-to-spreadsheet' }
   | { readonly kind: 'pdf-to-word' }
-  | { readonly kind: 'repair-pdf' };
+  | { readonly kind: 'repair-pdf' }
+  | { readonly kind: 'html-to-pdf' };
 
 export interface Operation {
   readonly id: string;
@@ -50,6 +54,11 @@ export interface Operation {
    * conversion reads text as CSV.
    */
   readonly readsAs?: Readonly<Partial<Record<FormatId, FormatId>>>;
+  /**
+   * Whether a web address may be submitted in place of a file (FR-207). The address is
+   * refused at submission unless SEC-06's rule allows it, and its job's input is then `html`.
+   */
+  readonly takesAddress?: true;
   readonly execution: Execution;
   /** What the output is, given what the input was. */
   readonly outputFormat: (input: FormatId) => FormatId;
@@ -89,6 +98,16 @@ const ALL: readonly Operation[] = [
   { id: 'pdf-to-word', accepts: ['pdf'], execution: { kind: 'pdf-to-word' }, outputFormat: () => 'docx' },
   // FR-210. Inspection lets a damaged PDF through for exactly this: it asks for the header only.
   { id: 'repair-pdf', accepts: ['pdf'], execution: { kind: 'repair-pdf' }, outputFormat: toPdf },
+  // FR-207. Markup arrives as a file, and content cannot tell a fragment of markup from other
+  // text, so text is read as markup; an address arrives as an address (SEC-06).
+  {
+    id: 'html-to-pdf',
+    accepts: ['html'],
+    readsAs: { txt: 'html' },
+    takesAddress: true,
+    execution: { kind: 'html-to-pdf' },
+    outputFormat: toPdf,
+  },
 ];
 
 export const OPERATIONS: ReadonlyMap<string, Operation> = new Map(ALL.map((operation) => [operation.id, operation]));

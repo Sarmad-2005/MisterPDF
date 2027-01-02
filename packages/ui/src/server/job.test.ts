@@ -22,7 +22,8 @@ const PDF = new TextEncoder().encode('%PDF-1.7 converted');
 interface Call {
   readonly method: string;
   readonly url: string;
-  readonly body?: FormData;
+  readonly body?: FormData | string;
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 const reply = (status: number, body: unknown = {}): JobResponse => ({
@@ -42,7 +43,12 @@ function server(polls: readonly (JobResponse | 'offline')[], upload: JobResponse
   const calls: Call[] = [];
   let poll = 0;
   const fetch: JobFetch = (url, init) => {
-    calls.push({ method: init.method, url, ...(init.body === undefined ? {} : { body: init.body }) });
+    calls.push({
+      method: init.method,
+      url,
+      ...(init.body === undefined ? {} : { body: init.body }),
+      ...(init.headers === undefined ? {} : { headers: init.headers }),
+    });
     if (init.signal.aborted) return Promise.reject(new DOMException('aborted', 'AbortError'));
     if (init.method === 'POST') return Promise.resolve(upload);
     if (url === DOWNLOAD) return Promise.resolve(download);
@@ -61,7 +67,7 @@ function run(fetch: JobFetch, overrides: Partial<ServerJobRequest> = {}) {
     fetch,
     apiOrigin: API,
     operation: 'word-to-pdf',
-    file: new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])]),
+    input: { kind: 'file', file: new Blob([new Uint8Array([0x50, 0x4b, 0x03, 0x04])]) },
     pollIntervalMs: 1_000,
     waitMs: 300_000,
     signal: new AbortController().signal,
@@ -128,10 +134,24 @@ describe('runServerJob', () => {
   it('sends the file under a placeholder name, never the visitor\u2019s own (INV-6)', async () => {
     const { fetch, calls } = server([job('completed')]);
     await run(fetch).outcome;
-    const part = calls[0]?.body?.get('file');
+    const body = calls[0]?.body;
+    if (!(body instanceof FormData)) throw new Error('not a form');
+    const part = body.get('file');
     expect(part).toBeInstanceOf(Blob);
     expect((part as File).name).toBe('upload');
-    expect([...(calls[0]?.body?.keys() ?? [])]).toEqual(['file']);
+    expect([...body.keys()]).toEqual(['file']);
+  });
+
+  it('sends an address as the JSON body the API reads, and nothing but the address (FR-207)', async () => {
+    const { fetch, calls } = server([job('completed')]);
+    const { outcome } = run(fetch, { operation: 'html-to-pdf', input: { kind: 'address', url: 'https://public.example/report' } }); // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+    expect((await outcome).status).toBe('completed');
+    expect(calls[0]).toEqual({
+      method: 'POST',
+      url: `${API}/v1/operations/html-to-pdf`,
+      body: JSON.stringify({ url: 'https://public.example/report' }), // config-exempt: SEC-06 test, an address the guard is asserted to judge; nothing connects to it
+      headers: { 'content-type': 'application/json' },
+    });
   });
 
   it('reports the server\u2019s refusal of the upload as the kind it sent', async () => {

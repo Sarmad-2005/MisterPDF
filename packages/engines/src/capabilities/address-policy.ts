@@ -15,7 +15,8 @@
  *   2. The host is not a private, loopback or link-local address, even if allowlisted.
  *      This catches an IP literal, which no name resolution is consulted for. A name that
  *      *resolves* to a private address is caught by the adapter, which resolves allowlisted
- *      names itself and pins the result — see `chromium/network.ts`.
+ *      names itself, pins the result, and checks every request a page makes, redirects
+ *      included — see `chromium/egress.ts`.
  *
  * Shared by the real adapter and the fake, so a server tool tested against the fake meets
  * the same refusals it will meet in production.

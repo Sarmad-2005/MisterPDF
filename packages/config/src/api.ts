@@ -22,6 +22,7 @@
  */
 
 import {
+  hostList,
   requiredAbsolutePath,
   requiredChoice,
   requiredChoiceList,
@@ -84,6 +85,19 @@ export interface EnginesConfig {
   /** `ENGINE_RASTERIZE`: what draws a PDF's pages, for scans the structure engine does not decode. */
   readonly rasterize: 'pdfium';
   readonly rasterizeBinary: string;
+  /** `ENGINE_HTML_RENDER`: what renders a web page or pasted markup to PDF (FR-207). */
+  readonly htmlRender: 'chromium';
+  readonly htmlRenderBinary: string;
+  /**
+   * `ENGINE_HTML_RENDER_ALLOWED_HOSTS`: the hosts a rendered page may fetch from, by exact
+   * name (SEC-06). Empty means none: pasted markup still renders, without anything it names
+   * on the web, and no address can be rendered at all.
+   */
+  readonly htmlRenderAllowedHosts: readonly string[];
+  /** The most bytes one render may fetch, pages and everything they name included. */
+  readonly htmlRenderMaxFetchBytes: number;
+  /** The most requests one render may make. */
+  readonly htmlRenderMaxRequests: number;
   /** `ENGINE_LAYOUT`: what reads a page's layout, for PDF to Excel (FR-203) and PDF to Word (FR-201). */
   readonly layout: 'docling';
   readonly layoutBinary: string;
@@ -150,6 +164,8 @@ const BOUNDS = {
   sandboxCpuMillis: { min: 100, max: 16_000 },
   sandboxPids: { min: 8, max: 4_096 },
   layoutPages: { min: 1, max: 500 },
+  renderFetchMb: { min: 1, max: 500 },
+  renderRequests: { min: 1, max: 10_000 },
   decompressedMb: { min: 1, max: 4_096 },
   archiveDepth: { min: 1, max: 8 },
   archiveEntries: { min: 1, max: 100_000 },
@@ -219,6 +235,12 @@ function readApiConfig(): ApiConfig {
         { eng: 'english', urd: 'urdu' },
         ['eng', 'urd'],
       ),
+      htmlRender: requiredChoice('ENGINE_HTML_RENDER', ['chromium']),
+      htmlRenderBinary: requiredAbsolutePath('ENGINE_HTML_RENDER_BINARY'),
+      htmlRenderAllowedHosts: hostList('ENGINE_HTML_RENDER_ALLOWED_HOSTS'),
+      htmlRenderMaxFetchBytes:
+        requiredPositiveInteger('ENGINE_HTML_RENDER_MAX_FETCH_MB', BOUNDS.renderFetchMb) * BYTES_PER_MB,
+      htmlRenderMaxRequests: requiredPositiveInteger('ENGINE_HTML_RENDER_MAX_REQUESTS', BOUNDS.renderRequests),
       rasterize: requiredChoice('ENGINE_RASTERIZE', ['pdfium']),
       rasterizeBinary: requiredAbsolutePath('ENGINE_RASTERIZE_BINARY'),
       layout: requiredChoice('ENGINE_LAYOUT', ['docling']),
