@@ -33,8 +33,11 @@
 
 import { defineConfig } from 'vitest/config';
 
-/** Suites that start real containers. A new one belongs here, or it competes for the daemon. */
-const CONTAINER_SUITES = [
+/**
+ * Suites that start real containers. A new one belongs here, or it competes for the daemon;
+ * `scripts/container-suites.test.ts` fails on a suite that starts containers and is not listed.
+ */
+export const CONTAINER_SUITES = [
   'packages/engines/src/sandbox/container.test.ts',
   'packages/engines/src/qpdf/qpdf.test.ts',
   'packages/engines/src/qpdf/scan.container.test.ts',
