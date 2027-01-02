@@ -312,3 +312,40 @@ export function hostList(name: string): readonly string[] {
   }
   return Object.freeze(hosts);
 }
+
+/**
+ * An optional origin: held to `requiredOrigin`'s rule when set, `undefined` when empty.
+ *
+ * For a capability that is off until an operator turns it on, where absence is the answer
+ * rather than a misconfiguration — such as where analytics batches go (FR-700). A malformed
+ * value still fails at boot: an operator who set it meant something by it.
+ */
+export function optionalOrigin(name: string): string | undefined {
+  const value = raw(name);
+  return value === undefined ? undefined : originOf(name, value);
+}
+
+/**
+ * A list of IANA time-zone prefixes, separated by commas, or `*` alone for every zone — such
+ * as where analytics consent is required (FR-723). May be empty, meaning none.
+ *
+ * Each entry is an area (`Europe/`) or a whole zone (`Atlantic/Reykjavik`), matched as a
+ * prefix. Letters, `/`, `_`, `-` and `+` only, which is the alphabet zone names are written
+ * in; anything else is a typo that would otherwise match no visitor at all, silently.
+ */
+export function timeZonePrefixList(name: string): readonly string[] {
+  const value = raw(name);
+  if (value === undefined) return Object.freeze([]);
+  const entries = value.split(',').map((entry) => entry.trim());
+  if (entries.some((entry) => entry === '')) invalid(name, 'must be time-zone prefixes separated by commas, with none empty');
+  if (entries.includes('*')) {
+    if (entries.length > 1) invalid(name, 'must be * alone, or a list of time-zone prefixes');
+    return Object.freeze(['*']);
+  }
+  for (const entry of entries) {
+    if (!/^[A-Za-z][A-Za-z0-9/_+-]*$/.test(entry)) {
+      invalid(name, 'must list IANA time-zone prefixes, such as Europe/ or America/Sao_Paulo');
+    }
+  }
+  return Object.freeze([...new Set(entries)]);
+}

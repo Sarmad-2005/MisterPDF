@@ -60,6 +60,7 @@ import {
 } from '@misterpdf/ui';
 
 import { passwordIsUsable } from './protect/password.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface ProtectPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -115,6 +116,7 @@ export function ProtectPdfTool({
   const [permissions, setPermissions] = useState<DocumentPermissions>(PERMISSIVE);
 
   const run = useToolRun<ProtectPdfOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createProtectPdfWorker,
     deadlines,

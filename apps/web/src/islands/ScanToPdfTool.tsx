@@ -66,6 +66,7 @@ import {
   openCamera,
   stopCamera,
 } from './scan/camera';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface ScanToPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -148,6 +149,7 @@ export function ScanToPdfTool({
   pagesRef.current = pages;
 
   const run = useToolRun<ScanToPdfOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createScanToPdfWorker,
     deadlines,

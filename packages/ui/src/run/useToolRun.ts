@@ -37,7 +37,12 @@ export interface UseToolRunOptions {
   /** The island's business: it is the only thing that knows what a bundle is (FR-501). */
   readonly createWorker: () => WorkerHostPort;
   readonly deadlines: ToolRunDeadlines;
-  readonly analytics?: ToolAnalytics;
+  /**
+   * Where the run's events go (FR-700). Required rather than defaulted: a hook that is
+   * optional at every call site is a hook that is forgotten at one of them, and an island
+   * that forgot it would be a tool missing from every report without anything failing.
+   */
+  readonly analytics: ToolAnalytics;
 }
 
 /** Where the run has got to. See the heading for the two things that are not phases. */

@@ -58,6 +58,7 @@ import {
 } from '@misterpdf/ui';
 
 import { renderPdfThumbnails } from '../thumbnails/render.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface RemovePagesToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -97,6 +98,7 @@ export function RemovePagesTool({
   });
 
   const run = useToolRun<RemovePagesOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createRemoveWorker,
     deadlines,

@@ -49,6 +49,7 @@ import {
 } from '@misterpdf/ui';
 
 import { compressionReport, sizeOf } from './compress/report.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface CompressPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -92,7 +93,7 @@ export function CompressPdfTool({
   const [rejections, setRejections] = useState<readonly Rejection[]>([]);
   const [level, setLevel] = useState<CompressionLevel>(DEFAULT);
 
-  const run = useToolRun<CompressPdfOptions>({ tool: toolId, createWorker: createCompressWorker, deadlines });
+  const run = useToolRun<CompressPdfOptions>({ tool: toolId, analytics: siteAnalytics, createWorker: createCompressWorker, deadlines });
   const canStart = run.phase === 'choosing' && selected !== undefined;
 
   const onIntake = useCallback(

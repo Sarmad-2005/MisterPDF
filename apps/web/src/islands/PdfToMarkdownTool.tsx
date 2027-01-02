@@ -34,6 +34,7 @@ import {
   type IntakeOutcome,
   type Rejection,
 } from '@misterpdf/ui';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface PdfToMarkdownToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -62,6 +63,7 @@ export function PdfToMarkdownTool({
   const [rejections, setRejections] = useState<readonly Rejection[]>([]);
 
   const run = useToolRun<PdfToMarkdownOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createPdfToMarkdownWorker,
     deadlines,

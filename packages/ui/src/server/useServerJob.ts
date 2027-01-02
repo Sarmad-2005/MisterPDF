@@ -13,11 +13,16 @@ import {
   asFileContent,
   derivedName,
   extensionFor,
+  failureFieldsOf,
+  report,
+  sizeBandOf,
   stemOf,
   type FileName,
   type FormatId,
   type OutputDocument,
   type RegisteredToolId,
+  type SizeBand,
+  type ToolAnalytics,
   type ToolError,
 } from '@misterpdf/core';
 
@@ -39,6 +44,14 @@ export interface UseServerJobOptions {
   readonly outputFormat: FormatId;
   /** The platform's `fetch`, unless a test says otherwise. */
   readonly fetch?: JobFetch;
+  /**
+   * Where the run's events go (FR-700), as for a client tool. Required for the same reason.
+   * The duration is the visitor's — upload, queue, conversion and download — which is what
+   * FR-701 is about; the server's own view of a job is LOG-01's.
+   */
+  readonly analytics: ToolAnalytics;
+  /** The clock, so a test can assert on a duration without waiting for one. */
+  readonly now?: () => number;
 }
 
 export type ServerJobPhase = 'choosing' | 'running' | 'done';
@@ -101,6 +114,13 @@ export function useServerJob(options: UseServerJobOptions): ServerJob {
     (input: ServerJobInput, outputName: FileName): void => {
       setPhase((current) => {
         if (current !== 'choosing') return current;
+        const now = options.now ?? Date.now;
+        const startedAt = now();
+        // An address is not an input of any size the visitor chose; it is counted in the
+        // smallest band rather than given a size it does not have.
+        const inputSizeBand: SizeBand = input.kind === 'file' ? sizeBandOf(input.file.size) : sizeBandOf(0);
+        const shared = { tool: options.tool, tier: 'server', inputCount: 1, inputSizeBand } as const;
+        report(options.analytics, { type: 'tool-started', ...shared });
         const abort = new AbortController();
         controller.current = abort;
         setError(undefined);
@@ -118,6 +138,14 @@ export function useServerJob(options: UseServerJobOptions): ServerJob {
           onStage: setStage,
         }).then((outcome) => {
           // A run superseded by a reset reports nothing: its screen is already gone.
+          report(options.analytics, {
+            type: 'tool-run',
+            ...shared,
+            outcome: outcome.status,
+            outputCount: outcome.status === 'completed' ? 1 : 0,
+            durationMs: now() - startedAt,
+            ...(outcome.status === 'failed' ? failureFieldsOf(outcome.error) : {}),
+          });
           if (controller.current !== abort) return;
           controller.current = undefined;
           setStage(undefined);

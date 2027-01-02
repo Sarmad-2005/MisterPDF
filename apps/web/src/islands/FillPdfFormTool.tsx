@@ -69,6 +69,7 @@ import {
 
 import { readFormInWorker } from '../forms/read.js';
 import { changedValues, fieldsByPage, initialValues, unmetRequired } from '../forms/values.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface FillPdfFormToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -313,6 +314,7 @@ export function FillPdfFormTool({
   const [readError, setReadError] = useState<ToolError | undefined>(undefined);
 
   const run = useToolRun<FillPdfFormOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createFillPdfFormWorker,
     deadlines,

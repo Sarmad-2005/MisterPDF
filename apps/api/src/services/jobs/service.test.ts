@@ -12,6 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { AnalyticsEvent } from '@misterpdf/core';
 import { FakeJobSandbox } from '@misterpdf/engines/fakes';
 
 import { docx, pdf, zip } from '../../testing/documents.js';
@@ -179,6 +180,29 @@ describe('the per-address quota (FR-228, DC-09)', () => {
     await submitted(jobs, pdf(), OTHER_CLIENT);
     service.advance(24 * 60 * MINUTE);
     await submitted(jobs);
+  });
+
+  it('reports the exhaustion as a free-tier limit, and nothing for a conversion it allowed (FR-715)', async () => {
+    const events: AnalyticsEvent[] = [];
+    service = testService({ conversionsPerIpPerDay: 1, analytics: (event) => events.push(event) });
+    await submitted(service.jobs);
+    expect(events).toEqual([]);
+    await service.jobs.submit({ operation: 'echo', client: CLIENT, content: pieces(pdf()) });
+    expect(events).toEqual([{ type: 'quota-exhausted', tier: 'free', scope: 'anonymous-daily' }]);
+  });
+
+  it('refuses exactly as before when the collector throws (FR-721)', async () => {
+    service = testService({
+      conversionsPerIpPerDay: 1,
+      analytics: () => {
+        throw new Error('analytics store is read-only');
+      },
+    });
+    await submitted(service.jobs);
+    expect(await service.jobs.submit({ operation: 'echo', client: CLIENT, content: pieces(pdf()) })).toEqual({
+      ok: false,
+      error: { kind: 'QuotaExceeded', detail: { scope: 'anonymous-daily' } },
+    });
   });
 
   it('changes at runtime: a new limit holds from the next request, in every process, with no restart', async () => {

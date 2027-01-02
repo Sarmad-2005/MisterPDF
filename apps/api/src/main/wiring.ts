@@ -18,6 +18,7 @@ import {
   TesseractOcrEngine,
 } from '@misterpdf/engines';
 
+import { AnalyticsService } from '../services/analytics/service.js';
 import { JobService } from '../services/jobs/service.js';
 import type { Engines } from '../services/jobs/worker.js';
 
@@ -25,9 +26,23 @@ export const config: ApiConfig = apiConfig;
 
 const MILLIS_PER_CORE = 1_000; // config-exempt: unit conversion, not a tunable limit
 
-export function jobService(): JobService {
+/**
+ * The analytics service (FR-700 to FR-715). Its own store, apart from the job store; every
+ * server process opens the same file, as with the queue.
+ */
+export function analyticsService(): AnalyticsService {
+  return new AnalyticsService(config.analytics.storePath, {
+    maxBatchEvents: config.analytics.maxBatchEvents,
+    rawRetentionMonths: config.analytics.rawRetentionMonths,
+    reportingCurrency: config.analytics.reportingCurrency,
+  });
+}
+
+/** The job service. `analytics` is where it reports refusals only it sees (FR-715). */
+export function jobService(analytics?: AnalyticsService): JobService {
   mkdirSync(config.workDir, { recursive: true, mode: 0o700 });
   return new JobService(config.queuePath, {
+    ...(analytics === undefined ? {} : { analytics: analytics.record }),
     workDir: config.workDir,
     maxUploadBytes: config.maxUploadBytes,
     jobTimeoutMs: config.jobTimeoutMs,

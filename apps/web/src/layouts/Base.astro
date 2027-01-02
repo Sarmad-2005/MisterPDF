@@ -10,7 +10,26 @@
  * catalogue by whichever route built it (UI-11). An `.astro` file is not covered by the
  * lint rule that catches inline sentences — the boundary rules would need a parser this
  * project does not install — so that one is kept by a test in `routes.test.ts` instead.
+ *
+ * ## Analytics (FR-700 to FR-707, FR-723)
+ *
+ * The one thing this file renders for itself, because it is the same on every route: the
+ * collector's configuration, the consent notice and the script that starts measuring. Its
+ * words come from the catalogue here rather than as props, since no route has anything of
+ * its own to say in it. All three are omitted when `WEB_ANALYTICS_ORIGIN` is unset, so a
+ * deployment without analytics ships the page it shipped before.
+ *
+ * The notice is `hidden` in the markup and shown by the script only where consent is
+ * required and unanswered, so a visitor who is not asked never sees it flash. It is fixed
+ * to the bottom of the viewport rather than placed in the flow, so showing it shifts
+ * nothing (PR-02), and it is nowhere near a tool's primary action (FR-505 is about
+ * advertising, but the reasoning about accidental presses is the same).
  */
+import { config } from '@misterpdf/config';
+import { en, renderString } from '@misterpdf/core';
+
+import { ANALYTICS_CONFIG_ID, CONSENT_NOTICE_ID, type AnalyticsPageConfig } from '../analytics/site.js';
+
 interface Props {
   readonly title: string;
   readonly description: string;
@@ -22,6 +41,20 @@ interface Props {
 }
 
 const { title, description, canonical, structuredData, language = 'en' } = Astro.props;
+
+const collection = config.web.analytics;
+const analytics: AnalyticsPageConfig | undefined =
+  collection.origin === undefined
+    ? undefined
+    : {
+        origin: collection.origin,
+        maxBatchEvents: collection.maxBatchEvents,
+        flushIntervalMs: collection.flushIntervalMs,
+        consentTimeZones: collection.consentTimeZones,
+      };
+// Inside a `<script>` element, `</` would end it early; nothing here contains one, and this
+// makes sure nothing later can.
+const analyticsJson = analytics === undefined ? undefined : JSON.stringify(analytics).replace(/</g, '\\u003c');
 ---
 
 <!doctype html>
@@ -54,5 +87,28 @@ const { title, description, canonical, structuredData, language = 'en' } = Astro
   </head>
   <body>
     <slot />
+    {
+      analyticsJson === undefined ? null : (
+        <>
+          <script type="application/json" id={ANALYTICS_CONFIG_ID} set:html={analyticsJson} />
+          <section id={CONSENT_NOTICE_ID} class="mp-consent" aria-label={renderString(en, 'consent.label')} hidden>
+            <p class="mp-consent__message">{renderString(en, 'consent.message')}</p>
+            <div class="mp-consent__actions">
+              <button type="button" class="mp-button" data-consent="denied">
+                {renderString(en, 'consent.decline')}
+              </button>
+              <button type="button" class="mp-button" data-consent="granted">
+                {renderString(en, 'consent.accept')}
+              </button>
+            </div>
+          </section>
+        </>
+      )
+    }
+    <script>
+      import { startSiteAnalytics } from '../analytics/site.js';
+
+      startSiteAnalytics();
+    </script>
   </body>
 </html>

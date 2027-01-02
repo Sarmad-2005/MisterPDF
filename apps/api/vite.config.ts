@@ -20,6 +20,7 @@ export default defineConfig({
         server: 'src/main/server.ts',
         worker: 'src/main/worker.ts',
         settings: 'src/main/settings.ts',
+        analytics: 'src/main/analytics.ts',
       },
       output: { format: 'es', entryFileNames: '[name].js' },
     },

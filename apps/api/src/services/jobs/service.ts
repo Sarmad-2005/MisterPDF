@@ -29,7 +29,17 @@
 import { mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { createError, type ErrorKind, type FormatId, type ToolError } from '@misterpdf/core';
+import {
+  createError,
+  noAnalytics,
+  quotaTierOf,
+  report,
+  type ErrorKind,
+  type FormatId,
+  type QuotaScope,
+  type ToolAnalytics,
+  type ToolError,
+} from '@misterpdf/core';
 import { SCRATCH_INPUT, SCRATCH_OUTPUT, allowlistOf, refusalFor, type JobSandbox } from '@misterpdf/engines';
 
 import { inspectUpload, type DecompressionLimits } from '../../intake/inspect.js';
@@ -55,6 +65,12 @@ export interface JobServiceSettings {
    * not the guard.
    */
   readonly renderAllowedHosts: readonly string[];
+  /**
+   * Where the service reports what only it knows — FR-715: a request refused because an
+   * allowance ran out. Through `report`, so a failing collector cannot fail a submission.
+   * Absent, nothing is reported; the worker processes, which refuse nothing, pass none.
+   */
+  readonly analytics?: ToolAnalytics;
   /** The clock. The suites move it; nothing else does. */
   readonly now?: () => number;
 }
@@ -190,7 +206,11 @@ export class JobService {
     const client = digest(request.client);
     const day = dayOf(now);
     if (!this.store.spendQuota(client, day, this.dailyQuota())) {
-      return refused(createError('QuotaExceeded', { scope: 'anonymous-daily' }));
+      const scope: QuotaScope = 'anonymous-daily';
+      // FR-715. The tier is derived from the scope rather than written here, so free against
+      // paid is decided in one place for every service that will refuse on a quota.
+      report(this.settings.analytics ?? noAnalytics, { type: 'quota-exhausted', tier: quotaTierOf(scope), scope });
+      return refused(createError('QuotaExceeded', { scope }));
     }
 
     const cap = this.settings.maxUploadBytes;

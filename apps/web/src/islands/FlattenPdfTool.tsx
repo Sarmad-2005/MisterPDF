@@ -50,6 +50,7 @@ import {
   type IntakeOutcome,
   type Rejection,
 } from '@misterpdf/ui';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface FlattenPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -93,6 +94,7 @@ export function FlattenPdfTool({
   const [target, setTarget] = useState<FlattenTarget>('everything');
 
   const run = useToolRun<FlattenPdfOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createFlattenPdfWorker,
     deadlines,

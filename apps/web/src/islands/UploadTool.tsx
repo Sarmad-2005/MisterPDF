@@ -47,6 +47,7 @@ import {
   type UploadFile,
   type UploadOutcome,
 } from '@misterpdf/ui';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface UploadToolProps {
   readonly toolId: RegisteredToolId;
@@ -120,7 +121,7 @@ export function UploadTool({
     [maxUploadBytes],
   );
   const jobOptions = useMemo(
-    () => ({ tool: toolId, settings: server, acceptedFormats, outputFormat }),
+    () => ({ tool: toolId, settings: server, acceptedFormats, outputFormat, analytics: siteAnalytics }),
     [toolId, server, acceptedFormats, outputFormat],
   );
   const job = useServerJob(jobOptions);

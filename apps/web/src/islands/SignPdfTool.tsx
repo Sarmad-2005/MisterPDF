@@ -67,6 +67,7 @@ import {
 import { readDocumentFormInWorker } from '../forms/read.js';
 import { imageExtentOn, textExtentOn } from '../signing/extent.js';
 import { renderPdfThumbnails } from '../thumbnails/render.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface SignPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -171,7 +172,7 @@ export function SignPdfTool({
     maxEdgePx: thumbnailEdgePx,
   });
 
-  const run = useToolRun<SignPdfOptions>({ tool: toolId, createWorker: createSignWorker, deadlines });
+  const run = useToolRun<SignPdfOptions>({ tool: toolId, analytics: siteAnalytics, createWorker: createSignWorker, deadlines });
 
   const picture = method === 'draw' ? drawn : method === 'upload' ? uploaded : undefined;
   const pageCount = pages.pageCount ?? 0;

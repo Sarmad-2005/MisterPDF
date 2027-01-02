@@ -34,7 +34,7 @@
  * genuinely runtime-configurable. The client deadlines are not in that list.
  */
 
-import { hostList, requiredOrigin, requiredPositiveInteger } from './read.js';
+import { hostList, optionalOrigin, requiredOrigin, requiredPositiveInteger, timeZonePrefixList } from './read.js';
 
 /** Bytes in a megabyte, as the file-size limits are expressed. Decimal, matching how a
  * user reads "25MB" and how FR-221 and HW-02 are written. */
@@ -168,6 +168,31 @@ export interface ServerJobConfig {
   readonly renderAllowedHosts: readonly string[];
 }
 
+/**
+ * How the browser collects analytics — FR-700 to FR-707, FR-721, FR-723.
+ *
+ * Handed to every page in the pre-rendered document, like the rest of `WebConfig`. Nothing
+ * here is a secret: the browser is told where to send measurements, and anybody can read
+ * that off the page.
+ */
+export interface AnalyticsCollectionConfig {
+  /**
+   * The API origin batches are sent to (`WEB_ANALYTICS_ORIGIN`). `undefined` turns
+   * collection off entirely: no script measures anything and no consent question is asked,
+   * which is the right default for a product whose claim is that nothing leaves the device.
+   */
+  readonly origin: string | undefined;
+  /** The most events one batch carries (`ANALYTICS_MAX_BATCH_EVENTS`). The API refuses more. */
+  readonly maxBatchEvents: number;
+  /** How long an event waits for others before its batch is sent anyway. */
+  readonly flushIntervalMs: number;
+  /**
+   * Where consent is required before anything beyond the essential run counts is collected
+   * (FR-723): IANA time-zone prefixes, or `*` for everywhere.
+   */
+  readonly consentTimeZones: readonly string[];
+}
+
 /** Configuration the browser tier obeys. */
 export interface WebConfig {
   /** Origin used to build canonical URLs and structured data (FR-503). */
@@ -177,6 +202,7 @@ export interface WebConfig {
   readonly output: OutputLimitConfig;
   readonly pageGrid: PageGridConfig;
   readonly server: ServerJobConfig;
+  readonly analytics: AnalyticsCollectionConfig;
 }
 
 export interface Config {
@@ -214,6 +240,11 @@ const BOUNDS = {
   pollMs: { min: 250, max: 10_000 },
   // At least the server's own job limit (FR-223), at most what anybody will wait on a page.
   jobWaitMs: { min: 120_000, max: 1_800_000 },
+  // One event a batch is a request per event; past a few hundred, a batch outgrows what a
+  // `keepalive` request may carry (64KB), and a page closing mid-visit loses it.
+  batchEvents: { min: 1, max: 200 },
+  // Under a second is a request per run; over a minute is most visits ending before a send.
+  flushMs: { min: 1_000, max: 60_000 },
 } as const;
 
 function readWebConfig(): WebConfig {
@@ -254,6 +285,12 @@ function readWebConfig(): WebConfig {
       pollIntervalMs: requiredPositiveInteger('WEB_JOB_POLL_INTERVAL_MS', BOUNDS.pollMs),
       waitMs: requiredPositiveInteger('WEB_JOB_WAIT_TIMEOUT_MS', BOUNDS.jobWaitMs),
       renderAllowedHosts: hostList('WEB_HTML_RENDER_ALLOWED_HOSTS'),
+    }),
+    analytics: Object.freeze({
+      origin: optionalOrigin('WEB_ANALYTICS_ORIGIN'),
+      maxBatchEvents: requiredPositiveInteger('ANALYTICS_MAX_BATCH_EVENTS', BOUNDS.batchEvents),
+      flushIntervalMs: requiredPositiveInteger('WEB_ANALYTICS_FLUSH_INTERVAL_MS', BOUNDS.flushMs),
+      consentTimeZones: timeZonePrefixList('WEB_ANALYTICS_CONSENT_TIMEZONES'),
     }),
   });
 }

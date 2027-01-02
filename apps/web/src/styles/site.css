@@ -1214,3 +1214,40 @@ textarea.mp-form__text {
 .mp-scan__actions {
   grid-area: actions;
 }
+
+/* --- Analytics consent (FR-723) ---------------------------------------------------
+   Fixed to the bottom of the viewport, so showing it moves nothing on the page (PR-02).
+   Both answers are the same button at the same weight: a notice that makes refusing
+   harder than agreeing is not asking. */
+
+.mp-consent {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mp-gap);
+  padding: var(--mp-gap);
+  border-top: 1px solid var(--mp-line);
+  background: var(--mp-paper);
+  color: var(--mp-ink);
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 12%);
+}
+
+.mp-consent[hidden] {
+  display: none;
+}
+
+.mp-consent__message {
+  flex: 1 1 20rem;
+  max-width: var(--mp-measure);
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.mp-consent__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

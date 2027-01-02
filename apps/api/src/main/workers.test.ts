@@ -109,6 +109,12 @@ function workerEnvironment(where: Deployment, runtime: string, image: string, bi
     RETENTION_MAX_MINUTES: '30',
     RETENTION_SWEEP_INTERVAL_SECONDS: '60',
     RATE_LIMIT_CONVERSIONS_PER_IP_PER_DAY: '1000',
+    // The analytics service's variables: the worker never opens the store, but the server
+    // tier's configuration is validated whole at boot, so a worker without them refuses to start.
+    ANALYTICS_STORE_URL: `sqlite:${path.join(where.root, 'analytics.sqlite')}`,
+    ANALYTICS_MAX_BATCH_EVENTS: '50',
+    ANALYTICS_RAW_RETENTION_MONTHS: '14',
+    ANALYTICS_REPORTING_CURRENCY: 'USD',
     API_TRUSTED_PROXY_HOPS: '0',
     API_ALLOWED_ORIGINS: 'https://misterpdf.test', // config-exempt: a site origin the worker never serves, under test
     API_SANDBOX_RUNTIME: runtime,

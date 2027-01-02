@@ -61,6 +61,7 @@ import {
 } from '@misterpdf/ui';
 
 import { renderPdfThumbnails } from '../thumbnails/render.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface AddPageNumbersToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -147,6 +148,7 @@ export function AddPageNumbersTool({
   });
 
   const run = useToolRun<AddPageNumbersOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createNumbersWorker,
     deadlines,

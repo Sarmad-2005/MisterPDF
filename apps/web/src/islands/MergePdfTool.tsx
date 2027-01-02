@@ -61,6 +61,7 @@ import {
   type IntakeOutcome,
   type Rejection,
 } from '@misterpdf/ui';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface MergePdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -125,6 +126,7 @@ export function MergePdfTool({
   const [selected, setSelected] = useState<readonly AcceptedFile[]>([]);
   const [rejections, setRejections] = useState<readonly Rejection[]>([]);
   const run = useToolRun<MergePdfOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createMergeWorker,
     deadlines,

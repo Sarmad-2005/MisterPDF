@@ -317,6 +317,13 @@ export const en: StringCatalogue = Object.freeze({
   'site.summary':
     'Pick a tool below. Your files are processed by your own browser, not by a server, so nothing you open here is uploaded anywhere.',
 
+  // --- Analytics consent (FR-723) ------------------------------------------------------
+  'consent.label': 'Measurement choices',
+  'consent.message':
+    'We count how often each tool is used and whether it worked, with no identifier and nothing about your files. With your permission we also measure how you found us, which tools you use together and how fast pages load on your device. Your files are never involved either way.',
+  'consent.accept': 'Allow measurement',
+  'consent.decline': 'Only what is essential',
+
   // --- Categories (DC-03) ---------------------------------------------------------------
   //
   // The headings the tools index groups by. Named for what a visitor wants done rather than

@@ -74,6 +74,7 @@ import {
 } from '@misterpdf/ui';
 
 import { renderPdfThumbnails } from '../thumbnails/render.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface CropPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -180,6 +181,7 @@ export function CropPdfTool({
   });
 
   const run = useToolRun<CropPdfOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createCropWorker,
     deadlines,

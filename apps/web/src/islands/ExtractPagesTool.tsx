@@ -58,6 +58,7 @@ import {
 } from '@misterpdf/ui';
 
 import { renderPdfThumbnails } from '../thumbnails/render.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface ExtractPagesToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -139,6 +140,7 @@ export function ExtractPagesTool({
   });
 
   const run = useToolRun<ExtractPagesOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createExtractWorker,
     deadlines,

@@ -22,7 +22,7 @@ export {
   report,
 } from './events.js';
 export type { AnalyticsBatch, ClientContext, DecodedBatch } from './batch.js';
-export { BATCH_VERSION, decodeBatch } from './batch.js';
+export { ANALYTICS_INGEST_PATH, BATCH_VERSION, decodeBatch } from './batch.js';
 export type {
   AccountRef,
   AdRevenueRecord,

@@ -62,6 +62,7 @@ import {
 } from '@misterpdf/ui';
 
 import { EMPTY_METADATA, readMetadataInWorker } from '../metadata/read.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface EditMetadataToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -108,6 +109,7 @@ export function EditMetadataTool({
   const [readError, setReadError] = useState<ToolError | undefined>(undefined);
 
   const run = useToolRun<EditMetadataOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createEditMetadataWorker,
     deadlines,

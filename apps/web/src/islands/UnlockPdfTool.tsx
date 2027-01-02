@@ -52,6 +52,7 @@ import {
   type IntakeOutcome,
   type Rejection,
 } from '@misterpdf/ui';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface UnlockPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -81,6 +82,7 @@ export function UnlockPdfTool({
   const [password, setPassword] = useState('');
 
   const run = useToolRun<UnlockPdfOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createUnlockPdfWorker,
     deadlines,

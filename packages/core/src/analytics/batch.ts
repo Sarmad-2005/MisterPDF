@@ -59,6 +59,12 @@ export interface AnalyticsBatch {
 
 export const BATCH_VERSION = 1;
 
+/**
+ * Where a batch is posted, on the API's origin. Part of the contract between the collector
+ * and the ingestion route, so both read it from here rather than agreeing by coincidence.
+ */
+export const ANALYTICS_INGEST_PATH = '/v1/analytics/events';
+
 export interface DecodedBatch {
   readonly context: ClientContext | undefined;
   readonly events: readonly AnalyticsEvent[];

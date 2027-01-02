@@ -57,6 +57,7 @@ import {
   type IntakeOutcome,
   type Rejection,
 } from '@misterpdf/ui';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface JpgToPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -106,6 +107,7 @@ export function JpgToPdfTool({
   const [marginPt, setMarginPt] = useState(DEFAULT_MARGIN_PT);
 
   const run = useToolRun<JpgToPdfOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createJpgToPdfWorker,
     deadlines,

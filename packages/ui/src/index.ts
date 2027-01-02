@@ -11,6 +11,25 @@
 
 export { CatalogueContext, useCatalogue, useText, type TextRenderer } from './catalogue.js';
 
+// Analytics (FR-700 to FR-725): the collector every island's sink feeds, and the pieces a
+// page assembles it from. Nothing here touches `navigator`, `document` or `fetch`; the page
+// hands those in, so the consent gate and FR-721 are tested with maps and arrays.
+export { createCollector, type AnalyticsTransport, type Collector, type CollectorSettings } from './analytics/collector.js';
+export {
+  CONSENT_STORAGE_KEY,
+  consentAllows,
+  consentRequired,
+  readConsent,
+  writeConsent,
+  type ConsentChoice,
+  type ConsentState,
+  type ConsentStorage,
+} from './analytics/consent.js';
+export { browserFamilyOf, channelOf, connectionClassOf, deviceClassOf } from './analytics/classify.js';
+export { landingRoute, type SessionStorageLike } from './analytics/session.js';
+export { createSiteAnalytics, type SiteAnalytics, type SiteAnalyticsDependencies } from './analytics/site.js';
+export { observeWebVitals, type VitalsEnvironment } from './analytics/vitals.js';
+
 export { FileIntake, type FileIntakeProps } from './intake/FileIntake.js';
 export { UploadIntake, type UploadIntakeProps } from './intake/UploadIntake.js';
 export {

@@ -69,6 +69,7 @@ import {
 } from '@misterpdf/ui';
 
 import { renderPdfThumbnails } from '../thumbnails/render.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface PdfToJpgToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -130,6 +131,7 @@ export function PdfToJpgTool({
   });
 
   const run = useToolRun<PdfToJpgOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createPdfToJpgWorker,
     deadlines,

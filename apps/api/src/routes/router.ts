@@ -6,6 +6,7 @@
  *                                    202 with the job, its status URL and its download URL
  *   GET  /v1/jobs/:id                the job's status (CI-04), with its queue position
  *   GET  /v1/downloads/:token        the output, once; then 404 for ever
+ *   POST /v1/analytics/events        a batch of analytics events from the site (FR-700); 204
  *
  * Handlers validate, delegate and answer (INV-3). The upload is streamed to the job service
  * as it arrives (CI-03), so the size cap is enforced at the byte it is crossed.
@@ -14,9 +15,10 @@
 import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { createError, en, mediaTypeFor, toApiPayload } from '@misterpdf/core';
+import { ANALYTICS_INGEST_PATH, createError, en, mediaTypeFor, toApiPayload } from '@misterpdf/core';
 
 import { addressIn, isAddressBody } from './address.js';
+import type { AnalyticsPort, AnalyticsRouteSettings } from './analytics-port.js';
 import { chunksOf } from './body.js';
 import { clientUnit } from './client-address.js';
 import type { JobsPort, JobView } from './jobs-port.js';
@@ -59,7 +61,16 @@ function closeAfter(request: IncomingMessage, response: ServerResponse): void {
 /** How long a browser may remember a preflight answer. */
 const PREFLIGHT_MAX_AGE_SECONDS = '600'; // config-exempt: a cache hint for the preflight, not a limit
 
-export function createRouter(jobs: JobsPort, settings: RouterSettings) {
+/**
+ * The analytics half of the surface, when the server has one. Absent, the path is a 404
+ * like any other, which is what a deployment without analytics should answer.
+ */
+export interface AnalyticsRoute {
+  readonly port: AnalyticsPort;
+  readonly settings: AnalyticsRouteSettings;
+}
+
+export function createRouter(jobs: JobsPort, settings: RouterSettings, analytics?: AnalyticsRoute) {
   const statusUrl = (id: string): string => `${settings.publicOrigin}/v1/jobs/${id}`;
   // A failed job's error is the same payload every refusal is (CI-08): a stable code, the
   // message, whether to retry and the detail — never the taxonomy's internal kind name, which
@@ -118,6 +129,41 @@ export function createRouter(jobs: JobsPort, settings: RouterSettings) {
     });
   }
 
+  /**
+   * A batch of analytics events — FR-700 to FR-707, FR-720, FR-721.
+   *
+   * Only from a page on one of the operator's own origins: a browser always sends `Origin`
+   * on a POST, and a batch without one, or from elsewhere, is not from the site. That is a
+   * filter on noise, not a security boundary — anybody can forge the header — and it does
+   * not need to be one, because the decoder accepts nothing that is not exactly an event.
+   *
+   * Nothing about the request is kept: not the address, not the user agent, not the time
+   * beyond the day. The body is read up to the configured ceiling and then refused unread.
+   * The answer is empty whatever happens, because the collector never reads it (it sends
+   * with `mode: 'no-cors'`) and there is nothing a page could do with one.
+   */
+  async function ingestAnalytics(request: IncomingMessage, response: ServerResponse, route: AnalyticsRoute, allowed: boolean): Promise<void> {
+    closeAfter(request, response);
+    if (!allowed) return json(response, 403, {});
+    const chunks: Buffer[] = [];
+    let received = 0;
+    for await (const chunk of chunksOf(request)) {
+      received += chunk.length;
+      if (received > route.settings.maxBodyBytes) return json(response, 413, {});
+      chunks.push(chunk);
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      return json(response, 400, {});
+    }
+    const result = route.port.ingest(body);
+    if (result === undefined) return json(response, 400, {});
+    response.writeHead(204, SECURITY_HEADERS);
+    response.end();
+  }
+
   function status(response: ServerResponse, id: string): void {
     const result = jobs.status(id);
     if (!result.ok) refusal(response, result.error);
@@ -166,6 +212,10 @@ export function createRouter(jobs: JobsPort, settings: RouterSettings) {
         });
         response.end();
         return;
+      }
+      if (path === ANALYTICS_INGEST_PATH && analytics !== undefined) {
+        if (request.method !== 'POST') return notFound(response);
+        return await ingestAnalytics(request, response, analytics, allowed);
       }
       const submitting = SUBMIT.exec(path);
       if (submitting !== null) {

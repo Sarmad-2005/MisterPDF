@@ -51,6 +51,7 @@ import {
 } from '@misterpdf/ui';
 
 import { renderPdfThumbnails } from '../thumbnails/render.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface OrganizePagesToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -90,6 +91,7 @@ export function OrganizePagesTool({
   });
 
   const run = useToolRun<OrganizePagesOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createOrganizeWorker,
     deadlines,

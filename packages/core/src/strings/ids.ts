@@ -124,7 +124,22 @@ export type SiteStringId =
   | 'site.title'
   | 'site.meta-description'
   | 'site.heading'
-  | 'site.summary';
+  | 'site.summary'
+  | ConsentStringId;
+
+/**
+ * The analytics consent notice — FR-723, DP-05.
+ *
+ * Shown only where the visitor's jurisdiction requires consent and they have not answered.
+ * Plain about what is asked for, and about what is not: the essential run counts are
+ * collected either way, which the notice says, and no file is involved in any of it, which
+ * is the thing a visitor to this product most needs to hear.
+ */
+export type ConsentStringId =
+  | 'consent.label'
+  | 'consent.message'
+  | 'consent.accept'
+  | 'consent.decline';
 
 /**
  * The name of each category the tools index groups by — DC-03, UI-11.

@@ -68,6 +68,7 @@ import {
   type Rejection,
   type ResultStrings,
 } from '@misterpdf/ui';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface SplitPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -255,6 +256,7 @@ export function SplitPdfTool({
   const [intervalText, setIntervalText] = useState('1');
   const [delivery, setDelivery] = useState<SplitDelivery>('files');
   const run = useToolRun<SplitPdfOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createSplitWorker,
     deadlines,

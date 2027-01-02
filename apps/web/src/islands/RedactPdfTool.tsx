@@ -62,6 +62,7 @@ import {
 } from '@misterpdf/ui';
 
 import { renderPdfPage } from '../thumbnails/page.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface RedactPdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -128,7 +129,7 @@ export function RedactPdfTool({
   const [preview, setPreview] = useState<Preview>(NO_PREVIEW);
   const frameRef = useRef<HTMLDivElement>(null);
 
-  const run = useToolRun<RedactPdfOptions>({ tool: toolId, createWorker: createRedactWorker, deadlines });
+  const run = useToolRun<RedactPdfOptions>({ tool: toolId, analytics: siteAnalytics, createWorker: createRedactWorker, deadlines });
 
   // Draw the page being marked whenever the file or the page changes, at the width it is shown
   // at. The previous picture's object URL is revoked when the next one replaces it, and when

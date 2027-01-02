@@ -71,6 +71,7 @@ import {
 } from '@misterpdf/ui';
 
 import { renderPdfThumbnails } from '../thumbnails/render.js';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface AddHeaderFooterToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -206,6 +207,7 @@ export function AddHeaderFooterTool({
   });
 
   const run = useToolRun<AddHeaderFooterOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createHeaderFooterWorker,
     deadlines,

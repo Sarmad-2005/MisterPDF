@@ -46,6 +46,7 @@ import {
   type IntakeOutcome,
   type Rejection,
 } from '@misterpdf/ui';
+import { siteAnalytics } from '../analytics/site.js';
 
 export interface ComparePdfToolProps {
   readonly acceptedFormats: readonly FormatId[];
@@ -79,6 +80,7 @@ export function ComparePdfTool({
   const [rejections, setRejections] = useState<readonly Rejection[]>([]);
 
   const run = useToolRun<ComparePdfOptions>({
+    analytics: siteAnalytics,
     tool: toolId,
     createWorker: createComparePdfWorker,
     deadlines,

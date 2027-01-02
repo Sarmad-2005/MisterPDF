@@ -117,6 +117,38 @@ export interface EnginesConfig {
   readonly reflowMaxPages: number;
 }
 
+/**
+ * The analytics service — FR-700 to FR-715, FR-725.
+ *
+ * Its own store, apart from the job store: different retention, different readers, and a
+ * deployment may put it on a different disk.
+ */
+export interface AnalyticsServiceConfig {
+  /** The analytics store's file (`ANALYTICS_STORE_URL`). Never file content (DC-08). */
+  readonly storePath: string;
+  /** The most events one browser batch may carry. Shared with the web tier's collector. */
+  readonly maxBatchEvents: number;
+  /** The largest batch body the ingestion route reads, derived from `maxBatchEvents`. */
+  readonly maxBodyBytes: number;
+  /** How long raw events are kept, in calendar months. FR-725 sets the ceiling at 14. */
+  readonly rawRetentionMonths: number;
+  /** The one currency revenue and cost are recorded in (FR-712, FR-714). */
+  readonly reportingCurrency: (typeof REPORTING_CURRENCIES)[number];
+}
+
+/**
+ * The currencies a ledger may be kept in. The same list as `CURRENCY_CODES` in
+ * `packages/core`, which this leaf cannot import; the wiring passes this value where core's
+ * type is expected, so a code here that core does not know is a compile error there.
+ */
+const REPORTING_CURRENCIES = ['USD', 'EUR', 'GBP', 'PKR', 'INR', 'AED', 'SAR'] as const;
+
+/**
+ * The most bytes one decoded event can take as JSON, with room to spare. The body ceiling
+ * is this times the batch size: a batch larger than that is not one a collector sent.
+ */
+const EVENT_BYTES_CEILING = 512; // config-exempt: derived ceiling for a fixed wire shape, not a tunable
+
 export interface ApiConfig {
   readonly port: number;
   readonly publicOrigin: string;
@@ -144,6 +176,7 @@ export interface ApiConfig {
   readonly sandbox: SandboxConfig;
   readonly engines: EnginesConfig;
   readonly decompression: DecompressionConfig;
+  readonly analytics: AnalyticsServiceConfig;
 }
 
 /** The window outside which each value is a misconfiguration. Not defaults: there are none. */
@@ -170,7 +203,36 @@ const BOUNDS = {
   archiveDepth: { min: 1, max: 8 },
   archiveEntries: { min: 1, max: 100_000 },
   pdfNesting: { min: 8, max: 1_000 },
+  // The web tier's bound on the same variable: the two must agree for a batch to be accepted.
+  batchEvents: { min: 1, max: 200 },
+  // FR-725 sets the ceiling at 14 months; below one, a month's report has nothing under it.
+  rawRetentionMonths: { min: 1, max: 14 },
 } as const;
+
+function sqlitePath(name: string): string {
+  const location = requiredToken(name);
+  if (!location.startsWith(QUEUE_SCHEME)) {
+    throw new Error(
+      `Environment variable ${name} must name a ${QUEUE_SCHEME} location, such as ${QUEUE_SCHEME}/var/lib/misterpdf/analytics.sqlite. See .env.example.`,
+    );
+  }
+  const file = location.slice(QUEUE_SCHEME.length);
+  if (!file.startsWith('/')) {
+    throw new Error(`Environment variable ${name} must name an absolute path. See .env.example.`);
+  }
+  return file;
+}
+
+function readAnalyticsConfig(): AnalyticsServiceConfig {
+  const maxBatchEvents = requiredPositiveInteger('ANALYTICS_MAX_BATCH_EVENTS', BOUNDS.batchEvents);
+  return Object.freeze({
+    storePath: sqlitePath('ANALYTICS_STORE_URL'),
+    maxBatchEvents,
+    maxBodyBytes: maxBatchEvents * EVENT_BYTES_CEILING,
+    rawRetentionMonths: requiredPositiveInteger('ANALYTICS_RAW_RETENTION_MONTHS', BOUNDS.rawRetentionMonths),
+    reportingCurrency: requiredChoice('ANALYTICS_REPORTING_CURRENCY', REPORTING_CURRENCIES),
+  });
+}
 
 function queuePath(): string {
   const location = requiredToken('QUEUE_URL');
@@ -257,6 +319,7 @@ function readApiConfig(): ApiConfig {
       maxArchiveEntries: requiredPositiveInteger('API_MAX_ARCHIVE_ENTRIES', BOUNDS.archiveEntries),
       maxPdfNesting: requiredPositiveInteger('API_MAX_PDF_NESTING_DEPTH', BOUNDS.pdfNesting),
     }),
+    analytics: readAnalyticsConfig(),
   });
 }
 
