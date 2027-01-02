@@ -29,8 +29,16 @@ dev: ## Run every workspace that defines a dev script
 build: ## Build every workspace that defines a build script
 	$(PNPM) run build
 
+# The suites run with the machine kept out of idle sleep, where it can be: `caffeinate -i`
+# on macOS, nothing elsewhere (CI runs on Linux). The container suites hold real jobs to their
+# real 120-second deadline (FR-223), and a laptop that idle-sleeps mid-run freezes the job's
+# container and the test's clock together. On 2 January 2027 that failed two gate runs: a
+# 48-second sleep during the 60-page PDF to Word job, and a 207-second one during a 2-page job
+# that takes seven. Closing the lid still sleeps; only idle sleep is held off.
+KEEP_AWAKE := $(shell command -v caffeinate >/dev/null 2>&1 && echo caffeinate -i)
+
 test: ## Run the test suites
-	$(PNPM) run test
+	$(KEEP_AWAKE) $(PNPM) run test
 
 lint: ## ESLint, the dependency-cruiser graph rules (INV-1 to INV-3) and the INV-4 config gate
 	$(PNPM) run lint
