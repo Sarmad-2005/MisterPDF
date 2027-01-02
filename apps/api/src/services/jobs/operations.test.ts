@@ -9,7 +9,7 @@
  * visitor wants has a route.
  */
 
-import { TOOL_REGISTRY } from '@misterpdf/core';
+import { TOOL_REGISTRY, WITHHELD_TOOLS } from '@misterpdf/core';
 import { describe, expect, it } from 'vitest';
 
 import { OPERATIONS } from './operations.js';
@@ -34,6 +34,10 @@ describe('server-tier routes and API operations', () => {
     const routed = new Set(serverTools.map((tool) => tool.id as string));
     const unrouted = [...OPERATIONS.keys()].filter((id) => !routed.has(id) && !UNROUTED.has(id));
     expect(unrouted).toEqual([]);
+  });
+
+  it.each(WITHHELD_TOOLS)('offers no operation for $slug, withheld pending $pendingIssue ($requirement)', ({ slug }) => {
+    expect(OPERATIONS.has(slug)).toBe(false);
   });
 
   it('produces one document per job, as every server-tier entry says', () => {

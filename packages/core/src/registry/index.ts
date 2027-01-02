@@ -16,6 +16,8 @@ export type {
   ToolRegistryEntry,
   ToolTier,
 } from './tools.js';
+export type { WithheldRequirement, WithheldTool } from './withheld.js';
+export { WITHHELD_TOOLS } from './withheld.js';
 export {
   acceptedMediaTypes,
   duplicateSlugs,

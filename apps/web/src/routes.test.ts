@@ -42,7 +42,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TOOL_CATEGORIES, TOOL_IDS, TOOL_REGISTRY, en, type StringId } from '@misterpdf/core';
+import { TOOL_CATEGORIES, TOOL_IDS, TOOL_REGISTRY, WITHHELD_TOOLS, en, type StringId } from '@misterpdf/core';
 
 const webRoot = join(process.cwd(), 'apps/web/src');
 const pagesRoot = join(webRoot, 'pages');
@@ -240,6 +240,10 @@ describe('every tool has an island, and every island has a tool', () => {
 
   it('has a mount for each client-tier and server-tier entry and no others', () => {
     expect([...mountIds].sort()).toEqual([...mountedTools.map((tool) => tool.id)].sort());
+  });
+
+  it.each(WITHHELD_TOOLS)('$slug, withheld pending $pendingIssue ($requirement), has no island', ({ slug }) => {
+    expect(mountFiles).not.toContain(`${slug}.astro`);
   });
 
   it.each(mountedTools)('$id has a mount file named for its slug', (tool) => {

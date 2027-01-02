@@ -45,7 +45,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TOOL_REGISTRY } from '@misterpdf/core';
+import { TOOL_REGISTRY, WITHHELD_TOOLS } from '@misterpdf/core';
 import { STRUCTURE_ENGINE_BINARY } from '@misterpdf/tools-client';
 
 const webRoot = join(process.cwd(), 'apps/web');
@@ -134,6 +134,13 @@ describe('the site was built, so this is reading something', () => {
     for (const tool of TOOL_REGISTRY) {
       expect(existsSync(join(distRoot, `${tool.id}.html`)), tool.id).toBe(true);
     }
+  });
+
+  it.each(WITHHELD_TOOLS)('built no page for $slug, withheld pending $pendingIssue, and listed none', ({ slug }) => {
+    // FR-209 is recorded against its requirement rather than shipped (LIC-04): no page, and no
+    // address a search engine could be told about.
+    expect(existsSync(join(distRoot, `${slug}.html`))).toBe(false);
+    expect(readFileSync(join(distRoot, 'sitemap.xml'), 'utf8')).not.toContain(slug);
   });
 
   it('found chunks and a closure to walk', () => {

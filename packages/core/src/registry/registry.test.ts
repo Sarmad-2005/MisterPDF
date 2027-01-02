@@ -25,6 +25,7 @@ import {
 } from './content.js';
 import { TOOL_IDS, type RegisteredToolId } from './ids.js';
 import { TOOL_REGISTRY, acceptedMediaTypes, duplicateSlugs, findTool, toolsInCategory } from './tools.js';
+import { WITHHELD_TOOLS } from './withheld.js';
 import { en } from '../strings/en.js';
 
 describe('the tool registry', () => {
@@ -141,6 +142,40 @@ describe('the tool registry', () => {
     // genuinely still absent, or this asserts nothing.
     expect(findTool('pdf-to-pdfa')).toBeUndefined();
     expect(findTool('')).toBeUndefined();
+  });
+});
+
+/**
+ * FR-209, withheld pending OI-01 and recorded against its requirement as LIC-04 asks. A
+ * withheld tool is not a tool: it must not have acquired an entry, an identifier or a path,
+ * and what it waits on must still be what the record says.
+ */
+describe('withheld tools (LIC-04)', () => {
+  it('records FR-209 as withheld pending OI-01, its engines excluded by LIC-03', () => {
+    expect(WITHHELD_TOOLS).toEqual([
+      {
+        requirement: 'FR-209',
+        slug: 'pdf-to-pdfa',
+        pendingIssue: 'OI-01',
+        excludedBy: 'LIC-03',
+        excludedEngines: [
+          { engine: 'Ghostscript', licence: 'AGPL-3.0' },
+          { engine: 'MuPDF', licence: 'AGPL-3.0' },
+        ],
+      },
+    ]);
+  });
+
+  // Which is also what keeps the slug free for the tool once OI-01 is closed.
+  it.each(WITHHELD_TOOLS)('$slug has no registry entry, identifier or path', ({ slug }) => {
+    expect(findTool(slug)).toBeUndefined();
+    expect((TOOL_IDS as readonly string[]).includes(slug)).toBe(false);
+    expect(TOOL_REGISTRY.map((tool) => tool.path)).not.toContain(`/${slug}`);
+  });
+
+  it('withholds each requirement once', () => {
+    const requirements = WITHHELD_TOOLS.map((tool) => tool.requirement);
+    expect(new Set(requirements).size).toBe(requirements.length);
   });
 });
 
