@@ -27,10 +27,19 @@
  * the first registry entry's title and meta description, so Merge PDF's search-result title
  * stood in for the site's, which was a stopgap while the index was a list of two links and
  * is not one now.
+ *
+ * ## Per tier, never for the whole site (DP-02)
+ *
+ * This page lists both tiers, so the one claim it must not make is that every tool keeps
+ * the file on the device: that is true for the client tier and false for the server tier.
+ * It gave that claim in its description, its summary and its footer while it listed the
+ * conversions that upload. So it states the counts, read from the registry, marks each tool
+ * with the tier that is true for it, and links the page that lists them per tier.
  */
 import { config } from '@misterpdf/config';
 import {
   TOOL_CATEGORIES,
+  TOOL_REGISTRY,
   en,
   renderString,
   toolStringId,
@@ -38,7 +47,13 @@ import {
 } from '@misterpdf/core';
 
 import Base from '../layouts/Base.astro';
+import { HANDLING_PATH, TIER_STATEMENTS } from '../site-pages.js';
 import '../styles/site.css';
+
+const counts = {
+  clientCount: TOOL_REGISTRY.filter((tool) => tool.tier === 'client').length,
+  serverCount: TOOL_REGISTRY.filter((tool) => tool.tier === 'server').length,
+};
 
 const groups = TOOL_CATEGORIES.map((category) => ({
   name: renderString(en, `category.${category}.name`),
@@ -46,19 +61,20 @@ const groups = TOOL_CATEGORIES.map((category) => ({
     path: tool.path,
     heading: renderString(en, toolStringId(tool.id, 'heading')),
     summary: renderString(en, toolStringId(tool.id, 'summary')),
+    tier: TIER_STATEMENTS[tool.tier],
   })),
 })).filter((group) => group.tools.length > 0);
 ---
 
 <Base
   title={renderString(en, 'site.title')}
-  description={renderString(en, 'site.meta-description')}
+  description={renderString(en, 'site.meta-description', counts)}
   canonical={`${config.web.publicOrigin}/`}
 >
   <main class="mp-page">
     <header class="mp-page__header">
       <h1 class="mp-page__heading">{renderString(en, 'site.heading')}</h1>
-      <p class="mp-page__summary">{renderString(en, 'site.summary')}</p>
+      <p class="mp-page__summary">{renderString(en, 'site.summary', counts)}</p>
     </header>
 
     {
@@ -71,6 +87,7 @@ const groups = TOOL_CATEGORIES.map((category) => ({
                 <a class="mp-tools__link" href={tool.path}>
                   {tool.heading}
                 </a>
+                {tool.tier && <p class="mp-tools__tier">{renderString(en, tool.tier.label)}</p>}
                 <p class="mp-tools__summary">{tool.summary}</p>
               </li>
             ))}
@@ -80,7 +97,7 @@ const groups = TOOL_CATEGORIES.map((category) => ({
     }
 
     <footer class="mp-page__footer">
-      <p>{renderString(en, 'intake.no-upload-notice')}</p>
+      <p><a href={HANDLING_PATH}>{renderString(en, 'site.handling-link')}</a></p>
     </footer>
   </main>
 </Base>

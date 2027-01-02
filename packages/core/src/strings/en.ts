@@ -309,13 +309,45 @@ export const en: StringCatalogue = Object.freeze({
   // The index, which is a list of what exists and nothing more. The explanatory content
   // lives on the tool routes, which is where visitors arrive and where FR-502 applies.
 
-  'site.title': 'MisterPDF — free PDF tools that run in your browser',
-  'site.meta-description':
-    'Merge, split and edit PDF files without uploading them. Every tool here runs inside your own browser, so your documents never leave your device. Free, no sign-up.',
+  //
+  // DP-02: the client-side claim is true for the client tier and false for the server tier,
+  // and this page lists both. So it is stated per tier, with the counts read from the
+  // registry rather than written here, and each tool on the page is marked with the one
+  // that is true for it. "Every tool here runs in your browser" was on this page while it
+  // listed the conversions that upload.
 
-  'site.heading': 'PDF tools that run on your device',
+  'site.title': 'MisterPDF — free PDF tools, most of them in your browser',
+  'site.meta-description':
+    'Merge, split, edit and convert PDF files for free, with no sign-up. {clientCount} of the tools run inside your own browser, so those files never leave your device. The {serverCount} conversion tools upload your file and delete it once you have the result.',
+
+  'site.heading': 'Free PDF tools, most of which never upload your file',
   'site.summary':
-    'Pick a tool below. Your files are processed by your own browser, not by a server, so nothing you open here is uploaded anywhere.',
+    'Pick a tool below. {clientCount} of them run inside your own browser, so nothing you open in them is uploaded. The other {serverCount} convert on our server: each is marked, uploads your file, and deletes it once you have the result.',
+  'site.tier.client': 'Runs on your device',
+  'site.tier.server': 'Uploads to our server',
+  'site.handling-link': 'Which tools upload your file, and what happens to it',
+
+  // --- Where each tool processes a file (DP-02) ------------------------------------------
+  //
+  // No tool is named and no number is written: the tools and the counts come from the
+  // registry, so a tool that changes tier changes heading here without an edit. No retention
+  // figure either, for the reason given at `intake.upload-notice`.
+
+  'handling.title': 'How each MisterPDF tool handles your files',
+  'handling.meta-description':
+    'Which MisterPDF tools run in your browser and never upload your file, which convert on our server, and what happens to a file that is uploaded.',
+  'handling.heading': 'How each tool handles your files',
+  'handling.summary':
+    'Most tools here run inside your own browser and never send your file anywhere. A few conversions cannot be done in a browser, so those send your file to our server. Every tool is listed below under the one that is true for it.',
+  'handling.client.heading': 'On your device: {count} tools',
+  'handling.client.body':
+    'These tools run inside your browser, using your own device to do the work. Your file is not uploaded, not stored and not sent to us, so there is no copy of it anywhere for us to delete. Once the page has loaded you can turn off your internet connection, and the tool still works.',
+  'handling.server.heading': 'On our server: {count} tools',
+  'handling.server.body':
+    'These tools send your file to our server, because the conversion cannot run in a browser. It is processed in a sealed space with no internet access. It is deleted as soon as you download the result, and if you never download it, or the conversion fails, an automatic sweep deletes it anyway. We never keep a copy.',
+  'handling.analytics.heading': 'What we measure',
+  'handling.analytics.body':
+    'We count how often each tool is used, how long it took and whether it worked. No file name, file content, document metadata or text from your document is recorded, on any tool.',
 
   // --- Analytics consent (FR-723) ------------------------------------------------------
   'consent.label': 'Measurement choices',

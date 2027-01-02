@@ -405,6 +405,13 @@ body {
   color: var(--mp-ink-soft);
 }
 
+/* Which tier a tool is in, on the index (DP-02). Text rather than an icon, so it is read. */
+.mp-tools__tier {
+  margin: 0.125rem 0 0;
+  font-size: 0.875rem;
+  color: var(--mp-ink-soft);
+}
+
 /* --- Split PDF: the chosen file, the modes and their inputs (FR-102, UI-06) --------- */
 
 /*

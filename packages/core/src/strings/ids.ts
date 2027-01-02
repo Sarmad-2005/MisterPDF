@@ -125,7 +125,31 @@ export type SiteStringId =
   | 'site.meta-description'
   | 'site.heading'
   | 'site.summary'
-  | ConsentStringId;
+  | 'site.tier.client'
+  | 'site.tier.server'
+  | 'site.handling-link'
+  | ConsentStringId
+  | HandlingStringId;
+
+/**
+ * The page that says, per tool, where a file is processed — DP-02.
+ *
+ * The client-side claim is the product's principal differentiator and is true for the client
+ * tier only, so the page states it per tier and lists every tool under the one that is true
+ * for it. The tools and the counts come from the registry; no sentence here names a tool or a
+ * number, so a tool moving tier moves on the page without an edit.
+ */
+export type HandlingStringId =
+  | 'handling.title'
+  | 'handling.meta-description'
+  | 'handling.heading'
+  | 'handling.summary'
+  | 'handling.client.heading'
+  | 'handling.client.body'
+  | 'handling.server.heading'
+  | 'handling.server.body'
+  | 'handling.analytics.heading'
+  | 'handling.analytics.body';
 
 /**
  * The analytics consent notice — FR-723, DP-05.

@@ -42,7 +42,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TOOL_CATEGORIES, TOOL_IDS, TOOL_REGISTRY, WITHHELD_TOOLS, en, type StringId } from '@misterpdf/core';
+import { TOOL_CATEGORIES, TOOL_IDS, TOOL_REGISTRY, WITHHELD_TOOLS, en, renderString, type StringId } from '@misterpdf/core';
+
+import { HANDLING_PATH, TIER_STATEMENTS, TOOL_TIERS } from './site-pages.js';
 
 const webRoot = join(process.cwd(), 'apps/web/src');
 const pagesRoot = join(webRoot, 'pages');
@@ -59,7 +61,7 @@ const GENERATED_PAGE = '[tool].astro';
  * An allowlist rather than a pattern, so that adding one is a decision taken here. A new
  * page appearing without a line in this list is the "route with no registry entry" case.
  */
-const NON_TOOL_PAGES = new Set(['index.astro', 'sitemap.xml.ts', 'robots.txt.ts']);
+const NON_TOOL_PAGES = new Set(['index.astro', 'privacy.astro', 'sitemap.xml.ts', 'robots.txt.ts']);
 
 /**
  * Every file that serves all tools at once.
@@ -341,6 +343,7 @@ describe('no prose outside the catalogue', () => {
         '[tool].astro',
         'Base.astro',
         'index.astro',
+        'privacy.astro',
         ...mountedTools.map((tool) => `${tool.id}.astro`),
       ].sort(),
     );
@@ -558,5 +561,72 @@ describe('route content', () => {
     for (const category of TOOL_CATEGORIES) {
       expect(en[`category.${category}.name`]).toBeTypeOf('string');
     }
+  });
+});
+
+/**
+ * DP-02: the privacy policy states, per tool, where the file is processed.
+ *
+ * The client-side claim is the product's principal differentiator, and it is true for the
+ * client tier and false for the server tier. The index made it for the whole site — in its
+ * meta description, its summary and its footer — on a page that lists the conversions that
+ * upload. So the claim is made per tier, from the registry, and these are the ways it can
+ * quietly become imprecise again.
+ */
+describe('DP-02: where each tool processes a file is stated per tier', () => {
+  it('has a statement for the tier of every registered tool', () => {
+    // The AI tier has none, because it has no tools. The first AI-tier entry fails here until
+    // what it sends (FR-301: extracted text, never the file) is written down.
+    for (const tool of TOOL_REGISTRY) expect(TIER_STATEMENTS[tool.tier], tool.id).toBeDefined();
+    expect([...TOOL_TIERS].sort()).toEqual(Object.keys(TIER_STATEMENTS).sort());
+  });
+
+  it('says different things for the two tiers', () => {
+    const { client, server } = TIER_STATEMENTS;
+    expect(client).toBeDefined();
+    expect(server).toBeDefined();
+    if (client === undefined || server === undefined) return;
+    for (const key of ['label', 'heading', 'body'] as const) {
+      expect(en[client[key]].length, key).toBeGreaterThan(10);
+      expect(en[client[key]], key).not.toBe(en[server[key]]);
+    }
+  });
+
+  it('lists every tool on the handling page, from the registry, and puts the page in the sitemap', () => {
+    expect(pageFiles).toContain(`${HANDLING_PATH.slice(1)}.astro`);
+    const page = sourceOf('privacy.astro');
+    expect(page).toContain('TOOL_REGISTRY');
+    expect(page).toContain('TIER_STATEMENTS');
+    expect(page).toContain('tool.tier === tier');
+    expect(sourceOf('sitemap.xml.ts')).toContain('HANDLING_PATH');
+  });
+
+  it('keeps the handling page out of the registry\'s way', () => {
+    // Routes are flat at the root (DC-02), so a tool given this slug would be two pages at
+    // one address.
+    expect(TOOL_REGISTRY.map((tool) => tool.path)).not.toContain(HANDLING_PATH);
+    expect(WITHHELD_TOOLS.map((tool) => `/${tool.slug}`)).not.toContain(HANDLING_PATH);
+  });
+
+  it('never tells the index that every tool keeps the file on the device', () => {
+    const index = sourceOf('index.astro');
+    // The route-level notice is true only on a client-tier route; the index lists both tiers.
+    expect(index).not.toContain('intake.no-upload-notice');
+    expect(index).toContain('TIER_STATEMENTS[tool.tier]');
+    expect(index).toContain('HANDLING_PATH');
+    // The counts are the registry's, not written into the sentence, and both are stated.
+    const counts = {
+      clientCount: TOOL_REGISTRY.filter((tool) => tool.tier === 'client').length,
+      serverCount: TOOL_REGISTRY.filter((tool) => tool.tier === 'server').length,
+    };
+    for (const id of ['site.meta-description', 'site.summary'] as const) {
+      expect(en[id], id).toContain('{clientCount}');
+      expect(en[id], id).toContain('{serverCount}');
+      const rendered = renderString(en, id, counts);
+      expect(rendered, id).toContain(String(counts.clientCount));
+      expect(rendered, id).toContain(String(counts.serverCount));
+    }
+    expect(index).toContain("'site.meta-description', counts");
+    expect(index).toContain("'site.summary', counts");
   });
 });

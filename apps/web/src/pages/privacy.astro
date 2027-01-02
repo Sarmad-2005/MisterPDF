@@ -1,0 +1,71 @@
+---
+/**
+ * Where each tool processes a file — DP-02, FR-100, FR-200, DP-04.
+ *
+ * DP-02 requires the privacy policy to state, per tool, whether processing happens on the
+ * client or the server. The client-side claim is the product's principal differentiator and
+ * it is true for one tier and false for the other, so an imprecise statement is worse than
+ * none: this page lists every tool under the one that is true for it.
+ *
+ * Generated from the registry, like the index: the lists and the counts are whatever
+ * `TOOL_REGISTRY` says each tool's `tier` is, so a tool that moves tier moves here without
+ * an edit, and there is no hand-written list to fall behind. Nothing on this page names a
+ * tool, and nothing in the catalogue entries it renders does either.
+ *
+ * It is the per-tool statement, not the whole policy. The rest of a privacy policy is legal
+ * wording that belongs to the operator, and is added to this page rather than written into
+ * a second one, so the statement DP-02 asks for is never in two places.
+ */
+import { config } from '@misterpdf/config';
+import { TOOL_REGISTRY, en, renderString, toolStringId } from '@misterpdf/core';
+
+import Base from '../layouts/Base.astro';
+import { HANDLING_PATH, TIER_STATEMENTS, TOOL_TIERS } from '../site-pages.js';
+import '../styles/site.css';
+
+const tiers = TOOL_TIERS.flatMap((tier) => {
+  const statement = TIER_STATEMENTS[tier];
+  const tools = TOOL_REGISTRY.filter((tool) => tool.tier === tier).map((tool) => ({
+    path: tool.path,
+    heading: renderString(en, toolStringId(tool.id, 'heading')),
+  }));
+  // A tier with no tools is not mentioned; one with tools and no statement fails a test.
+  return statement === undefined || tools.length === 0 ? [] : [{ ...statement, tools }];
+});
+---
+
+<Base
+  title={renderString(en, 'handling.title')}
+  description={renderString(en, 'handling.meta-description')}
+  canonical={`${config.web.publicOrigin}${HANDLING_PATH}`}
+>
+  <main class="mp-page">
+    <header class="mp-page__header">
+      <h1 class="mp-page__heading">{renderString(en, 'handling.heading')}</h1>
+      <p class="mp-page__summary">{renderString(en, 'handling.summary')}</p>
+    </header>
+
+    {
+      tiers.map((tier) => (
+        <section class="mp-page__section">
+          <h2>{renderString(en, tier.heading, { count: tier.tools.length })}</h2>
+          <p>{renderString(en, tier.body)}</p>
+          <ul class="mp-tools">
+            {tier.tools.map((tool) => (
+              <li class="mp-tools__item">
+                <a class="mp-tools__link" href={tool.path}>
+                  {tool.heading}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+
+    <section class="mp-page__section">
+      <h2>{renderString(en, 'handling.analytics.heading')}</h2>
+      <p>{renderString(en, 'handling.analytics.body')}</p>
+    </section>
+  </main>
+</Base>
