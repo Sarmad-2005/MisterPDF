@@ -47,15 +47,20 @@ afterEach(async () => {
   server = undefined;
 });
 
-function recording(answer: ReturnType<AnalyticsPort['ingest']> | 'refuse' = { accepted: 1, rejected: 0 }) {
+function recording(answer: ReturnType<AnalyticsPort['ingest']> | 'refuse' = { accepted: 1, rejected: 0 }, limit = Number.POSITIVE_INFINITY) {
   const received: unknown[] = [];
+  const clients: string[] = [];
   const port: AnalyticsPort = {
+    admit: (client) => {
+      clients.push(client);
+      return clients.length <= limit ? { admitted: true } : { admitted: false, retryAfterMs: 1_500 };
+    },
     ingest: (body) => {
       received.push(body);
       return answer === 'refuse' ? undefined : answer;
     },
   };
-  return { port, received };
+  return { port, received, clients };
 }
 
 /** `origin: null` sends none, as a request from outside a browser would. */
@@ -102,6 +107,31 @@ describe('POST /v1/analytics/events', () => {
     const url = await serve(recording('refuse').port);
     expect((await post(url, '{not json')).status).toBe(400);
     expect((await post(url, BATCH)).status).toBe(400);
+  });
+
+  it('refuses a client past its limit before reading the body, and says when to retry', async () => {
+    const { port, received } = recording(undefined, 2);
+    const url = await serve(port);
+    expect((await post(url, BATCH)).status).toBe(204);
+    expect((await post(url, BATCH)).status).toBe(204);
+    const refused = await post(url, BATCH);
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('retry-after')).toBe('2');
+    // The third body never reached the service.
+    expect(received).toHaveLength(2);
+  });
+
+  it('counts the client by the same unit as the conversion quota', async () => {
+    const { port, clients } = recording();
+    await post(await serve(port), BATCH);
+    expect(clients).toHaveLength(1);
+    expect(clients[0]).toMatch(/^ipv[46] /);
+  });
+
+  it('asks about the limit only for a batch from a listed origin', async () => {
+    const { port, clients } = recording();
+    await post(await serve(port), BATCH, OTHER_ORIGIN);
+    expect(clients).toEqual([]);
   });
 
   it('does not exist on a server without analytics', async () => {

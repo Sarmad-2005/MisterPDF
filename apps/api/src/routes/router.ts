@@ -58,6 +58,8 @@ function closeAfter(request: IncomingMessage, response: ServerResponse): void {
   response.once('finish', () => request.resume());
 }
 
+const MS_PER_SECOND = 1_000; // config-exempt: unit conversion, not a tunable limit
+
 /** How long a browser may remember a preflight answer. */
 const PREFLIGHT_MAX_AGE_SECONDS = '600'; // config-exempt: a cache hint for the preflight, not a limit
 
@@ -137,6 +139,13 @@ export function createRouter(jobs: JobsPort, settings: RouterSettings, analytics
    * filter on noise, not a security boundary — anybody can forge the header — and it does
    * not need to be one, because the decoder accepts nothing that is not exactly an event.
    *
+   * Each client is held to a number of batches a minute, checked before a byte of the body
+   * is read, so a flood costs a lookup per request rather than a parse and a write. The
+   * client is counted by the same unit as the conversion quota (`clientUnit`), and the
+   * service holds it in memory only. A refused batch is lost — the collector does not retry —
+   * which is the right outcome for a measurement: a visitor behind a carrier's shared address
+   * loses a batch, and never a run (FR-721).
+   *
    * Nothing about the request is kept: not the address, not the user agent, not the time
    * beyond the day. The body is read up to the configured ceiling and then refused unread.
    * The answer is empty whatever happens, because the collector never reads it (it sends
@@ -145,6 +154,14 @@ export function createRouter(jobs: JobsPort, settings: RouterSettings, analytics
   async function ingestAnalytics(request: IncomingMessage, response: ServerResponse, route: AnalyticsRoute, allowed: boolean): Promise<void> {
     closeAfter(request, response);
     if (!allowed) return json(response, 403, {});
+    const client = clientUnit(request.socket.remoteAddress, request.headers['x-forwarded-for']?.toString(), settings.trustedProxyHops);
+    // No address to count is no way to bound the sender; a browser always has one.
+    if (client === undefined) return json(response, 403, {});
+    const admission = route.port.admit(client);
+    if (!admission.admitted) {
+      response.setHeader('retry-after', String(Math.max(1, Math.ceil(admission.retryAfterMs / MS_PER_SECOND))));
+      return json(response, 429, {});
+    }
     const chunks: Buffer[] = [];
     let received = 0;
     for await (const chunk of chunksOf(request)) {

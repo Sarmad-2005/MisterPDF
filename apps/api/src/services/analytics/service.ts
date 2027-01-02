@@ -49,6 +49,7 @@ import {
   type ToolAnalytics,
 } from '@misterpdf/core';
 
+import { RateLimiter, type Admission } from './limiter.js';
 import { AnalyticsStore, NO_BUCKET, type AggregateRow } from './store.js';
 
 export interface AnalyticsServiceSettings {
@@ -58,6 +59,11 @@ export interface AnalyticsServiceSettings {
   readonly rawRetentionMonths: number;
   /** The one currency money is recorded and reported in (`ANALYTICS_REPORTING_CURRENCY`). */
   readonly reportingCurrency: CurrencyCode;
+  /**
+   * Batches one client may send a minute (`RATE_LIMIT_ANALYTICS_BATCHES_PER_MINUTE`). The
+   * default; an operator setting in the store overrides it at runtime (DC-09).
+   */
+  readonly batchesPerClientPerMinute: number;
   /** The clock. The suites move it; nothing else does. */
   readonly now?: () => number;
 }
@@ -120,6 +126,11 @@ export interface Breakdown {
   /** For the events that carry a measurement: its percentiles. */
   readonly value?: Percentiles;
 }
+
+/** The operator setting that overrides the per-client batch limit (DC-09). */
+export const BATCH_LIMIT_SETTING = 'analytics-batches-per-client-per-minute';
+/** The same window `RATE_LIMIT_ANALYTICS_BATCHES_PER_MINUTE` is bounded to in `packages/config`. */
+const BATCH_LIMIT_BOUNDS = { min: 1, max: 100_000 } as const;
 
 /** The type the store keeps subscription changes under, beside the analytics events. */
 const SUBSCRIPTION_TYPE = 'subscription-change';
@@ -192,6 +203,7 @@ function retentionCutoff(now: number, months: number): string {
 export class AnalyticsService {
   private readonly store: AnalyticsStore;
   private readonly now: () => number;
+  private readonly limiter = new RateLimiter();
 
   constructor(
     storeFile: string,
@@ -210,6 +222,32 @@ export class AnalyticsService {
   }
 
   // ---- in -------------------------------------------------------------------------------
+
+  /**
+   * May `client` send a batch now? Asked before the body is read, so a flood costs a map
+   * lookup per request and not a parse. `client` is the unit `clientUnit` reduces an address
+   * to; it is held in memory for as long as the client is sending and never stored.
+   */
+  admit(client: string): Admission {
+    return this.limiter.admit(client, this.batchLimit(), this.now());
+  }
+
+  /** The per-client batch limit in force: the operator's setting, or the configured default. */
+  batchLimit(): number {
+    return this.store.setting(BATCH_LIMIT_SETTING) ?? this.settings.batchesPerClientPerMinute;
+  }
+
+  /**
+   * Set the per-client batch limit, or with `undefined` return to the configured default.
+   * Held from the next request in every process that opens this store, with no restart.
+   */
+  setBatchLimit(value: number | undefined): { readonly ok: true; readonly value: number } | { readonly ok: false } {
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < BATCH_LIMIT_BOUNDS.min || value > BATCH_LIMIT_BOUNDS.max)) {
+      return { ok: false };
+    }
+    this.store.setSetting(BATCH_LIMIT_SETTING, value);
+    return { ok: true, value: this.batchLimit() };
+  }
 
   /**
    * A batch from a browser. `undefined` when it is not a batch at all; otherwise how many of

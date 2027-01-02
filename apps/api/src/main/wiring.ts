@@ -35,6 +35,7 @@ export function analyticsService(): AnalyticsService {
     maxBatchEvents: config.analytics.maxBatchEvents,
     rawRetentionMonths: config.analytics.rawRetentionMonths,
     reportingCurrency: config.analytics.reportingCurrency,
+    batchesPerClientPerMinute: config.analytics.batchesPerClientPerMinute,
   });
 }
 

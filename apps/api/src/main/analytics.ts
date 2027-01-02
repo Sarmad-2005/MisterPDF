@@ -7,6 +7,7 @@
  *   node dist/analytics.js margin-per-account FROM TO           FR-714: revenue − AI cost, per account
  *   node dist/analytics.js breakdown TYPE FROM TO DIM[,DIM…]    any event type by its dimensions
  *   node dist/analytics.js sweep                                FR-725: roll up and purge now
+ *   node dist/analytics.js rate-limit [N | default]             DC-09: batches per client a minute
  *   node dist/analytics.js forget-account ACCOUNT               FR-407: delete an account's rows
  *
  * FROM and TO are UTC days, `YYYY-MM-DD`, both included. Reports are JSON on standard output,
@@ -29,6 +30,7 @@ const USAGE = `usage: analytics import-ad-revenue < report.jsonl
        analytics tools | revenue-per-operation | margin-per-account FROM TO
        analytics breakdown TYPE FROM TO DIMENSION[,DIMENSION...]
        analytics sweep
+       analytics rate-limit [<number> | default]
        analytics forget-account ACCOUNT
 `;
 
@@ -110,6 +112,19 @@ try {
     case 'sweep':
       out([analytics.sweep()]);
       break;
+    case 'rate-limit': {
+      // Shown, set, or returned to RATE_LIMIT_ANALYTICS_BATCHES_PER_MINUTE. Written to the
+      // store every server process reads on each request, so it holds from the next one.
+      const value = args[0];
+      if (value === undefined) {
+        process.stdout.write(`${analytics.batchLimit()}\n`);
+        break;
+      }
+      const result = analytics.setBatchLimit(value === 'default' ? undefined : Number(value));
+      if (result.ok) process.stdout.write(`${result.value}\n`);
+      else fail('analytics: rate-limit must be a whole number from 1 to 100000\n');
+      break;
+    }
     case 'forget-account': {
       const account = args[0] === undefined ? undefined : asAccountRef(args[0]);
       if (account === undefined) {

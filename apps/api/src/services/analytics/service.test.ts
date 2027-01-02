@@ -44,6 +44,7 @@ function open(overrides: Partial<AnalyticsServiceSettings> = {}): Harness {
     maxBatchEvents: 50,
     rawRetentionMonths: 14,
     reportingCurrency: 'USD',
+    batchesPerClientPerMinute: 3,
     now: () => now,
     ...overrides,
   });
@@ -332,6 +333,40 @@ describe('margin per account (FR-713, FR-714)', () => {
     expect(analytics.forgetAccount(alice)).toBeGreaterThan(0);
     expect(everythingStored(file)).not.toContain('acct_alice01');
     expect(analytics.marginPerAccount('2027-01-01', '2027-01-31').map((row) => row.account)).toEqual([bilal]);
+  });
+});
+
+describe('the per-client batch limit', () => {
+  const CLIENT = 'ipv4 203.0.113.7'; // config-exempt: a documentation address (RFC 5737), the unit under test
+
+  it('holds a client to the configured batches a minute', () => {
+    const { analytics, advance } = open();
+    expect([1, 2, 3, 4].map(() => analytics.admit(CLIENT).admitted)).toEqual([true, true, true, false]);
+    advance(20_000);
+    expect(analytics.admit(CLIENT).admitted).toBe(true);
+  });
+
+  it('changes at runtime: a new limit holds from the next request, in every process, with no restart', () => {
+    const { analytics, file } = open();
+    const elsewhere = new AnalyticsService(file, { maxBatchEvents: 50, rawRetentionMonths: 14, reportingCurrency: 'USD', batchesPerClientPerMinute: 3 });
+    try {
+      expect(analytics.setBatchLimit(1)).toEqual({ ok: true, value: 1 });
+      expect(elsewhere.batchLimit()).toBe(1);
+      expect(analytics.setBatchLimit(undefined)).toEqual({ ok: true, value: 3 });
+      expect(analytics.setBatchLimit(0)).toEqual({ ok: false });
+      expect(analytics.setBatchLimit(2.5)).toEqual({ ok: false });
+      expect(analytics.batchLimit()).toBe(3);
+    } finally {
+      elsewhere.close();
+    }
+  });
+
+  it('keeps no client address anywhere in the store', () => {
+    const { analytics, file } = open();
+    analytics.admit(CLIENT);
+    analytics.ingest(batch([run('merge-pdf', 'completed', 10)]));
+    analytics.sweep();
+    expect(everythingStored(file)).not.toContain('203.0.113');
   });
 });
 

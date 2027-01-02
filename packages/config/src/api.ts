@@ -134,6 +134,11 @@ export interface AnalyticsServiceConfig {
   readonly rawRetentionMonths: number;
   /** The one currency revenue and cost are recorded in (FR-712, FR-714). */
   readonly reportingCurrency: (typeof REPORTING_CURRENCIES)[number];
+  /**
+   * Batches one client may send to the ingestion route a minute. The default; an operator
+   * setting in the analytics store overrides it at runtime (DC-09). Counted per process.
+   */
+  readonly batchesPerClientPerMinute: number;
 }
 
 /**
@@ -207,6 +212,9 @@ const BOUNDS = {
   batchEvents: { min: 1, max: 200 },
   // FR-725 sets the ceiling at 14 months; below one, a month's report has nothing under it.
   rawRetentionMonths: { min: 1, max: 14 },
+  // One a minute is below what a single visitor sends; the ceiling catches a figure typed in
+  // batches a second, not a budget.
+  analyticsBatchesPerMinute: { min: 1, max: 100_000 },
 } as const;
 
 function sqlitePath(name: string): string {
@@ -231,6 +239,10 @@ function readAnalyticsConfig(): AnalyticsServiceConfig {
     maxBodyBytes: maxBatchEvents * EVENT_BYTES_CEILING,
     rawRetentionMonths: requiredPositiveInteger('ANALYTICS_RAW_RETENTION_MONTHS', BOUNDS.rawRetentionMonths),
     reportingCurrency: requiredChoice('ANALYTICS_REPORTING_CURRENCY', REPORTING_CURRENCIES),
+    batchesPerClientPerMinute: requiredPositiveInteger(
+      'RATE_LIMIT_ANALYTICS_BATCHES_PER_MINUTE',
+      BOUNDS.analyticsBatchesPerMinute,
+    ),
   });
 }
 

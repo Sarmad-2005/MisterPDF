@@ -32,7 +32,8 @@
  * No file content, no file name, no metadata and no extracted text (DC-08, FR-720): the
  * dimensions are built from decoded events, which hold only numbers and listed literals. No
  * IP address, no user agent and no identifier of any visitor: the ingestion route passes
- * none in, and there is no column for one.
+ * none in, and there is no column for one. The per-client rate limit counts in memory for
+ * exactly this reason (`limiter.ts`); only the operator's limit itself is stored here.
  *
  * INV-3: this module is a database, and only `services/` may import it.
  */
@@ -92,6 +93,10 @@ const SCHEMA = `
     currency text not null
   );
   create index if not exists subscription_events_day on subscription_events (day);
+  create table if not exists settings (
+    name text primary key,
+    value integer not null
+  );
 `;
 
 /** No measurement: a count with no histogram. */
@@ -296,6 +301,19 @@ export class AnalyticsStore {
       costMicros: Number(row['cost']),
       aiCalls: Number(row['calls']),
     }));
+  }
+
+  // ---- settings -------------------------------------------------------------------------
+
+  /** An operator setting, if one is set. Read on each use, so a change holds at once (DC-09). */
+  setting(name: string): number | undefined {
+    const row = this.db.prepare('select value from settings where name = ?').get(name) as Row | undefined;
+    return row === undefined ? undefined : Number(row['value']);
+  }
+
+  setSetting(name: string, value: number | undefined): void {
+    if (value === undefined) this.db.prepare('delete from settings where name = ?').run(name);
+    else this.db.prepare('insert into settings (name, value) values (?, ?) on conflict (name) do update set value = excluded.value').run(name, value);
   }
 
   /** FR-407: every row keyed by the account. Returns how many went. */

@@ -7,6 +7,11 @@
  */
 
 export interface AnalyticsPort {
+  /**
+   * May this client send a batch now? Asked before the body is read. `client` is the unit
+   * `clientUnit` reduces an address to; the service holds it in memory only.
+   */
+  admit(client: string): { readonly admitted: true } | { readonly admitted: false; readonly retryAfterMs: number };
   /** A decoded request body. `undefined` when it was not a batch at all. */
   ingest(body: unknown): { readonly accepted: number; readonly rejected: number } | undefined;
 }
